@@ -29,7 +29,11 @@ from api.client import api
 from config.layout_config import layout_config
 from config.logger_config import screen_logger
 from favorites_utils.card_widget import StudioFavoriteSongCard as FavoriteSongCard
-from favorites_utils.pagination_widget import StudioPaginationBar as PaginationBar
+from favorites_utils.pagination_widget import (
+    StudioPaginationBar as PaginationBar,
+    StudioFavoritesCounterBar as CounterBar,
+)
+
 from screens.base_screen import BaseScreen
 from screens.components.loading_spinner import LoadingSpinner
 from state.favorites_state import favorites_state
@@ -266,7 +270,8 @@ class FavoritesScreen(BaseScreen):
         self._cards_left_pad = dp(0)
         self._cards_right_pad = dp(0)
         self._main_layout = None
-        self.count_label = None
+        self._counter_anchor = None
+        self.counter_bar = None
         self.bg_color_inst = None
         self.bg_rect = None
         self.texture = None
@@ -331,19 +336,15 @@ class FavoritesScreen(BaseScreen):
 
     def update_theme_colors(self):
         self.update_screen_background()
-        theme_id = settings_manager.theme
-        if self.count_label:
-            if self._count_label_is_status and self._status_key == 'error':
-                self.count_label.text_color = FavoritesColors.get_error_color(theme_id)
-            else:
-                self.count_label.text_color = FavoritesColors.get_hint_color(theme_id)
+        if hasattr(self, 'counter_bar') and self.counter_bar:
+            self.counter_bar.update_theme_colors()
         if self._pagination_bar:
             self._pagination_bar.update_theme_colors()
         if self.cards_container:
             self.cards_container.update_theme_colors()
 
     def update_language(self):
-        if self.count_label and self.count_label.opacity > 0:
+        if hasattr(self, 'counter_bar') and self.counter_bar and self.counter_bar.opacity > 0:
             if self._count_label_is_status:
                 if self._status_key:
                     self._apply_status_text(self._status_key)
@@ -355,26 +356,22 @@ class FavoritesScreen(BaseScreen):
     # ============================================================
     def init_ui(self):
         with perf('favorites.init_ui', log_every=False):
-            main_layout = MDBoxLayout(orientation='vertical', spacing=0)
-            self._main_layout = main_layout
+            main_layout = MDBoxLayout(
+                orientation='vertical',
+                spacing=dp(4),
+                padding=[0, layout_config.get_top_padding() + dp(8), 0, 0],
+            )
 
-            top_padding = layout_config.get_top_padding()
-            main_layout.add_widget(Widget(size_hint_y=None, height=top_padding))
+            self._counter_anchor = FloatLayout(
+                size_hint=(1, None),
+                height=dp(32),
+            )
+            self.counter_bar = CounterBar(opacity=0)
+            self.counter_bar.pos_hint = {'center_x': 0.5, 'center_y': 0.5}
+            self._counter_anchor.add_widget(self.counter_bar)
+            main_layout.add_widget(self._counter_anchor)
 
             padding = layout_config.get_content_padding()
-
-            self.count_label = MDLabel(
-                text="", font_size=sp(12), halign="center", valign="middle",
-                size_hint_y=None, height=dp(24),
-                theme_text_color="Custom",
-                text_color=FavoritesColors.get_hint_color(settings_manager.theme),
-                opacity=0, bold=True
-            )
-            self.count_label.text_size = (Window.width, dp(24))
-            self.count_label.bind(
-                width=lambda inst, val: setattr(inst, 'text_size', (val, dp(24)))
-            )
-            main_layout.add_widget(self.count_label)
 
             self._cards_wrapper = SwipeableCardsWrapper(
                 on_swipe_up=self._on_swipe_up,
@@ -413,12 +410,13 @@ class FavoritesScreen(BaseScreen):
             self._pagination_container.add_widget(self._pagination_anchor)
             main_layout.add_widget(self._pagination_container)
 
-            bottom_padding = layout_config.get_bottom_nav_total_height() + dp(4)
+            bottom_padding = layout_config.get_bottom_nav_total_height() + dp(6)
             main_layout.add_widget(Widget(size_hint_y=None, height=bottom_padding))
 
             self.add_widget(main_layout)
             self._initialized = True
             self.update_theme_colors()
+
 
     def _update_cards_layout(self, count):
         if not self.cards_container or not self._cards_wrapper:
@@ -443,47 +441,41 @@ class FavoritesScreen(BaseScreen):
             self.cards_container.height = expected_h
 
         try:
-            label_bottom = self.count_label.to_window(
-                self.count_label.x, self.count_label.y, initial=False
+            label_bottom = self._counter_anchor.to_window(
+                self._counter_anchor.x, self._counter_anchor.y, initial=False
             )[1]
+
             wrapper_top = self._cards_wrapper.to_window(
                 self._cards_wrapper.x, self._cards_wrapper.y, initial=False
             )[1] + self._cards_wrapper.height
             desired_top = label_bottom - self._cards_top_offset
             max_top = wrapper_top - self._cards_top_offset
             self.cards_container.top = min(desired_top, max_top)
-
-            cards_top = self.cards_container.to_window(
-                self.cards_container.x, self.cards_container.y, initial=False
-            )[1] + self.cards_container.height
-            gap = label_bottom - cards_top
-            logger.info(
-                f"🔍 LAYOUT(favorites): n_real={count}, n_total={n_total}, "
-                f"gap={gap:.1f}, spacing={self.cards_container.spacing:.1f}, "
-                f"cards_h={self.cards_container.height:.1f}"
-            )
         except Exception as e:
             self.cards_container.top = self._cards_wrapper.top - self._cards_top_offset
             logger.debug(f"🔍 LAYOUT(favorites) error: {e}")
 
-    # ============================================================
-    # РАЗМЕР СТРАНИЦЫ
-    # ============================================================
     def _calc_page_size(self):
-        bottom_pad = layout_config.get_bottom_nav_total_height() + dp(4)
+        bottom_pad = layout_config.get_bottom_nav_total_height() + dp(6)
         fixed_h = (
                 layout_config.get_top_padding()
-                + dp(24)
+                + dp(8)
+                + dp(32)
                 + self._cards_top_offset
                 + self.PAGINATION_HEIGHT
                 + bottom_pad
         )
+
         available_h = Window.height - fixed_h
         if available_h <= 0:
             return self.MIN_PAGE_SIZE
         card_h = FavoriteSongCard.CARD_HEIGHT + dp(6)
         n = int(available_h / card_h)
         return max(self.MIN_PAGE_SIZE, min(self.MAX_PAGE_SIZE, n))
+    # ============================================================
+    # РАЗМЕР СТРАНИЦЫ
+    # ============================================================
+
 
     def _recalc_page_size(self, force=False):
         with perf('favorites._recalc_page_size', log_every=False):
@@ -535,36 +527,18 @@ class FavoritesScreen(BaseScreen):
     # ЛЕЙБЛ
     # ============================================================
     def _update_count_label(self, total):
-        if not self.count_label:
+        if not hasattr(self, 'counter_bar') or not self.counter_bar:
             return
         self._count_label_is_status = False
         self._status_key = None
-        hint_color = FavoritesColors.get_hint_color(settings_manager.theme)
         if total == 0:
-            self.count_label.text = get_text('no_favorites')
-            self.count_label.text_color = hint_color
-            self.count_label.opacity = 1
+            self.counter_bar.set_status(get_text('no_favorites'), is_error=False)
+            self.counter_bar.opacity = 1
             return
-        page_size = self._page_size
-        if total > page_size:
-            current_count = min((self._page + 1) * page_size, total)
-            self.count_label.text = (
-                f"{get_text('favorites')}: {current_count} "
-                f"{get_text('of')} {total}"
-            )
-        elif total == 1:
-            self.count_label.text = f"{get_text('favorites')}: 1 {get_text('of')} 1"
-        else:
-            self.count_label.text = f"{get_text('favorites')}: {total} {get_text('of')} {total}"
-        self.count_label.text_color = hint_color
-        self.count_label.opacity = 1
+        current_count = min((self._page + 1) * self._page_size, total)
+        self.counter_bar.set_counts(current_count, total)
+        self.counter_bar.opacity = 1
 
-    def _update_top_nav(self):
-        if not self.manager or self.manager.current != 'favorites':
-            return
-        app = MDApp.get_running_app()
-        if app and hasattr(app, 'top_nav'):
-            app.top_nav.force_update_title(get_text('favorites'), show_back=False)
 
     # ============================================================
     # ПАГИНАЦИЯ
@@ -690,20 +664,19 @@ class FavoritesScreen(BaseScreen):
                 'favorites_no_songs',
                 'У вас нет песен в избранном'
             )
-            color = FavoritesColors.get_hint_color(settings_manager.theme)
+            is_err = False
         elif key == 'error':
             text = get_text(
                 'favorites_connection_error',
                 'Проверьте интернет соединение, нет связи с сервером'
             )
-            color = FavoritesColors.get_error_color(settings_manager.theme)
+            is_err = True
         else:  # 'empty'
             text = get_text('no_favorites')
-            color = FavoritesColors.get_hint_color(settings_manager.theme)
-        if self.count_label:
-            self.count_label.text = text
-            self.count_label.text_color = color
-            self.count_label.opacity = 1
+            is_err = False
+        if hasattr(self, 'counter_bar') and self.counter_bar:
+            self.counter_bar.set_status(text, is_error=is_err)
+            self.counter_bar.opacity = 1
 
     def _show_empty(self):
         if self.cards_container:
@@ -910,3 +883,7 @@ class FavoritesScreen(BaseScreen):
         app = MDApp.get_running_app()
         if app and hasattr(app, 'top_nav'):
             app.top_nav.force_update_title(get_text('favorites'), show_back=False)
+
+    def _update_top_nav(self):
+        if hasattr(self, 'top_nav') and self.top_nav:
+            self.top_nav.set_title(get_text('favorites_title', 'Избранное'))

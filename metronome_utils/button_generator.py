@@ -637,6 +637,122 @@ def generate_pendulum_dual_card_png(theme_id="dark"):
 
     return canvas
 
+def generate_counter_panel_png(light_theme=False):
+    """Генерирует компактную студийную консоль счётчика с разделённым LED-дисплеем (без кнопок)."""
+    W, H = 360, 96
+    canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+
+    x1, y1 = 2, 2
+    x2, y2 = W - 2, H - 2
+    radius = 22
+
+    # 1. Металлический корпус
+    plate = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    p_draw = ImageDraw.Draw(plate)
+    for y in range(y1, y2 + 1):
+        t = (y - y1) / max(1, (y2 - y1))
+        if light_theme:
+            v = int(232 - 32 * t)
+            col = (v, v + 2, v + 4, 252)
+        else:
+            if t < 0.14:
+                k = t / 0.14
+                v = int(78 - 25 * k)
+            elif t < 0.88:
+                k = (t - 0.14) / 0.74
+                v = int(53 - 23 * k)
+            else:
+                k = (t - 0.88) / 0.12
+                v = int(30 - 8 * k)
+            col = (v, v + 2, v + 4, 252)
+        p_draw.line([(x1, y), (x2, y)], fill=col)
+
+    plate = _add_brushed_metal_grain(plate, x1, y1, x2, y2, strength=4)
+    mask = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([x1, y1, x2, y2], radius=radius, fill=255)
+    canvas.paste(plate, (0, 0), mask)
+
+    # 2. Двойная фаска корпуса
+    bevel = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    bv_draw = ImageDraw.Draw(bevel)
+    bv_draw.rounded_rectangle(
+        [x1, y1, x2, y2],
+        radius=radius,
+        outline=(255, 255, 255, 200 if light_theme else 90),
+        width=2,
+    )
+    bv_draw.rounded_rectangle(
+        [x1 + 2, y1 + 2, x2 - 2, y2 - 2],
+        radius=radius - 2,
+        outline=(0, 0, 0, 55 if light_theme else 175),
+        width=2,
+    )
+    canvas.paste(Image.alpha_composite(canvas, bevel), (0, 0), mask)
+
+    # 3. Утопленная ниша под LED-экран
+    bay_x1, bay_y1 = x1 + 34, y1 + 10
+    bay_x2, bay_y2 = x2 - 34, y2 - 10
+    bay_r = 15
+
+    draw = ImageDraw.Draw(canvas)
+    draw.rounded_rectangle(
+        [bay_x1 - 2, bay_y1 - 1, bay_x2 + 2, bay_y2 + 2],
+        radius=bay_r + 2,
+        outline=(255, 255, 255, 165 if light_theme else 48),
+        width=2,
+    )
+
+    bay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    b_draw = ImageDraw.Draw(bay)
+    bay_fill = (172, 179, 185, 255) if light_theme else (12, 14, 18, 255)
+    b_draw.rounded_rectangle([bay_x1, bay_y1, bay_x2, bay_y2], radius=bay_r, fill=bay_fill)
+
+    bay_sh = Image.new("RGBA", (W, H), (0, 0, 0, 125 if light_theme else 235))
+    ImageDraw.Draw(bay_sh).rounded_rectangle(
+        [bay_x1 + 3, bay_y1 + 5, bay_x2 - 2, bay_y2 + 4], radius=bay_r, fill=(0, 0, 0, 0)
+    )
+    bay.alpha_composite(bay_sh.filter(ImageFilter.GaussianBlur(radius=4)))
+
+    bay_mask = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(bay_mask).rounded_rectangle([bay_x1, bay_y1, bay_x2, bay_y2], radius=bay_r, fill=255)
+    canvas.paste(bay, (0, 0), bay_mask)
+
+    # 4. Тёмное стекло LED-дисплея внутри ниши
+    gx1, gy1 = bay_x1 + 6, bay_y1 + 5
+    gx2, gy2 = bay_x2 - 6, bay_y2 - 5
+    gr = 11
+
+    scr = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    s_draw = ImageDraw.Draw(scr)
+    s_draw.rounded_rectangle([gx1, gy1, gx2, gy2], radius=gr, fill=(8, 11, 10, 252))
+    s_draw.rounded_rectangle(
+        [gx1 + 4, gy1 + 3, gx2 - 4, gy1 + int((gy2 - gy1) * 0.35)],
+        radius=gr - 3,
+        fill=(255, 255, 255, 14),
+    )
+    scr_mask = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(scr_mask).rounded_rectangle([gx1, gy1, gx2, gy2], radius=gr, fill=255)
+    canvas.paste(scr, (0, 0), scr_mask)
+
+    # 5. Четыре винта по краям плашки
+    for sx, sy in [
+        (x1 + 17, y1 + 19),
+        (x2 - 17, y1 + 19),
+        (x1 + 17, y2 - 19),
+        (x2 - 17, y2 - 19),
+    ]:
+        _draw_screw(draw, sx, sy, r=6, light_theme=light_theme)
+
+    meta = {
+        "glass_box_norm": [
+            round(gx1 / W, 4),
+            round(1.0 - gy2 / H, 4),
+            round((gx2 - gx1) / W, 4),
+            round((gy2 - gy1) / H, 4),
+        ],
+        "glass_radius_norm": round(gr / H, 4),
+    }
+    return canvas, meta
 
 
 def save_button_assets():
@@ -645,6 +761,10 @@ def save_button_assets():
     dual_dark = generate_pendulum_dual_card_png(theme_id="dark")
     dual_green = generate_pendulum_dual_card_png(theme_id="green")
     dual_light = generate_pendulum_dual_card_png(theme_id="light")
+
+    cnt_dark, cnt_meta = generate_counter_panel_png(light_theme=False)
+    cnt_light, _ = generate_counter_panel_png(light_theme=True)
+
 
 
     panel_dark = generate_panel_png(light_theme=False)
@@ -679,6 +799,11 @@ def save_button_assets():
         f.write(f"DOWN_META = {repr(down_meta)}\n\n")
         f.write(f'LED_STRIP_DARK_B64 = "{to_b64(led_strip_dark)}"\n')
         f.write(f'LED_STRIP_LIGHT_B64 = "{to_b64(led_strip_light)}"\n\n')
+
+        f.write(f"COUNTER_META = {repr(cnt_meta)}\n")
+        f.write(f'COUNTER_DARK_B64 = "{to_b64(cnt_dark)}"\n')
+        f.write(f'COUNTER_LIGHT_B64 = "{to_b64(cnt_light)}"\n\n')
+
 
         f.write(f'DUAL_CARD_DARK_B64 = "{to_b64(dual_dark)}"\n')
         f.write(f'DUAL_CARD_GREEN_B64 = "{to_b64(dual_green)}"\n')

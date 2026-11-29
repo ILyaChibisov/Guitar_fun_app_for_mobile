@@ -440,3 +440,174 @@ class StudioPaginationBar(MDBoxLayout):
             self.jump_forward_arrow,
         ):
             pad.accent_color = glow
+
+class StudioFavoritesCounterBar(FloatLayout):
+    """Студийный LED-индикатор счётчика '7 | 28' в стиле консоли пагинации (без кнопок)."""
+
+    current_val = StringProperty("0")
+    total_val = StringProperty("0")
+    status_text = StringProperty("")
+    is_error = BooleanProperty(False)
+    led_color = ListProperty([0.18, 0.95, 0.38, 1.0])
+
+    _panel_dark = None
+    _panel_light = None
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.size_hint = (None, None)
+        self.height = dp(32)
+        self.width = dp(126)
+
+        if StudioFavoritesCounterBar._panel_dark is None:
+            StudioFavoritesCounterBar._panel_dark = CoreImage(
+                io.BytesIO(base64.b64decode(pagination_assets.COUNTER_DARK_B64)), ext="png"
+            ).texture
+            StudioFavoritesCounterBar._panel_light = CoreImage(
+                io.BytesIO(base64.b64decode(pagination_assets.COUNTER_LIGHT_B64)), ext="png"
+            ).texture
+
+        # Разделённые цифры: левая | разделитель | правая
+        self.left_label = Label(
+            text="0",
+            font_size=sp(14),
+            bold=True,
+            halign="right",
+            valign="middle",
+            size_hint=(0.43, 1),
+            pos_hint={"x": 0.04, "center_y": 0.5},
+        )
+        self.sep_label = Label(
+            text="|",
+            font_size=sp(14),
+            bold=True,
+            halign="center",
+            valign="middle",
+            size_hint=(0.10, 1),
+            pos_hint={"center_x": 0.5, "center_y": 0.52},
+        )
+        self.right_label = Label(
+            text="0",
+            font_size=sp(14),
+            bold=True,
+            halign="left",
+            valign="middle",
+            size_hint=(0.43, 1),
+            pos_hint={"right": 0.96, "center_y": 0.5},
+        )
+        # Текстовый режим (когда список пуст или ошибка соединения)
+        self.status_label = Label(
+            text="",
+            font_size=sp(12),
+            bold=True,
+            halign="center",
+            valign="middle",
+            size_hint=(0.90, 1),
+            pos_hint={"center_x": 0.5, "center_y": 0.5},
+            opacity=0,
+        )
+
+        self.left_label.bind(size=lambda inst, val: setattr(inst, "text_size", val))
+        self.right_label.bind(size=lambda inst, val: setattr(inst, "text_size", val))
+        self.status_label.bind(size=lambda inst, val: setattr(inst, "text_size", val))
+
+        self.add_widget(self.left_label)
+        self.add_widget(self.sep_label)
+        self.add_widget(self.right_label)
+        self.add_widget(self.status_label)
+
+        self.bind(
+            pos=self._redraw,
+            size=self._redraw,
+            led_color=self._apply_colors,
+            is_error=self._apply_colors,
+        )
+        self.update_theme_colors()
+
+    def set_counts(self, current_count, total_count):
+        self.status_text = ""
+        self.is_error = False
+        self.current_val = str(current_count)
+        self.total_val = str(total_count)
+
+        self.left_label.text = self.current_val
+        self.right_label.text = self.total_val
+        self.left_label.opacity = 1
+        self.sep_label.opacity = 1
+        self.right_label.opacity = 1
+        self.status_label.opacity = 0
+
+        digits = len(self.current_val) + len(self.total_val)
+        self.width = dp(126) if digits <= 4 else dp(148)
+        self._apply_colors()
+
+    def set_status(self, text, is_error=False):
+        self.status_text = text
+        self.is_error = bool(is_error)
+        self.left_label.opacity = 0
+        self.sep_label.opacity = 0
+        self.right_label.opacity = 0
+        self.status_label.text = text
+        self.status_label.opacity = 1
+        self.width = min(dp(310), max(dp(190), dp(len(text) * 7.2 + 44)))
+        self._apply_colors()
+
+    def update_theme_colors(self):
+        theme_id = settings_manager.theme
+        if theme_id == "light":
+            self.led_color = [0.12, 0.85, 0.45, 1.0]
+        elif theme_id == "dark":
+            self.led_color = [1.0, 0.52, 0.04, 1.0]
+        else:
+            self.led_color = [0.18, 0.95, 0.38, 1.0]
+
+    def _apply_colors(self, *args):
+        if self.is_error:
+            r, g, b = 1.0, 0.28, 0.28
+        else:
+            r, g, b, _ = self.led_color
+
+        bright = [min(1.0, r + 0.28), min(1.0, g + 0.28), min(1.0, b + 0.28), 1.0]
+        self.left_label.color = bright
+        self.right_label.color = bright
+        self.sep_label.color = [r, g, b, 0.65]
+        self.status_label.color = bright
+        self._redraw()
+
+    def _redraw(self, *args):
+        self.canvas.before.clear()
+        self.canvas.after.clear()
+        if self.width <= 4 or self.height <= 4 or self.opacity < 0.05:
+            return
+
+        is_light = settings_manager.theme == "light"
+        panel_tex = self._panel_light if is_light else self._panel_dark
+        if self.is_error:
+            r, g, b = 1.0, 0.28, 0.28
+        else:
+            r, g, b, _ = self.led_color
+
+        gx_n, gy_n, gw_n, gh_n = pagination_assets.COUNTER_META["glass_box_norm"]
+        gx = self.x + gx_n * self.width
+        gy = self.y + gy_n * self.height
+        gw = gw_n * self.width
+        gh = gh_n * self.height
+        gr = pagination_assets.COUNTER_META["glass_radius_norm"] * self.height
+
+        with self.canvas.before:
+            Color(1, 1, 1, 1)
+            Rectangle(texture=panel_tex, pos=self.pos, size=self.size)
+
+            Color(r, g, b, 0.12)
+            Rectangle(pos=(gx, gy), size=(gw, gh))
+
+        with self.canvas.after:
+            # Светящаяся неоновая рамка вокруг экрана
+            Color(r, g, b, 0.55)
+            Line(rounded_rectangle=(gx, gy, gw, gh, gr), width=dp(1.1))
+
+            # Тонкая вертикальная разделительная перегородка по центру экрана (в режиме цифр)
+            if self.status_label.opacity < 0.5:
+                cx = gx + gw * 0.5
+                Color(r, g, b, 0.32)
+                Line(points=[cx, gy + dp(4), cx, gy + gh - dp(4)], width=dp(1.0))
