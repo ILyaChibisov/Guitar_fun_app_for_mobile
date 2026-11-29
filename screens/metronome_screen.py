@@ -654,8 +654,6 @@ class MetronomeMenu(MDBoxLayout):
             btn.update_theme_colors()
 
 
-
-
 # ============ СВЕТОДИОДНЫЕ ИНДИКАТОРЫ ДОЛЕЙ ============
 class BeatLedIndicator(Widget):
     """Полуобъёмная стеклянная лампочка микшерного пульта в металлическом ободке."""
@@ -761,8 +759,6 @@ class BeatLedIndicator(Widget):
             Ellipse(pos=(cx - hl_w * 0.5, cy + lens_r * 0.26), size=(hl_w, hl_h))
 
 
-
-
 # ============ ОСНОВНОЙ ЭКРАН ============
 class MetronomeScreen(BaseScreen):
     DEFAULT_BPM = 120
@@ -848,33 +844,45 @@ class MetronomeScreen(BaseScreen):
             self.bg_rect.texture = None
             self.bg_color_inst.rgba = (0.969, 0.976, 0.969, 1)
 
+    def _get_fader_panel_texture(self, theme_id):
+        if theme_id == 'light':
+            return self._fader_panel_light_tex
+        elif theme_id == 'green':
+            return self._fader_panel_green_tex
+        return self._fader_panel_dark_tex
+
+    def _get_dual_card_texture(self, theme_id):
+        if theme_id == 'light':
+            return self._dual_card_light_tex
+        elif theme_id == 'green':
+            return self._dual_card_green_tex
+        return self._dual_card_dark_tex
+
     def update_theme_colors(self):
         self.update_screen_background()
         theme_id = settings_manager.theme
         accent = MetronomeColors.get_accent(theme_id)
 
-        if hasattr(self, 'bpm_slider'): self.bpm_slider.update_theme_colors()
-        if hasattr(self, 'beat_slider'): self.beat_slider.update_theme_colors()
-        if hasattr(self, 'subdivision_slider'): self.subdivision_slider.update_theme_colors()
-        if hasattr(self, 'volume_slider'): self.volume_slider.update_theme_colors()
+        if hasattr(self, 'bpm_slider'):
+            self.bpm_slider.update_theme_colors()
+        if hasattr(self, 'beat_slider'):
+            self.beat_slider.update_theme_colors()
+        if hasattr(self, 'subdivision_slider'):
+            self.subdivision_slider.update_theme_colors()
+        if hasattr(self, 'volume_slider'):
+            self.volume_slider.update_theme_colors()
 
         if hasattr(self, 'metronome_menu'):
             self.metronome_menu.update_theme_colors()
 
         if hasattr(self, '_fader_panel_rect'):
-            is_light = (theme_id == 'light')
-            self._fader_panel_rect.texture = (
-                self._fader_panel_light_tex if is_light else self._fader_panel_dark_tex
-            )
+            self._fader_panel_rect.texture = self._get_fader_panel_texture(theme_id)
+
+        if hasattr(self, '_dual_card_rect'):
+            self._dual_card_rect.texture = self._get_dual_card_texture(theme_id)
 
         if hasattr(self, '_hint_label'):
             self._hint_label.text_color = MetronomeColors.get_hint_color(theme_id)
-
-        if hasattr(self, '_led_strip_rect'):
-            is_light = (theme_id == 'light')
-            self._led_strip_rect.texture = (
-                self._led_strip_light_tex if is_light else self._led_strip_dark_tex
-            )
 
         if hasattr(self, 'pendulum'):
             self.pendulum.pendulum_color = (
@@ -914,39 +922,48 @@ class MetronomeScreen(BaseScreen):
         main_layout.add_widget(Widget(size_hint_y=None, height=top_padding))
 
         nav_bottom = layout_config.get_bottom_nav_total_height()
-        padding_bottom = max(0, nav_bottom - dp(2))
+        padding_bottom = nav_bottom + dp(6)
 
         content_container = MDBoxLayout(
-            orientation='vertical', size_hint=(1, 1),
-            padding=[dp(16), dp(8), dp(16), padding_bottom]
+            orientation='vertical',
+            size_hint=(1, 1),
+            padding=[dp(16), dp(8), dp(16), padding_bottom],
+            spacing=dp(4),
         )
 
-        # Верхний блок: шкалы dp(330) + LED-планка dp(42) + меню dp(74) + подсказка dp(22) = dp(468)
+        from data.metronome import fader_assets, button_assets
+
+        def _load_tex(b64_str):
+            return CoreImage(io.BytesIO(base64.b64decode(b64_str)), ext="png").texture
+
+        self._fader_panel_dark_tex = _load_tex(fader_assets.PANEL_DARK_B64)
+        self._fader_panel_green_tex = _load_tex(fader_assets.PANEL_GREEN_B64)
+        self._fader_panel_light_tex = _load_tex(fader_assets.PANEL_LIGHT_B64)
+
+        self._dual_card_dark_tex = _load_tex(button_assets.DUAL_CARD_DARK_B64)
+        self._dual_card_green_tex = _load_tex(button_assets.DUAL_CARD_GREEN_B64)
+        self._dual_card_light_tex = _load_tex(button_assets.DUAL_CARD_LIGHT_B64)
+
+        # Верхняя секция: карточка dp(330) + меню dp(74) в упор (spacing=0) + подсказка dp(22) = dp(426)
         top_section = MDBoxLayout(
             orientation='vertical',
             size_hint=(1, None),
-            height=dp(468),
+            height=dp(426),
             spacing=0,
         )
 
-        from data.metronome import fader_assets
-        self._fader_panel_dark_tex = CoreImage(
-            io.BytesIO(base64.b64decode(fader_assets.PANEL_DARK_B64)), ext="png"
-        ).texture
-        self._fader_panel_light_tex = CoreImage(
-            io.BytesIO(base64.b64decode(fader_assets.PANEL_LIGHT_B64)), ext="png"
-        ).texture
-
-        # 1. КАРТОЧКА СО ШКАЛАМИ
+        # 1. КАРТОЧКА СО ШКАЛАМИ — идентична StudioTunerCard: dp(330)
         self.unified_card = MDBoxLayout(
-            orientation='vertical', size_hint=(1, None), height=dp(330),
+            orientation='vertical',
+            size_hint=(1, None),
+            height=dp(330),
             padding=[dp(22), dp(14), dp(22), dp(14)],
-            spacing=0
+            spacing=0,
         )
         with self.unified_card.canvas.before:
             Color(1, 1, 1, 1)
             self._fader_panel_rect = Rectangle(
-                texture=self._fader_panel_dark_tex,
+                texture=self._get_fader_panel_texture(settings_manager.theme),
                 pos=self.unified_card.pos,
                 size=self.unified_card.size,
             )
@@ -956,8 +973,7 @@ class MetronomeScreen(BaseScreen):
         )
 
         sliders_layout = MDBoxLayout(
-            orientation='horizontal', size_hint=(1, 1),
-            spacing=dp(4)
+            orientation='horizontal', size_hint=(1, 1), spacing=dp(4)
         )
 
         self.bpm_slider = StudioVerticalSlider(
@@ -965,19 +981,16 @@ class MetronomeScreen(BaseScreen):
             initial=self.DEFAULT_BPM, step=1,
             on_value_change=self._on_bpm_change
         )
-
         self.beat_slider = StudioVerticalSlider(
             label_text="BEAT", min_value=2, max_value=12,
             initial=self.DEFAULT_BEATS, step=1,
             on_value_change=self._on_beat_change
         )
-
         self.subdivision_slider = StudioVerticalSlider(
             label_text="SUB", min_value=0, max_value=3,
             initial=self.DEFAULT_SUBDIVISION, step=1,
             on_value_change=self._on_subdivision_change
         )
-
         self.volume_slider = StudioVerticalSlider(
             label_text="VOL", min_value=0, max_value=100,
             initial=self.DEFAULT_VOLUME, step=5,
@@ -996,42 +1009,62 @@ class MetronomeScreen(BaseScreen):
         self.unified_card.add_widget(sliders_layout)
         top_section.add_widget(self.unified_card)
 
-        # 2. LED-ПАНЕЛЬ ИНДИКАТОРОВ ДОЛЕЙ (между шкалами и кнопками меню)
-        from data.metronome import button_assets
-        self._led_strip_dark_tex = CoreImage(
-            io.BytesIO(base64.b64decode(button_assets.LED_STRIP_DARK_B64)), ext="png"
-        ).texture
-        self._led_strip_light_tex = CoreImage(
-            io.BytesIO(base64.b64decode(button_assets.LED_STRIP_LIGHT_B64)), ext="png"
-        ).texture
+        # 2. МЕНЮ КНОПОК — в упор к верхней карточке: dp(74) (как StudioTunerMenu)
+        self.menu_container = MDBoxLayout(orientation='vertical', size_hint=(1, None), height=dp(74))
+        self.metronome_menu = MetronomeMenu(
+            on_play_press=self.toggle_metronome,
+            on_reset_press=self._reset_to_defaults,
+            on_accent_press=self.toggle_accent,
+            on_tone_press=self.cycle_tone,
+            is_running=self.is_running,
+            is_accent_enabled=self.is_accent_enabled
+        )
+        self.menu_container.add_widget(self.metronome_menu)
+        top_section.add_widget(self.menu_container)
 
-        indicator_container = MDBoxLayout(
-            orientation='vertical', size_hint=(1, None),
-            height=dp(42), padding=[0, dp(1), 0, dp(1)]
+        # 3. СТРОКА ПОДСКАЗОК СРАЗУ ПОД МЕНЮ — dp(22) (как в тюнере)
+        hint_box = MDBoxLayout(orientation='vertical', size_hint_y=None, height=dp(22), padding=[0, dp(4), 0, 0])
+        self._hint_label = MDLabel(
+            text="", font_size=sp(11), halign="center",
+            size_hint_y=None, height=dp(18),
+            theme_text_color="Custom", opacity=0
         )
-        self.indicator_card = MDBoxLayout(
-            orientation='horizontal', size_hint=(1, 1),
-            padding=[dp(22), dp(5), dp(22), dp(5)],
+        hint_box.add_widget(self._hint_label)
+        top_section.add_widget(hint_box)
+        content_container.add_widget(top_section)
+
+        # 4. НИЖНЯЯ СПАРЕННАЯ КАРТОЧКА: ИНДИКАТОРЫ СВЕРХУ (19%) + КРУПНЫЙ МАЯТНИК СНИЗУ (81%)
+        self.pendulum_dual_card = MDBoxLayout(
+            orientation='vertical',
+            size_hint=(1, 1),
+            padding=[dp(14), dp(4), dp(14), dp(4)],
+            spacing=dp(2),
         )
-        with self.indicator_card.canvas.before:
+        with self.pendulum_dual_card.canvas.before:
             Color(1, 1, 1, 1)
-            self._led_strip_rect = Rectangle(
-                texture=self._led_strip_dark_tex,
-                pos=self.indicator_card.pos,
-                size=self.indicator_card.size,
+            self._dual_card_rect = Rectangle(
+                texture=self._get_dual_card_texture(settings_manager.theme),
+                pos=self.pendulum_dual_card.pos,
+                size=self.pendulum_dual_card.size,
             )
-        self.indicator_card.bind(
-            pos=lambda inst, val: setattr(self._led_strip_rect, 'pos', val),
-            size=lambda inst, val: setattr(self._led_strip_rect, 'size', val),
+        self.pendulum_dual_card.bind(
+            pos=lambda inst, val: setattr(self._dual_card_rect, 'pos', val),
+            size=lambda inst, val: setattr(self._dual_card_rect, 'size', val),
         )
 
+        # Верхняя ниша — светодиодные индикаторы долей (19% высоты спаренной карты)
+        self.indicator_card = MDBoxLayout(
+            orientation='horizontal',
+            size_hint=(1, 0.19),
+            padding=[dp(12), 0, dp(12), 0],
+        )
         indicator_wrapper = AnchorLayout(
             anchor_x='center', anchor_y='center', size_hint=(1, 1)
         )
         self.indicator_layout = MDBoxLayout(
             orientation='horizontal',
             size_hint=(None, None),
-            height=dp(26),
+            height=dp(18),
             spacing=dp(10),
         )
         self.beat_indicators = []
@@ -1041,47 +1074,20 @@ class MetronomeScreen(BaseScreen):
 
         indicator_wrapper.add_widget(self.indicator_layout)
         self.indicator_card.add_widget(indicator_wrapper)
-        indicator_container.add_widget(self.indicator_card)
-        top_section.add_widget(indicator_container)
+        self.pendulum_dual_card.add_widget(self.indicator_card)
 
-        # 3. МЕНЮ КНОПОК УПРАВЛЕНИЯ
-        self.metronome_menu = MetronomeMenu(
-            on_play_press=self.toggle_metronome,
-            on_reset_press=self._reset_to_defaults,
-            on_accent_press=self.toggle_accent,
-            on_tone_press=self.cycle_tone,
-            is_running=self.is_running,
-            is_accent_enabled=self.is_accent_enabled
-        )
-        top_section.add_widget(self.metronome_menu)
-
-        # 4. СТРОКА ПОДСКАЗОК ПОД МЕНЮ
-        hint_box = MDBoxLayout(
-            orientation='vertical',
-            size_hint_y=None,
-            height=dp(22),
-            padding=[0, dp(6), 0, 0],
-        )
-        self._hint_label = MDLabel(
-            text="", font_size=sp(11), halign="center",
-            size_hint_y=None, height=dp(18),
-            theme_text_color="Custom", opacity=0
-        )
-        hint_box.add_widget(self._hint_label)
-        top_section.add_widget(hint_box)
-
-        content_container.add_widget(top_section)
-
-        # 5. МАЯТНИК МЕТРОНОМА
-        pendulum_container = FloatLayout(size_hint=(1, 1))
-        pendulum_scale = 0.95 if platform == 'android' else 0.98
+        # Нижняя ниша — маятник метронома на максимум высоты (81% высоты спаренной карты)
+        pendulum_bay = FloatLayout(size_hint=(1, 0.81))
+        pendulum_scale = 0.96 if platform == 'android' else 0.99
         self.pendulum = MetronomePendulumWidget(
             bpm_value=self.DEFAULT_BPM,
             size_hint=(pendulum_scale, pendulum_scale),
             pos_hint={'center_x': 0.5, 'center_y': 0.5}
         )
-        pendulum_container.add_widget(self.pendulum)
-        content_container.add_widget(pendulum_container)
+        pendulum_bay.add_widget(self.pendulum)
+        self.pendulum_dual_card.add_widget(pendulum_bay)
+
+        content_container.add_widget(self.pendulum_dual_card)
 
         main_layout.add_widget(content_container)
         self.add_widget(main_layout)
@@ -1144,23 +1150,23 @@ class MetronomeScreen(BaseScreen):
     def _update_indicators(self, count):
         count = max(2, min(12, count))
         from kivy.core.window import Window
-        # Внутренняя ниша планки (с учётом боковых полей dp(32) и стоек планки ~dp(44))
-        available_width = max(dp(120), Window.width - dp(84))
+        # Внутренняя ширина верхней ниши с учётом боковых стоек и ореола свечения
+        available_width = max(dp(110), Window.width - dp(116))
 
-        spacing = dp(10) if count <= 6 else (dp(7) if count <= 9 else dp(4.5))
+        spacing = dp(10) if count <= 6 else (dp(6.5) if count <= 9 else dp(4.0))
         self.indicator_layout.spacing = spacing
 
         total_spacing = (count - 1) * spacing
         calculated_size = (available_width - total_spacing) / count
 
         if count <= 6:
-            max_size, min_size = dp(24), dp(18)
+            max_size, min_size = dp(18), dp(14)
         elif count <= 8:
-            max_size, min_size = dp(22), dp(16)
+            max_size, min_size = dp(16), dp(13)
         elif count <= 10:
-            max_size, min_size = dp(19), dp(14)
+            max_size, min_size = dp(14), dp(11)
         else:
-            max_size, min_size = dp(17), dp(12)
+            max_size, min_size = dp(12.5), dp(10)
 
         final_size = max(min(calculated_size, max_size), min_size)
 

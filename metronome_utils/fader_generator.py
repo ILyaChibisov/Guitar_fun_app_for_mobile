@@ -23,8 +23,11 @@ def _add_brushed_metal_grain(img, x1, y1, x2, y2, strength=4):
     return Image.alpha_composite(img, grain)
 
 
-def generate_fader_panel_png(light_theme=False):
+def generate_fader_panel_png(theme_id="dark"):
     """Генерирует HD-текстуру студийной рэковой панели под 4 канала фейдеров."""
+    light_theme = (theme_id == "light")
+    green_theme = (theme_id == "green")
+
     W, H = 960, 780
     canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
 
@@ -33,8 +36,7 @@ def generate_fader_panel_png(light_theme=False):
     x2, y2 = W - pad, H - pad
     radius = 34
 
-
-    # 2. Металлическая плита корпуса (Faceplate)
+    # 1. Металлическая плита корпуса (Faceplate)
     plate = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     p_draw = ImageDraw.Draw(plate)
     for y in range(y1, y2 + 1):
@@ -61,7 +63,7 @@ def generate_fader_panel_png(light_theme=False):
     ImageDraw.Draw(mask).rounded_rectangle([x1, y1, x2, y2], radius=radius, fill=255)
     canvas.paste(plate, (0, 0), mask)
 
-    # 3. Внешняя двойная фаска плиты
+    # 2. Внешняя двойная фаска плиты
     bevel = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     bv_draw = ImageDraw.Draw(bevel)
     bv_draw.rounded_rectangle(
@@ -78,7 +80,7 @@ def generate_fader_panel_png(light_theme=False):
     )
     canvas.paste(Image.alpha_composite(canvas, bevel), (0, 0), mask)
 
-    # 4. Утопленная центральная ниша под 4 фейдера (Recessed Bay)
+    # 3. Утопленная центральная ниша под 4 фейдера (Recessed Bay)
     bay_x1, bay_y1 = x1 + 48, y1 + 20
     bay_x2, bay_y2 = x2 - 48, y2 - 20
     bay_r = 24
@@ -93,7 +95,15 @@ def generate_fader_panel_png(light_theme=False):
 
     bay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     b_draw = ImageDraw.Draw(bay)
-    bay_fill = (182, 188, 194, 255) if light_theme else (15, 17, 21, 255)
+    if light_theme:
+        bay_fill = (182, 188, 194, 255)
+        shadow_alpha = 120
+    elif green_theme:
+        bay_fill = (25, 29, 32, 246)
+        shadow_alpha = 215
+    else:
+        bay_fill = (15, 17, 21, 255)
+        shadow_alpha = 235
     b_draw.rounded_rectangle([bay_x1, bay_y1, bay_x2, bay_y2], radius=bay_r, fill=bay_fill)
 
     bay_sh = Image.new("RGBA", (W, H), (0, 0, 0, 120 if light_theme else 235))
@@ -106,22 +116,22 @@ def generate_fader_panel_png(light_theme=False):
     ImageDraw.Draw(bay_mask).rounded_rectangle([bay_x1, bay_y1, bay_x2, bay_y2], radius=bay_r, fill=255)
     canvas.paste(bay, (0, 0), bay_mask)
 
-    # 5. Тонкие вертикальные ребра-разделители между 4 каналами фейдеров
+    # 4. Тонкие вертикальные ребра-разделители между 4 каналами фейдеров
     bay_w = bay_x2 - bay_x1
     for i in (1, 2, 3):
         dx = int(bay_x1 + bay_w * (i / 4.0))
-        draw.line(
-            [(dx, bay_y1 + 24), (dx, bay_y2 - 24)],
-            fill=(145, 152, 158, 160) if light_theme else (38, 42, 48, 190),
-            width=2,
+        div_col = (
+            (145, 152, 158, 160) if light_theme
+            else ((30, 52, 40, 195) if green_theme else (38, 42, 48, 190))
         )
+        draw.line([(dx, bay_y1 + 24), (dx, bay_y2 - 24)], fill=div_col, width=2)
         draw.line(
             [(dx + 2, bay_y1 + 24), (dx + 2, bay_y2 - 24)],
             fill=(255, 255, 255, 95) if light_theme else (0, 0, 0, 180),
             width=2,
         )
 
-    # 6. Четыре аппаратных винта под крест по углам консоли
+    # 5. Четыре аппаратных винта под крест по углам консоли
     screw_r = 10
     screw_positions = [
         (x1 + 24, y1 + 28),
@@ -189,7 +199,6 @@ def generate_track_png(light_theme=False):
         gap = 8
 
         if light_theme:
-            # Тёмные графитовые риски шкалы для светлой темы
             alpha = 235 if is_major else 155
             tick_color = (28, 33, 38, alpha)
         else:
@@ -220,13 +229,11 @@ def generate_knob_png(light_theme=False):
     ky2 = ky1 + kh
     radius = 12
 
-
     body = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     b_draw = ImageDraw.Draw(body)
     for y in range(ky1, ky2 + 1):
         t = (y - ky1) / max(1, (ky2 - ky1))
         if light_theme:
-            # Светло-алюминиевый градиент в стиле клавиш кнопок light-темы
             if t < 0.16:
                 k = t / 0.16
                 v = int(248 - 14 * k)
@@ -312,8 +319,9 @@ def generate_knob_png(light_theme=False):
 def save_fader_assets():
     os.makedirs(OUTPUT_DIR, exist_ok=True)
 
-    panel_dark = generate_fader_panel_png(light_theme=False)
-    panel_light = generate_fader_panel_png(light_theme=True)
+    panel_dark = generate_fader_panel_png(theme_id="dark")
+    panel_green = generate_fader_panel_png(theme_id="green")
+    panel_light = generate_fader_panel_png(theme_id="light")
 
     track_img, track_meta = generate_track_png(light_theme=False)
     track_light_img, _ = generate_track_png(light_theme=True)
@@ -331,6 +339,7 @@ def save_fader_assets():
         f.write('"""Автоматически сгенерированные текстуры студийного фейдера и панели."""\n\n')
         f.write(f"PANEL_SIZE = {panel_dark.size}\n")
         f.write(f'PANEL_DARK_B64 = "{to_b64(panel_dark)}"\n')
+        f.write(f'PANEL_GREEN_B64 = "{to_b64(panel_green)}"\n')
         f.write(f'PANEL_LIGHT_B64 = "{to_b64(panel_light)}"\n\n')
         f.write(f"TRACK_SIZE = {track_img.size}\n")
         f.write(f"TRACK_META = {repr(track_meta)}\n")

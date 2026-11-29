@@ -27,7 +27,11 @@ class PendulumOverlay(Widget):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.img_rect = (0, 0, 1, 1)
-        self.meta = classic_graphite.META_DATA
+        self.meta = {
+            "pivot": classic_graphite.PIVOT_NORM,
+            "scale_y_range": classic_graphite.SCALE_Y_RANGE_NORM,
+            "rod_length_norm": classic_graphite.ROD_LENGTH_NORM,
+        }
         self.bind(
             pos=self.redraw,
             size=self.redraw,
@@ -200,7 +204,7 @@ class MetronomePendulumWidget(FloatLayout):
         self._anim_event = None
         self._stop_anim = None
 
-        raw = base64.b64decode(classic_graphite.PNG_BASE64)
+        raw = base64.b64decode(classic_graphite.BODY_PNG_BASE64)
         tex = CoreImage(io.BytesIO(raw), ext="png").texture
 
         self.body_image = Image(
@@ -225,10 +229,21 @@ class MetronomePendulumWidget(FloatLayout):
         self.body_image.bind(pos=self._sync_geometry, size=self._sync_geometry, texture=self._sync_geometry)
 
     def _sync_geometry(self, *args):
-        norm_w, norm_h = self.body_image.norm_image_size
-        img_x = self.body_image.center_x - norm_w * 0.5
-        img_y = self.body_image.center_y - norm_h * 0.5
-        self.overlay.set_img_rect((img_x, img_y, norm_w, norm_h))
+        if self.width <= 2 or self.height <= 2:
+            return
+        src_w, src_h = classic_graphite.IMAGE_SIZE
+        aspect = src_w / float(src_h)
+
+        if self.width / self.height > aspect:
+            ih = self.height
+            iw = ih * aspect
+        else:
+            iw = self.width
+            ih = iw / aspect
+
+        img_x = self.center_x - iw * 0.5
+        img_y = self.center_y - ih * 0.5
+        self.overlay.set_img_rect((img_x, img_y, iw, ih))
 
     def _on_bpm_updated(self, instance, value):
         self.overlay.bpm_value = value

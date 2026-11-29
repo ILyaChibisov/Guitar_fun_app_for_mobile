@@ -504,9 +504,148 @@ def generate_led_strip_png(light_theme=False):
     return canvas
 
 
+def generate_pendulum_dual_card_png(theme_id="dark"):
+    """
+    Спаренная рэковая карточка (960x560) в строгом стиле тюнера:
+    - Верхняя ниша (84px) под светодиодные индикаторы долей
+    - Простая симметричная перемычка 16px
+    - Нижняя большая ниша (412px) под маятник метронома на максимум высоты
+    - Одинаковые боковые стойки 48px с 4 крестовыми винтами строго по центру стоек
+    """
+    light_theme = (theme_id == "light")
+    green_theme = (theme_id == "green")
+
+    W, H = 960, 560
+    pad = 8
+    x1, y1 = pad, pad
+    x2, y2 = W - pad, H - pad
+    radius = 34
+
+    canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+
+    # 1. Сплошная внешняя шлифованная металлическая плита (как в меню тюнера)
+    plate = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    p_draw = ImageDraw.Draw(plate)
+    for y in range(y1, y2 + 1):
+        t = (y - y1) / max(1, (y2 - y1))
+        if light_theme:
+            v = int(228 - 34 * t)
+            col = (v, v + 2, v + 4, 248)
+        else:
+            if t < 0.08:
+                k = t / 0.08
+                v = int(78 - 26 * k)
+            elif t < 0.92:
+                k = (t - 0.08) / 0.84
+                v = int(52 - 22 * k)
+            else:
+                k = (t - 0.92) / 0.08
+                v = int(30 - 10 * k)
+            col = (v, v + 2, v + 4, 248)
+        p_draw.line([(x1, y), (x2, y)], fill=col)
+
+    plate = _add_brushed_metal_grain(plate, x1, y1, x2, y2, strength=4)
+    mask = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([x1, y1, x2, y2], radius=radius, fill=255)
+    canvas.paste(plate, (0, 0), mask)
+
+    # 2. Двойная внешняя фаска плиты
+    bevel = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    bv_draw = ImageDraw.Draw(bevel)
+    bv_draw.rounded_rectangle(
+        [x1, y1, x2, y2],
+        radius=radius,
+        outline=(255, 255, 255, 190 if light_theme else 85),
+        width=2,
+    )
+    bv_draw.rounded_rectangle(
+        [x1 + 2, y1 + 2, x2 - 2, y2 - 2],
+        radius=radius - 2,
+        outline=(0, 0, 0, 60 if light_theme else 170),
+        width=2,
+    )
+    canvas.paste(Image.alpha_composite(canvas, bevel), (0, 0), mask)
+
+    draw = ImageDraw.Draw(canvas)
+
+    if light_theme:
+        bay_fill = (182, 188, 194, 255)
+        shadow_alpha = 120
+    elif green_theme:
+        bay_fill = (25, 29, 32, 246)
+        shadow_alpha = 215
+    else:
+        bay_fill = (15, 17, 21, 255)
+        shadow_alpha = 235
+
+    # 3. Ровные симметричные ниши и простая перемычка 16px:
+    # Боковые стойки: 48px (8..56 и 904..952) — как в меню и шкалах.
+    # Верхняя ниша индикаторов: y = 24..108 (высота 84px)
+    # Перемычка: y = 108..124 (16px)
+    # Нижняя ниша метронома: y = 124..536 (высота 412px)
+    bx1, bx2 = x1 + 48, x2 - 48
+    bays = [
+        (bx1, 24, bx2, 108, 18),
+        (bx1, 124, bx2, 536, 22),
+    ]
+
+    for rx1, ry1, rx2, ry2, bay_r in bays:
+        draw.rounded_rectangle(
+            [rx1 - 2, ry1 - 1, rx2 + 2, ry2 + 3],
+            radius=bay_r + 2,
+            outline=(255, 255, 255, 160 if light_theme else 48),
+            width=2,
+        )
+
+        bay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        ImageDraw.Draw(bay).rounded_rectangle([rx1, ry1, rx2, ry2], radius=bay_r, fill=bay_fill)
+
+        bay_sh = Image.new("RGBA", (W, H), (0, 0, 0, shadow_alpha))
+        ImageDraw.Draw(bay_sh).rounded_rectangle(
+            [rx1 + 4, ry1 + 6, rx2 - 2, ry2 + 5], radius=bay_r, fill=(0, 0, 0, 0)
+        )
+        bay.alpha_composite(bay_sh.filter(ImageFilter.GaussianBlur(radius=6)))
+
+        bay_mask = Image.new("L", (W, H), 0)
+        ImageDraw.Draw(bay_mask).rounded_rectangle([rx1, ry1, rx2, ry2], radius=bay_r, fill=255)
+        canvas.paste(bay, (0, 0), bay_mask)
+
+    # 4. Четыре винта строго по центру боковых стоек (x = 32 и x = 928)
+    screw_r = 9
+    screw_x_l = x1 + 24
+    screw_x_r = x2 - 24
+    screws = [
+        (screw_x_l, y1 + 26),
+        (screw_x_r, y1 + 26),
+        (screw_x_l, y2 - 26),
+        (screw_x_r, y2 - 26),
+    ]
+    for sx, sy in screws:
+        draw.ellipse(
+            [sx - screw_r - 2, sy - screw_r - 2, sx + screw_r + 2, sy + screw_r + 2],
+            fill=(110, 116, 122, 220) if light_theme else (8, 10, 12, 240),
+        )
+        draw.ellipse(
+            [sx - screw_r, sy - screw_r, sx + screw_r, sy + screw_r],
+            fill=(195, 202, 208, 255) if light_theme else (88, 94, 102, 255),
+            outline=(245, 248, 250, 200) if light_theme else (150, 158, 168, 160),
+            width=1,
+        )
+        slot_col = (85, 90, 96, 230) if light_theme else (22, 25, 28, 240)
+        draw.line([(sx - 4, sy), (sx + 4, sy)], fill=slot_col, width=2)
+        draw.line([(sx, sy - 4), (sx, sy + 4)], fill=slot_col, width=2)
+
+    return canvas
+
+
 
 def save_button_assets():
     os.makedirs(OUTPUT_DIR, exist_ok=True)
+
+    dual_dark = generate_pendulum_dual_card_png(theme_id="dark")
+    dual_green = generate_pendulum_dual_card_png(theme_id="green")
+    dual_light = generate_pendulum_dual_card_png(theme_id="light")
+
 
     panel_dark = generate_panel_png(light_theme=False)
     panel_light = generate_panel_png(light_theme=True)
@@ -540,6 +679,11 @@ def save_button_assets():
         f.write(f"DOWN_META = {repr(down_meta)}\n\n")
         f.write(f'LED_STRIP_DARK_B64 = "{to_b64(led_strip_dark)}"\n')
         f.write(f'LED_STRIP_LIGHT_B64 = "{to_b64(led_strip_light)}"\n\n')
+
+        f.write(f'DUAL_CARD_DARK_B64 = "{to_b64(dual_dark)}"\n')
+        f.write(f'DUAL_CARD_GREEN_B64 = "{to_b64(dual_green)}"\n')
+        f.write(f'DUAL_CARD_LIGHT_B64 = "{to_b64(dual_light)}"\n\n')
+
 
         f.write(f'PANEL_DARK_B64 = "{to_b64(panel_dark)}"\n')
         f.write(f'PANEL_LIGHT_B64 = "{to_b64(panel_light)}"\n\n')
