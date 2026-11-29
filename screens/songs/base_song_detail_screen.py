@@ -44,6 +44,9 @@ from chord_utils.chord_highlighter import (
 )
 from chord_utils.transposer import transpose_text
 from screens.components.loading_spinner import LoadingSpinner
+from songs_utils.fader_widget import SongsPanelFader
+from songs_utils.button_widget import SongsPanelButton
+
 
 
 logger = screen_logger('BaseSongDetail')
@@ -132,11 +135,11 @@ class DetailColors:
     @staticmethod
     def get_accent(theme_id):
         if theme_id == 'light':
-            return [0.1, 0.55, 0.3, 1]
+            return [0.08, 0.58, 0.34, 1]
         elif theme_id == 'dark':
-            return [1.0, 0.5, 0.0, 1]
+            return [1.0, 0.55, 0.08, 1]
         else:
-            return [0.46, 0.70, 0.71, 1]
+            return [0.22, 0.85, 0.48, 1]
 
     @staticmethod
     def get_text_primary(theme_id):
@@ -154,53 +157,56 @@ class DetailColors:
 
     @staticmethod
     def get_panel_bg(theme_id):
+        # Используется как запасной фон, основной фон панели — текстура шлифованного металла
         if theme_id == 'light':
-            return [0.95, 0.95, 0.95, 1]
+            return [0.84, 0.86, 0.88, 1]
         elif theme_id == 'dark':
-            return [0.13, 0.13, 0.13, 1]
+            return [0.16, 0.17, 0.19, 1]
         else:
-            return [0.05, 0.17, 0.11, 1]
+            return [0.10, 0.16, 0.13, 1]
 
     @staticmethod
     def get_panel_line(theme_id):
         if theme_id == 'light':
-            return [0.1, 0.55, 0.3, 0.5]
+            return [0.45, 0.50, 0.55, 0.75]
         elif theme_id == 'dark':
-            return [1.0, 0.5, 0.0, 0.5]
+            return [0.55, 0.60, 0.65, 0.65]
         else:
-            return [0.46, 0.70, 0.71, 0.4]
+            return [0.35, 0.65, 0.52, 0.65]
 
     @staticmethod
     def get_divider(theme_id):
         if theme_id == 'light':
-            return [0.1, 0.55, 0.3, 0.6]
+            return [0.55, 0.60, 0.64, 0.45]
         elif theme_id == 'dark':
-            return [1.0, 0.5, 0.0, 0.6]
+            return [0.35, 0.38, 0.42, 0.45]
         else:
-            return [0.46, 0.70, 0.71, 0.55]
+            return [0.28, 0.50, 0.40, 0.45]
 
     @staticmethod
     def get_icon_color(theme_id, action_name):
+        # Цвета светодиодных индикаторов в пэдах
         colors = {
-            'chords': [1.0, 0.7, 0.0, 1],
-            'tonality': [0.61, 0.15, 0.69, 1],
-            'scroll': [1.0, 0.55, 0.0, 1],
-            'tabs': [0.0, 0.74, 0.83, 1],
-            'tabs_disabled': [0.55, 0.55, 0.55, 0.7] if theme_id == 'light' else [1, 1, 1, 0.35],
-            'font': [0.95, 0.45, 0.25, 1],
+            'chords': [1.0, 0.72, 0.12, 1],
+            'tonality': [0.75, 0.35, 0.95, 1],
+            'scroll': [1.0, 0.55, 0.10, 1],
+            'tabs': [0.15, 0.82, 0.92, 1],
+            'tabs_disabled': [0.45, 0.45, 0.45, 0.4],
+            'font': [0.98, 0.48, 0.25, 1],
 
-            'variant': [0.13, 0.59, 0.95, 1],
-            'mode': [0.9, 0.55, 0.0, 1],
-            'mode_notes': [0.8, 0.3, 0.3, 1],
-            'eye': [0.25, 0.78, 0.55, 1],
-            'eye_off': [0.55, 0.55, 0.55, 0.7] if theme_id == 'light' else [1, 1, 1, 0.35],
-            'zoom': [0.95, 0.45, 0.25, 1],
+            'variant': [0.20, 0.68, 1.0, 1],
+            'mode': [0.95, 0.62, 0.12, 1],
+            'mode_notes': [0.95, 0.35, 0.35, 1],
+            'eye': [0.22, 0.88, 0.48, 1],
+            'eye_off': [0.50, 0.54, 0.58, 0.5],
+            'zoom': [0.98, 0.48, 0.25, 1],
 
-            'play': [0.13, 0.59, 0.95, 1],
-            'stop': [0.8, 0.3, 0.3, 1],
-            'back': [0.25, 0.78, 0.55, 1],
+            'play': [0.22, 0.88, 0.48, 1],
+            'stop': [0.95, 0.30, 0.30, 1],
+            'back': [0.22, 0.88, 0.48, 1],
         }
-        return colors.get(action_name, [1, 1, 1, 1])
+        return colors.get(action_name, [0.46, 0.70, 0.71, 1])
+
 
 
 def clean_text(text):
@@ -328,9 +334,9 @@ class PanelIcon(AnchorLayout):
 
 
 class FloatingPanel(MDCard):
-    PANEL_WIDTH = dp(55)
+    PANEL_WIDTH = dp(68)
     VISIBLE_MARGIN = 0
-    FIXED_HEIGHT = dp(280)
+    FIXED_HEIGHT = dp(332)
 
     def __init__(self, parent_screen=None, on_action=None, **kwargs):
         super().__init__(**kwargs)
@@ -338,7 +344,6 @@ class FloatingPanel(MDCard):
         self.on_action_callback = on_action
 
         theme_id = settings_manager.theme
-        panel_bg = DetailColors.get_panel_bg(theme_id)
 
         self.size_hint = (None, None)
         self.width = self.PANEL_WIDTH
@@ -349,16 +354,12 @@ class FloatingPanel(MDCard):
         self.padding = [0, 0, 0, 0]
 
         with self.canvas.before:
-            self.bg_color_inst = Color(*panel_bg)
-            self.bg_rect = RoundedRectangle(
+            self.bg_color_inst = Color(1, 1, 1, 1)
+            self.bg_rect = Rectangle(
+                texture=SongsPanelButton.get_chassis_texture(theme_id, with_dividers=True),
                 pos=(self.x, self.y),
                 size=(self.PANEL_WIDTH, self.height),
-                radius=[dp(16), 0, 0, dp(16)]
             )
-
-        with self.canvas.after:
-            self.line_color_inst = Color(*DetailColors.get_panel_line(theme_id))
-            self.outline_line = Line(points=[], width=1.5, cap='round', joint='round')
 
         self.bind(pos=self._update_bg, size=self._update_bg)
 
@@ -369,17 +370,17 @@ class FloatingPanel(MDCard):
         self.mode = 'menu'
         self._mode_views = {}
         self._mode_items = {m: [] for m in ('menu', 'chords', 'tonality', 'scroll', 'font')}
-        self._mode_dividers = {m: [] for m in ('menu', 'chords', 'tonality', 'scroll', 'font')}
         self._slider_labels = {}
 
+        # Отступы dp(22) сверху и снизу соответствуют высоте металлических «ушей» с винтами
         self.content = MDBoxLayout(
             orientation='vertical',
             size_hint=(None, None),
             width=self.PANEL_WIDTH,
             height=self.FIXED_HEIGHT,
-            pos_hint={'right': 1, 'center_y': 0.5},
-            spacing=0,
-            padding=[0, dp(8), 0, dp(8)]
+            pos=self.pos,
+            spacing=dp(4),
+            padding=[dp(8), dp(22), dp(6), dp(22)]
         )
         self.add_widget(self.content)
 
@@ -387,32 +388,13 @@ class FloatingPanel(MDCard):
         self._switch_mode('menu')
         Clock.schedule_once(lambda dt: self._init_position(), 0.5)
 
-    def _build_open_border_points(self):
-        import math
-        x, y = self.x, self.y
-        w, h = self.PANEL_WIDTH, self.height
-        r = min(dp(16), w / 2, h / 2)
-        segments = 12
-
-        pts = [x + w, y + h, x + r, y + h]
-        cx_tl, cy_tl = x + r, y + h - r
-        for i in range(1, segments + 1):
-            angle = math.pi / 2 + (math.pi / 2) * (i / segments)
-            pts.extend([cx_tl + r * math.cos(angle), cy_tl + r * math.sin(angle)])
-
-        pts.extend([x, y + r])
-        cx_bl, cy_bl = x + r, y + r
-        for i in range(1, segments + 1):
-            angle = math.pi + (math.pi / 2) * (i / segments)
-            pts.extend([cx_bl + r * math.cos(angle), cy_bl + r * math.sin(angle)])
-
-        pts.extend([x + w, y])
-        return pts
-
+    # В _update_bg синхронизируем позицию контейнера с самой панелью:
     def _update_bg(self, *args):
         self.bg_rect.pos = (self.x, self.y)
         self.bg_rect.size = (self.PANEL_WIDTH, self.height)
-        self.outline_line.points = self._build_open_border_points()
+        if hasattr(self, 'content'):
+            self.content.pos = (self.x, self.y)
+            self.content.size = (self.PANEL_WIDTH, self.height)
 
     def _init_position(self):
         self._hidden_x = Window.width + dp(4)
@@ -456,24 +438,12 @@ class FloatingPanel(MDCard):
         self._anim = Animation(x=self._hidden_x, duration=0.25, t='in_quad')
         self._anim.start(self)
 
-    def _add_divider_to(self, container, mode_key):
-        div = MDBoxLayout(
-            orientation='horizontal',
-            size_hint=(1, None),
-            height=dp(1.2),
-            padding=[dp(8), 0, dp(8), 0]
-        )
-        inner = MDSeparator(color=DetailColors.get_divider(settings_manager.theme))
-        div.add_widget(inner)
-        self._mode_dividers[mode_key].append(inner)
-        container.add_widget(div)
-
     def _build_all_modes(self):
         for m in ('menu', 'chords', 'tonality', 'scroll', 'font'):
             self._mode_views[m] = MDBoxLayout(
                 orientation='vertical',
                 size_hint=(1, 1),
-                spacing=0,
+                spacing=dp(4),
                 padding=0
             )
         self._populate_menu(self._mode_views['menu'])
@@ -482,12 +452,18 @@ class FloatingPanel(MDCard):
         self._populate_slider_panel(self._mode_views['scroll'], 'scroll')
         self._populate_slider_panel(self._mode_views['font'], 'font')
 
+    # В _switch_mode принудительно обновляем вёрстку сразу и на следующем кадре:
     def _switch_mode(self, mode_name):
         self.mode = mode_name
         self.content.clear_widgets()
         view = self._mode_views.get(mode_name)
         if view:
+            view.pos = self.content.pos
+            view.size = self.content.size
             self.content.add_widget(view)
+            self.content.do_layout()
+            view.do_layout()
+            Clock.schedule_once(lambda dt, v=view: self._force_relayout(v), 0)
 
         if mode_name == 'chords':
             if self.parent_screen and hasattr(self.parent_screen, 'show_chords_section'):
@@ -500,6 +476,16 @@ class FloatingPanel(MDCard):
         self._sync_mode_values(mode_name)
         self.update_theme_colors()
 
+    def _force_relayout(self, view):
+        if hasattr(self, 'content'):
+            self.content.pos = (self.x, self.y)
+            self.content.do_layout()
+        if view and view.parent:
+            view.do_layout()
+            for child in view.children:
+                if hasattr(child, 'update_canvas'):
+                    child.update_canvas()
+
     def _build_menu(self):
         self._switch_mode('menu')
 
@@ -511,67 +497,58 @@ class FloatingPanel(MDCard):
 
     def _populate_menu(self, container):
         items = [
-            ('music', 'chords', ASSET_CHORDS_2_PNG),
-            ('music-note', 'tonality', None),
-            ('play-circle', 'scroll', None),
-            ('folder-music', 'tabs', None),
-            ('magnify', 'font', ASSET_LOUPE_PNG),
+            ('chords', 'chords'),
+            ('tonality', 'tonality'),
+            ('scroll', 'scroll'),
+            ('tabs', 'tabs'),
+            ('font', 'font'),
         ]
-        for i, (icon, action, asset) in enumerate(items):
-            item = PanelIcon(
-                icon=icon,
+        for icon_key, action in items:
+            item = SongsPanelButton(
+                icon_key=icon_key,
                 on_click=lambda a=action: self._on_menu_item(a),
                 action_name=action,
-                asset_name=asset
             )
             self._mode_items['menu'].append(item)
             container.add_widget(item)
-            if i < len(items) - 1:
-                self._add_divider_to(container, 'menu')
 
     def _populate_chords_panel(self, container):
-        self.variant_item = PanelIcon(
-            icon="format-list-bulleted-square",
+        self.variant_item = SongsPanelButton(
+            icon_key="variant",
             on_click=lambda: self._on_menu_item('variant'),
-            action_name='variant'
+            action_name='variant',
         )
         self._mode_items['chords'].append(self.variant_item)
         container.add_widget(self.variant_item)
-        self._add_divider_to(container, 'chords')
 
-        self.mode_item = PanelIcon(
-            icon="gesture-tap",
+        self.mode_item = SongsPanelButton(
+            icon_key="mode",
             on_click=lambda: self._on_menu_item('mode'),
-            action_name='mode'
+            action_name='mode',
         )
         self._mode_items['chords'].append(self.mode_item)
         container.add_widget(self.mode_item)
-        self._add_divider_to(container, 'chords')
 
-        self.eye_item = PanelIcon(
-            icon="eye-off",
+        self.eye_item = SongsPanelButton(
+            icon_key="eye_off",
             on_click=lambda: self._on_menu_item('eye'),
-            action_name='eye_off'
+            action_name='eye_off',
         )
         self._mode_items['chords'].append(self.eye_item)
         container.add_widget(self.eye_item)
-        self._add_divider_to(container, 'chords')
 
-        self.griff_zoom_item = PanelIcon(
-            icon="magnify",
+        self.griff_zoom_item = SongsPanelButton(
+            icon_key="zoom",
             on_click=lambda: self._on_menu_item('zoom'),
             action_name='zoom',
-            asset_name=ASSET_LOUPE_PNG
         )
         self._mode_items['chords'].append(self.griff_zoom_item)
         container.add_widget(self.griff_zoom_item)
-        self._add_divider_to(container, 'chords')
 
-        back_btn = PanelIcon(
-            icon="check",
+        back_btn = SongsPanelButton(
+            icon_key="back",
             on_click=lambda: self._switch_mode('menu'),
             action_name='back',
-            asset_name=ASSET_OK_PNG
         )
         self._mode_items['chords'].append(back_btn)
         container.add_widget(back_btn)
@@ -580,23 +557,23 @@ class FloatingPanel(MDCard):
         parent = self.parent_screen
         theme_id = settings_manager.theme
         accent = DetailColors.get_accent(theme_id)
+        slot_height = (self.FIXED_HEIGHT - dp(44) - dp(4) * 4) / 5
 
         if type_str == 'scroll':
-            self.scroll_toggle_item = PanelIcon(
-                icon="play",
+            self.scroll_toggle_item = SongsPanelButton(
+                icon_key="play",
                 on_click=self._on_scroll_toggle_click,
                 action_name='play',
                 size_hint=(1, None),
-                height=dp(38)
+                height=slot_height,
             )
             self._mode_items['scroll'].append(self.scroll_toggle_item)
             container.add_widget(self.scroll_toggle_item)
-            self._add_divider_to(container, 'scroll')
 
         header_box = MDBoxLayout(
             orientation='vertical',
             size_hint=(1, None),
-            height=dp(26),
+            height=dp(24),
             spacing=0,
             padding=[0, dp(2), 0, 0],
             pos_hint={'center_x': 0.5}
@@ -609,7 +586,7 @@ class FloatingPanel(MDCard):
             text_color=accent,
             bold=True,
             size_hint=(1, 1),
-            font_size=sp(15)
+            font_size=sp(14)
         )
         self._slider_labels[type_str] = val_label
         header_box.add_widget(val_label)
@@ -619,7 +596,7 @@ class FloatingPanel(MDCard):
             anchor_x='center',
             anchor_y='center',
             size_hint=(1, 1),
-            padding=[0, dp(4), 0, dp(4)]
+            padding=[0, dp(2), 0, dp(2)]
         )
 
         if type_str == 'tonality':
@@ -648,7 +625,6 @@ class FloatingPanel(MDCard):
             self._font_multipliers = [0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6]
             self._font_sizes = [int(round(std_size * m)) for m in self._font_multipliers]
             total_steps = len(self._font_sizes) - 1
-
             self.font_slider = SongsPanelFader(
                 min_value=0, max_value=total_steps, value=3, step=1,
                 size_hint=(None, 1), width=dp(46),
@@ -696,16 +672,12 @@ class FloatingPanel(MDCard):
 
         container.add_widget(slider_wrap)
 
-        self._add_divider_to(container, type_str)
-
-        menu_slot_height = (self.FIXED_HEIGHT - dp(16) - dp(1.2) * 4) / 5
-        back_btn = PanelIcon(
-            icon="check",
+        back_btn = SongsPanelButton(
+            icon_key="back",
             on_click=lambda: self._switch_mode('menu'),
             action_name='back',
-            asset_name=ASSET_OK_PNG,
             size_hint=(1, None),
-            height=menu_slot_height
+            height=slot_height,
         )
         self._mode_items[type_str].append(back_btn)
         container.add_widget(back_btn)
@@ -717,25 +689,29 @@ class FloatingPanel(MDCard):
         parent = self.parent_screen
         if not parent:
             return
+
         if mode_name == 'chords':
             parent_mode = getattr(parent, 'display_mode', 'finger')
-            self.mode_item.action_name = 'mode_notes' if parent_mode == 'notes' else 'mode'
-            self.mode_item.set_icon("music-note" if parent_mode == "notes" else "gesture-tap")
+            is_notes = (parent_mode == 'notes')
+            self.mode_item.action_name = 'mode_notes' if is_notes else 'mode'
+            self.mode_item.set_icon_key('mode_notes' if is_notes else 'mode')
             is_eye = getattr(parent, 'eye_active', False)
             self.eye_item.action_name = 'eye' if is_eye else 'eye_off'
-            self.eye_item.set_icon("eye" if is_eye else "eye-off")
-            new_scale = getattr(parent, 'griff_scale', 0.8)
-            self.griff_zoom_item.set_icon("magnify" if new_scale == 0.8 else "magnify-plus")
+            self.eye_item.set_icon_key('eye' if is_eye else 'eye_off')
+            self.griff_zoom_item.set_icon_key('zoom')
+
         elif mode_name == 'tonality':
             cur_ton = getattr(parent, 'current_tonality', 0)
             self.ton_slider.value = int(round(cur_ton * 2))
             self._slider_labels['tonality'].text = "0" if cur_ton == 0 else f"{cur_ton:+g}"
+
         elif mode_name == 'font':
             curr_size = getattr(parent, 'current_font_size', self._font_sizes[3])
             idx = min(range(len(self._font_sizes)), key=lambda i: abs(self._font_sizes[i] - curr_size))
             self.font_slider.value = idx
             mult = self._font_multipliers[idx]
             self._slider_labels['font'].text = f"{int(mult)}x" if mult == int(mult) else f"{mult:.1f}x"
+
         elif mode_name == 'scroll':
             curr_speed = getattr(parent, 'scroll_speed', 1.0)
             idx = int(1 + (curr_speed - 0.2) / 0.03) if curr_speed <= 0.5 else int(10 + (curr_speed - 0.5) / 0.1)
@@ -764,6 +740,7 @@ class FloatingPanel(MDCard):
             if self.parent_screen and hasattr(self.parent_screen, '_toggle_griff_zoom'):
                 self.parent_screen._toggle_griff_zoom()
             self._sync_mode_values('chords')
+            self.update_theme_colors()
         elif action in ('tonality', 'scroll', 'font'):
             self._switch_mode(action)
         elif action == 'tabs':
@@ -779,53 +756,71 @@ class FloatingPanel(MDCard):
             if hasattr(parent, 'stop_scroll'):
                 parent.stop_scroll()
             self.scroll_toggle_item.action_name = 'play'
-            self.scroll_toggle_item.set_icon("play")
-            self.scroll_toggle_item.set_color(DetailColors.get_icon_color(theme_id, 'play'))
+            self.scroll_toggle_item.set_icon_key('play')
+            self.scroll_toggle_item.set_led(DetailColors.get_icon_color(theme_id, 'play'), active=False)
         else:
             if hasattr(parent, 'toggle_scroll'):
                 parent.toggle_scroll()
             elif hasattr(parent, 'start_scroll'):
                 parent.start_scroll()
             self.scroll_toggle_item.action_name = 'stop'
-            self.scroll_toggle_item.set_icon("stop")
-            self.scroll_toggle_item.set_color(DetailColors.get_icon_color(theme_id, 'stop'))
-
-
+            self.scroll_toggle_item.set_icon_key('stop')
+            self.scroll_toggle_item.set_led(DetailColors.get_icon_color(theme_id, 'stop'), active=True)
 
     def update_theme_colors(self):
         theme_id = settings_manager.theme
         accent = DetailColors.get_accent(theme_id)
-        div_color = DetailColors.get_divider(theme_id)
+        parent = self.parent_screen
+        with_dividers = self.mode in ('menu', 'chords')
+        self.bg_rect.texture = SongsPanelButton.get_chassis_texture(theme_id, with_dividers=with_dividers)
+        self.bg_color_inst.rgba = (1, 1, 1, 1)
 
-        self.bg_color_inst.rgba = DetailColors.get_panel_bg(theme_id)
-        self.line_color_inst.rgba = DetailColors.get_panel_line(theme_id)
+        has_multiple_tabs = len(getattr(parent, 'tabs', [])) > 1
+        has_chords = bool(getattr(parent, '_song_chords', []))
+        is_ton_shifted = getattr(parent, 'current_tonality', 0) != 0
+        is_scrolling = getattr(parent, 'is_scrolling', False)
+        is_font_changed = getattr(parent, 'current_font_size', 0) != getattr(parent, 'STANDARD_FONT_SIZE', 0)
 
-        for divs in self._mode_dividers.values():
-            for d in divs:
-                d.color = div_color
-
-        has_multiple_tabs = len(getattr(self.parent_screen, 'tabs', [])) > 1
         for item in self._mode_items['menu']:
+            item.set_theme(theme_id)
             if item.action_name in ('tabs', 'tabs_disabled'):
                 item.action_name = 'tabs' if has_multiple_tabs else 'tabs_disabled'
-            item.set_color(DetailColors.get_icon_color(theme_id, item.action_name))
+                item.disabled = not has_multiple_tabs
+                item.set_led(DetailColors.get_icon_color(theme_id, item.action_name), active=has_multiple_tabs)
+            elif item.action_name == 'chords':
+                item.set_led(DetailColors.get_icon_color(theme_id, 'chords'), active=has_chords)
+            elif item.action_name == 'tonality':
+                item.set_led(DetailColors.get_icon_color(theme_id, 'tonality'), active=is_ton_shifted)
+            elif item.action_name == 'scroll':
+                item.set_led(DetailColors.get_icon_color(theme_id, 'scroll'), active=is_scrolling)
+            elif item.action_name == 'font':
+                item.set_led(DetailColors.get_icon_color(theme_id, 'font'), active=is_font_changed)
 
         for m in ('chords', 'tonality', 'scroll', 'font'):
             if m == 'scroll' and hasattr(self, 'scroll_toggle_item'):
-                is_scr = getattr(self.parent_screen, 'is_scrolling', False)
-                key = 'stop' if is_scr else 'play'
+                key = 'stop' if is_scrolling else 'play'
                 self.scroll_toggle_item.action_name = key
-                self.scroll_toggle_item.set_icon(key)
+                self.scroll_toggle_item.set_icon_key(key)
             for item in self._mode_items[m]:
-                item.set_color(DetailColors.get_icon_color(theme_id, item.action_name))
+                item.set_theme(theme_id)
+                active = False
+                if item.action_name == 'eye':
+                    active = True
+                elif item.action_name == 'mode_notes':
+                    active = True
+                elif item.action_name == 'stop':
+                    active = True
+                elif item.action_name == 'zoom':
+                    active = getattr(parent, 'griff_scale', 0.8) != 0.8
+                elif item.action_name == 'variant':
+                    active = len(getattr(parent, 'chord_variants', [])) > 1
+                item.set_led(DetailColors.get_icon_color(theme_id, item.action_name), active=active)
 
         for lbl in self._slider_labels.values():
             lbl.text_color = accent
-
         for sl_name in ('ton_slider', 'font_slider', 'scroll_slider'):
             if hasattr(self, sl_name):
                 self._style_slider(getattr(self, sl_name), accent)
-
 
 # ============================================================
 # БАЗОВЫЙ ЭКРАН ПРОСМОТРА ПЕСНИ
