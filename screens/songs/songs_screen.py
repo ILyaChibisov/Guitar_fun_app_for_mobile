@@ -35,6 +35,12 @@ from state.artist_songs_state import artist_songs_state    # ✅ Прямой и
 from state.songs_state import songs_state
 from state.settings_state import settings_state as settings_manager
 from utils.localization import get_text
+from songs_alfa_utils.card_widget import (
+    StudioSongsArtistCard as StaticArtistCard,
+    StudioSongsSearchCard as StaticSearchSongCard,
+    SongsStudioPaginationBar as PaginationBar,
+    SongsStudioCounterBar as CounterBar,
+)
 from songs_alfa_utils.menu_widget import StudioSongsHeaderBlock
 from screens.components.loading_spinner import LoadingSpinner
 
@@ -587,310 +593,6 @@ class LongPressCardMixin:
         pass
 
 
-# ============ КАРТОЧКИ ============
-
-class StaticArtistCard(LongPressCardMixin, MDCard):
-    CARD_HEIGHT = dp(48)
-
-    def __init__(self, artist_name='', songs_count=0, on_click=None, **kwargs):
-        super().__init__(**kwargs)
-        self.artist_name = artist_name
-        self.songs_count = songs_count
-        self.on_click_callback = on_click
-
-        self.size_hint_y = None
-        self.height = self.CARD_HEIGHT
-
-        self.radius = [dp(10)] * 4
-        self.elevation = 0
-        self.ripple_behavior = False
-        self.clip = True
-        self.theme_line_color = "Custom"
-        self.theme_bg_color = "Custom"
-
-        self.padding = [0, 0, 0, 0]
-        self.spacing = dp(8)
-
-        content = MDBoxLayout(
-            orientation='horizontal',
-            padding=[dp(12), 0, dp(12), 0],
-            spacing=dp(8),
-            md_bg_color=[0, 0, 0, 0]
-        )
-        self.icon = Image(
-            size_hint=(None, 1), width=dp(24),
-            allow_stretch=True, keep_ratio=True
-        )
-        if _shared_artist_icon_texture:
-            self.icon.texture = _shared_artist_icon_texture
-        else:
-            self.icon.text = "🎤"
-        self.artist_label = MDLabel(
-            font_size=sp(15), theme_text_color="Custom",
-            bold=True, shorten=True, shorten_from="right",
-            valign="middle", size_hint_x=1,
-        )
-        self.count_label = MDLabel(
-            text="", font_size=sp(12), size_hint_x=None, width=dp(40),
-            halign="right", valign="middle", theme_text_color="Custom"
-        )
-        self.arrow = MDLabel(
-            text="›", font_size=sp(20), size_hint_x=None, width=dp(20),
-            halign="center", valign="middle", theme_text_color="Custom"
-        )
-        content.add_widget(self.icon)
-        content.add_widget(self.artist_label)
-        content.add_widget(self.count_label)
-        content.add_widget(self.arrow)
-        self.add_widget(content)
-
-        self.artist_label.text = artist_name
-        self.count_label.text = str(songs_count) if songs_count > 0 else ""
-
-        self.update_theme_colors()
-
-    def _handle_normal_click(self):
-        if self.on_click_callback:
-            self.on_click_callback(self.artist_name, self.songs_count)
-
-    def _handle_long_press(self):
-        self._flash_feedback()
-        if self.on_click_callback:
-            Clock.schedule_once(
-                lambda dt: self.on_click_callback(
-                    self.artist_name, self.songs_count
-                ),
-                0.15
-            )
-
-    def update_data(self, artist_name, songs_count, on_click):
-        self.artist_name = artist_name
-        self.songs_count = songs_count
-        self.on_click_callback = on_click
-        self.artist_label.text = artist_name
-        self.count_label.text = str(songs_count) if songs_count > 0 else ""
-
-    def update_theme_colors(self):
-        theme_id = settings_manager.theme
-        self.md_bg_color = SongsColors.get_card_bg(theme_id)
-        self.line_color = SongsColors.get_card_line(theme_id)
-        self.line_width = SongsColors.get_card_line_width(theme_id)
-        self.artist_label.text_color = SongsColors.get_text_primary(theme_id)
-        self.count_label.text_color = SongsColors.get_text_secondary(theme_id)
-        self.arrow.text_color = [0, 0, 0, 0.6] if theme_id == 'light' else [1, 1, 1, 0.3]
-
-
-class StaticSearchSongCard(LongPressCardMixin, MDCard):
-    CARD_HEIGHT = dp(48)
-
-    def __init__(self, artist='', title='', song_id=0, on_click=None, **kwargs):
-        super().__init__(**kwargs)
-        self.artist = artist
-        self.title = title
-        self.song_id = song_id
-        self.on_click_callback = on_click
-
-        self.size_hint_y = None
-        self.height = self.CARD_HEIGHT
-
-        self.radius = [dp(10)] * 4
-        self.elevation = 0
-        self.ripple_behavior = False
-        self.clip = True
-        self.theme_line_color = "Custom"
-        self.theme_bg_color = "Custom"
-
-        self.padding = [0, 0, 0, 0]
-        self.spacing = dp(8)
-
-        content = MDBoxLayout(
-            orientation='horizontal',
-            padding=[dp(12), 0, dp(12), 0],
-            spacing=dp(8),
-            md_bg_color=[0, 0, 0, 0]
-        )
-        self.icon = Image(
-            size_hint=(None, 1), width=dp(24),
-            allow_stretch=True, keep_ratio=True
-        )
-        if _shared_song_icon_texture:
-            self.icon.texture = _shared_song_icon_texture
-        else:
-            self.icon.text = "🎵"
-
-        text_layout = MDBoxLayout(
-            orientation='vertical',
-            size_hint_x=1,
-            size_hint_y=None,
-            height=dp(36),
-            spacing=dp(1),
-            pos_hint={'center_y': 0.5}
-        )
-        self.artist_label = MDLabel(
-            font_size=sp(15), size_hint_y=None, height=dp(20),
-            theme_text_color="Custom", bold=True,
-            shorten=True, shorten_from="right",
-            valign="middle", halign="center"
-        )
-        self.title_label = MDLabel(
-            font_size=sp(12), size_hint_y=None, height=dp(16),
-            theme_text_color="Custom",
-            valign="middle", halign="center",
-            shorten=True, shorten_from="right"
-        )
-
-        self.artist_label.bind(width=lambda inst, val: setattr(inst, 'text_size', (val, inst.height)))
-        self.title_label.bind(width=lambda inst, val: setattr(inst, 'text_size', (val, inst.height)))
-
-        text_layout.add_widget(self.artist_label)
-        text_layout.add_widget(self.title_label)
-        self.arrow = MDLabel(
-            text="›", font_size=sp(20), size_hint_x=None, width=dp(20),
-            halign="center", valign="middle", theme_text_color="Custom"
-        )
-        content.add_widget(self.icon)
-        content.add_widget(text_layout)
-        content.add_widget(self.arrow)
-        self.add_widget(content)
-
-        self.artist_label.text = artist
-        self.title_label.text = title
-
-        self.update_theme_colors()
-
-    def _handle_normal_click(self):
-        if self.on_click_callback:
-            self.on_click_callback(self.song_id, self.title)
-
-    def _handle_long_press(self):
-        self._flash_feedback()
-        if self.on_click_callback:
-            Clock.schedule_once(
-                lambda dt: self.on_click_callback(self.song_id, self.title),
-                0.15
-            )
-
-    def update_data(self, artist, title, song_id, on_click):
-        self.artist = artist
-        self.title = title
-        self.song_id = song_id
-        self.on_click_callback = on_click
-        self.artist_label.text = artist
-        self.title_label.text = title
-
-    def update_theme_colors(self):
-        theme_id = settings_manager.theme
-        self.md_bg_color = SongsColors.get_card_bg(theme_id)
-        self.line_color = SongsColors.get_card_line(theme_id)
-        self.line_width = SongsColors.get_card_line_width(theme_id)
-        self.artist_label.text_color = SongsColors.get_text_primary(theme_id)
-        self.title_label.text_color = SongsColors.get_text_secondary(theme_id)
-        self.arrow.text_color = [0, 0, 0, 0.6] if theme_id == 'light' else [1, 1, 1, 0.3]
-
-
-class PageCardsContainer(MDBoxLayout):
-    CARD_TYPE_ARTISTS = 'artists'
-    CARD_TYPE_SONGS = 'songs'
-
-    def __init__(self, **kwargs):
-        super().__init__(**kwargs)
-        self.orientation = 'vertical'
-        self.spacing = dp(4)
-        self.md_bg_color = [0, 0, 0, 0]
-        self.cards = []
-        self.padding = [0, 0, 0, 0]
-        self._current_type = None
-        self._card_pool = []
-        self._pool_class = None
-        self.size_hint = (None, None)
-        self.height = 0
-        self.width = 0
-        self.max_cards = 8
-
-    def _ensure_pool(self, count, card_class, on_click):
-        if self._pool_class is not card_class:
-            self.clear_widgets()
-            self._card_pool = []
-            self._pool_class = card_class
-
-        while len(self._card_pool) < count:
-            card = card_class(on_click=on_click)
-            self.add_widget(card)
-            self._card_pool.append(card)
-
-    def _apply_pool(self, items, card_class, on_click, update_fn):
-        self._ensure_pool(self.max_cards, card_class, on_click)
-
-        for i in range(self.max_cards):
-            card = self._card_pool[i]
-            if i < len(items):
-                update_fn(card, items[i], on_click)
-                card.height = card_class.CARD_HEIGHT
-                card.opacity = 1
-                card.disabled = False
-            else:
-                card.height = card_class.CARD_HEIGHT
-                card.opacity = 0
-                card.disabled = True
-
-        self.cards = self._card_pool[:len(items)]
-
-        self.height = (
-            self.max_cards * card_class.CARD_HEIGHT
-            + (self.max_cards - 1) * self.spacing
-        ) if self.max_cards > 0 else 0
-
-        if self.parent and hasattr(self.parent, '_update_cards_layout'):
-            Clock.schedule_once(
-                lambda dt: self.parent._update_cards_layout(len(items)), 0
-            )
-
-    def set_artists(self, artists, on_click):
-        with perf('songs.cards.set_artists', log_every=False):
-            self._current_type = self.CARD_TYPE_ARTISTS
-
-            def _update(card, data, cb):
-                card.update_data(
-                    artist_name=data.get('artist', ''),
-                    songs_count=data.get('songs_count', 0),
-                    on_click=cb,
-                )
-
-            self._apply_pool(artists, StaticArtistCard, on_click, _update)
-
-    def set_songs(self, songs, on_click):
-        with perf('songs.cards.set_songs', log_every=False):
-            self._current_type = self.CARD_TYPE_SONGS
-
-            def _update(card, data, cb):
-                card.update_data(
-                    artist=data.get('artist', ''),
-                    title=data.get('title', ''),
-                    song_id=data.get('song_id', 0),
-                    on_click=cb,
-                )
-
-            self._apply_pool(songs, StaticSearchSongCard, on_click, _update)
-
-    def clear(self):
-        for card in self._card_pool:
-            card.opacity = 0
-            card.disabled = True
-        self.cards = []
-        self.height = (
-            self.max_cards * StaticArtistCard.CARD_HEIGHT
-            + (self.max_cards - 1) * self.spacing
-        ) if self.max_cards > 0 else 0
-        if self.parent and hasattr(self.parent, '_update_cards_layout'):
-            Clock.schedule_once(
-                lambda dt: self.parent._update_cards_layout(0), 0
-            )
-
-    def update_theme_colors(self):
-        for c in self._card_pool:
-            c.update_theme_colors()
-
-
 # ============ ОБЁРТКА СО СВАЙПОМ ============
 
 class SwipeableCardsWrapper(FloatLayout):
@@ -938,235 +640,111 @@ class SwipeableCardsWrapper(FloatLayout):
         return super().on_touch_up(touch)
 
 
-# ============ ПАГИНАЦИЯ ============
+# ============ КОНТЕЙНЕР КАРТОЧЕК ============
 
-class PaginationArrow(MDBoxLayout):
-    DEFAULT_WIDTH = dp(40)
+class PageCardsContainer(MDBoxLayout):
+    CARD_TYPE_ARTISTS = 'artists'
+    CARD_TYPE_SONGS = 'songs'
 
-    def __init__(self, icon_name, on_press=None,
-                 icon_color=None, width=None, **kwargs):
+    def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.orientation = 'vertical'
-        self.size_hint = (None, 1)
-        self.width = width if width else self.DEFAULT_WIDTH
-        self.padding = [dp(2)] * 4
+        self.spacing = dp(6)
         self.md_bg_color = [0, 0, 0, 0]
-
-        self._on_press = on_press
-        self._enabled = True
-        self._pressed = False
-
-        container = AnchorLayout(anchor_x='center', anchor_y='center',
-                                 size_hint=(1, 1))
-        self.icon_widget = MDIcon(
-            icon=icon_name, font_size=sp(22),
-            theme_text_color="Custom",
-            text_color=icon_color if icon_color else [1, 1, 1, 1],
-            size_hint=(None, None), size=(dp(24), dp(24)),
-        )
-        container.add_widget(self.icon_widget)
-        self.add_widget(container)
-
-    def set_enabled(self, enabled):
-        self._enabled = enabled
-        self.opacity = 1.0 if enabled else 0.3
-
-    def set_color(self, color):
-        self.icon_widget.text_color = color
-
-    def on_touch_down(self, touch):
-        if not self.collide_point(*touch.pos):
-            return super().on_touch_down(touch)
-        if not self._enabled:
-            return True
-        self._pressed = True
-        touch.grab(self)
-        return True
-
-    def on_touch_up(self, touch):
-        if touch.grab_current is not self:
-            return super().on_touch_up(touch)
-        touch.ungrab(self)
-        if self._pressed:
-            self._pressed = False
-            if self._enabled and self.collide_point(*touch.pos) and self._on_press:
-                self._on_press()
-        return True
-
-
-class PaginationBar(MDBoxLayout):
-    def __init__(self, on_page_select=None, **kwargs):
-        super().__init__(**kwargs)
-        self.on_page_select = on_page_select
-        self.current_page_index = 0
-        self.total_pages = 1
-        self._last_total = None
-        self._last_per_page = None
-        self._rebuild_count = 0
-        self._total_rebuilds = 0
-
-        self.orientation = 'horizontal'
+        self.cards = []
+        self.padding = [0, 0, 0, 0]
+        self._current_type = None
+        self._card_pool = []
+        self._pool_class = None
         self.size_hint = (None, None)
-        self.height = dp(48)
-        self.padding = [dp(4), 0, dp(4), 0]
-        self.spacing = dp(4)
-        self.md_bg_color = [0, 0, 0, 0]
+        self.height = 0
+        self.width = 0
+        self.max_cards = 8
 
-        self.jump_back_arrow = PaginationArrow(
-            icon_name="chevron-double-left",
-            on_press=self._go_back_10,
-            width=dp(36),
-        )
-        self.add_widget(self.jump_back_arrow)
+    def _ensure_pool(self, count, card_class, on_click):
+        if self._pool_class is not card_class:
+            self.clear_widgets()
+            self._card_pool = []
+            self._pool_class = card_class
 
-        self.prev_arrow = PaginationArrow(
-            icon_name="chevron-left",
-            on_press=self._go_prev_page,
-            width=dp(36),
-        )
-        self.add_widget(self.prev_arrow)
+        while len(self._card_pool) < count:
+            card = card_class(on_click=on_click)
+            self.add_widget(card)
+            self._card_pool.append(card)
 
-        self.page_label = MDLabel(
-            text="1",
-            font_size=sp(16),
-            halign="center",
-            valign="middle",
-            theme_text_color="Custom",
-            text_color=[1, 1, 1, 1],
-            bold=True,
-            size_hint=(None, 1),
-            width=dp(40),
-        )
-        self.add_widget(self.page_label)
+    def _apply_pool(self, items, card_class, on_click, update_fn):
+        self._ensure_pool(self.max_cards, card_class, on_click)
 
-        self.next_arrow = PaginationArrow(
-            icon_name="chevron-right",
-            on_press=self._go_next_page,
-            width=dp(36),
-        )
-        self.add_widget(self.next_arrow)
+        for i in range(self.max_cards):
+            card = self._card_pool[i]
+            if i < len(items):
+                update_fn(card, items[i], on_click)
+                card.height = card_class.CARD_HEIGHT
+                card.opacity = 1
+                card.disabled = False
+                card.update_theme_colors()
+            else:
+                card.height = card_class.CARD_HEIGHT
+                card.opacity = 0
+                card.disabled = True
 
-        self.jump_forward_arrow = PaginationArrow(
-            icon_name="chevron-double-right",
-            on_press=self._go_forward_10,
-            width=dp(36),
-        )
-        self.add_widget(self.jump_forward_arrow)
+        self.cards = self._card_pool[:len(items)]
 
-        self._update_width()
-        self.update_theme_colors()
+        self.height = (
+            self.max_cards * card_class.CARD_HEIGHT
+            + (self.max_cards - 1) * self.spacing
+        ) if self.max_cards > 0 else 0
 
-    def on_touch_down(self, touch):
-        if self.parent is not None and self.parent.height < dp(10):
-            return False
-        return super().on_touch_down(touch)
+        if self.parent and hasattr(self.parent, '_update_cards_layout'):
+            Clock.schedule_once(
+                lambda dt: self.parent._update_cards_layout(len(items)), 0
+            )
 
-    def _update_width(self):
-        w = (
-                dp(4) + dp(4)
-                + self.jump_back_arrow.width + self.spacing
-                + self.prev_arrow.width + self.spacing
-                + self.page_label.width + self.spacing
-                + self.next_arrow.width + self.spacing
-                + self.jump_forward_arrow.width
-        )
-        self.width = w
+    def set_artists(self, artists, on_click):
+        with perf('songs.cards.set_artists', log_every=False):
+            self._current_type = self.CARD_TYPE_ARTISTS
 
-    def set_total(self, total_items, per_page, current_page=0, on_click=None):
-        with perf('songs.pagination.set_total', log_every=False):
-            if on_click:
-                self.on_page_select = on_click
-            new_total_pages = max(1, (total_items + per_page - 1) // per_page)
+            def _update(card, data, cb):
+                card.update_data(
+                    artist_name=data.get('artist', ''),
+                    songs_count=data.get('songs_count', 0),
+                    on_click=cb,
+                )
 
-            if (self._last_total == total_items
-                    and self._last_per_page == per_page
-                    and self.total_pages == new_total_pages):
-                self.set_current_page(current_page)
-                return
+            self._apply_pool(artists, StaticArtistCard, on_click, _update)
 
-            self._last_total = total_items
-            self._last_per_page = per_page
-            self.total_pages = new_total_pages
-            self.current_page_index = max(0, min(current_page, self.total_pages - 1))
-            self._apply_page()
-            self.update_theme_colors()
+    def set_songs(self, songs, on_click):
+        with perf('songs.cards.set_songs', log_every=False):
+            self._current_type = self.CARD_TYPE_SONGS
 
-    def set_current_page(self, page):
-        with perf('songs.pagination.set_current_page', log_every=False):
-            self.current_page_index = max(0, min(page, self.total_pages - 1))
-            self._apply_page()
+            def _update(card, data, cb):
+                card.update_data(
+                    artist=data.get('artist', ''),
+                    title=data.get('title', ''),
+                    song_id=data.get('song_id', 0),
+                    on_click=cb,
+                    tabs_count=data.get('tabs_count', 1),
+                )
 
-    def _apply_page(self):
-        self.page_label.text = str(self.current_page_index + 1)
-        digits = len(str(self.total_pages))
-        self.page_label.width = dp(12) * max(2, digits) + dp(4)
+            self._apply_pool(songs, StaticSearchSongCard, on_click, _update)
 
-        at_first = self.current_page_index == 0
-        at_last = self.current_page_index >= self.total_pages - 1
-
-        self.jump_back_arrow.set_enabled(not at_first)
-        self.prev_arrow.set_enabled(not at_first)
-        self.next_arrow.set_enabled(not at_last)
-        self.jump_forward_arrow.set_enabled(not at_last)
-
-        self._update_width()
-        self._rebuild_count += 1
-        self._total_rebuilds += 1
-
-    def _go_back_10(self):
-        if self.current_page_index <= 0:
-            return
-        with perf('songs.pagination.go_back_10', log_every=False):
-            new_index = max(0, self.current_page_index - 10)
-            self.current_page_index = new_index
-            self._apply_page()
-            if self.on_page_select:
-                self.on_page_select(new_index)
-        _perf_log.info(f"📄 page_click index={new_index} (back 10)")
-
-    def _go_prev_page(self):
-        if self.current_page_index <= 0:
-            return
-        with perf('songs.pagination.go_prev_page', log_every=False):
-            new_index = self.current_page_index - 1
-            self.current_page_index = new_index
-            self._apply_page()
-            if self.on_page_select:
-                self.on_page_select(new_index)
-        _perf_log.info(f"📄 page_click index={new_index} (prev)")
-
-    def _go_next_page(self):
-        if self.current_page_index >= self.total_pages - 1:
-            return
-        with perf('songs.pagination.go_next_page', log_every=False):
-            new_index = self.current_page_index + 1
-            self.current_page_index = new_index
-            self._apply_page()
-            if self.on_page_select:
-                self.on_page_select(new_index)
-        _perf_log.info(f"📄 page_click index={new_index} (next)")
-
-    def _go_forward_10(self):
-        if self.current_page_index >= self.total_pages - 1:
-            return
-        with perf('songs.pagination.go_forward_10', log_every=False):
-            new_index = min(self.total_pages - 1, self.current_page_index + 10)
-            self.current_page_index = new_index
-            self._apply_page()
-            if self.on_page_select:
-                self.on_page_select(new_index)
-        _perf_log.info(f"📄 page_click index={new_index} (forward 10)")
+    def clear(self):
+        for card in self._card_pool:
+            card.opacity = 0
+            card.disabled = True
+        self.cards = []
+        self.height = (
+            self.max_cards * StaticArtistCard.CARD_HEIGHT
+            + (self.max_cards - 1) * self.spacing
+        ) if self.max_cards > 0 else 0
+        if self.parent and hasattr(self.parent, '_update_cards_layout'):
+            Clock.schedule_once(
+                lambda dt: self.parent._update_cards_layout(0), 0
+            )
 
     def update_theme_colors(self):
-        with perf('songs.pagination.update_theme', log_every=False):
-            theme_id = settings_manager.theme
-            arrow_color = SongsColors.get_arrow_color(theme_id)
-
-            self.jump_back_arrow.set_color(arrow_color)
-            self.jump_forward_arrow.set_color(arrow_color)
-            self.prev_arrow.set_color(arrow_color)
-            self.next_arrow.set_color(arrow_color)
-            self.page_label.text_color = SongsColors.get_text_primary(theme_id)
+        for c in self._card_pool:
+            c.update_theme_colors()
 
 
 # ============ ОСНОВНОЙ ЭКРАН ============
@@ -1174,7 +752,7 @@ class PaginationBar(MDBoxLayout):
 class SongsScreen(BaseScreen):
     MIN_PAGE_SIZE = 3
     MAX_PAGE_SIZE = 12
-    PAGINATION_HEIGHT = dp(48) + dp(1) + dp(2)
+    PAGINATION_HEIGHT = dp(40) + dp(2)
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
@@ -1208,6 +786,7 @@ class SongsScreen(BaseScreen):
         self.search_bar = None
         self._result_label = None
         self.songs_menu = None
+        self.header_block = None
         self._hint_timer = None
         self.cards_container = None
         self._cards_wrapper = None
@@ -1223,6 +802,8 @@ class SongsScreen(BaseScreen):
         self._loading_spinner = None
         self._loading_spinner_widget = None
         self._spinner_pending = False
+        self._counter_anchor = None
+        self.counter_bar = None
 
         with perf('songs.init.load_shared_icons', log_every=False):
             load_shared_icons_sync()
@@ -1275,17 +856,12 @@ class SongsScreen(BaseScreen):
             self.update_screen_background()
             if getattr(self, 'header_block', None):
                 self.header_block.update_theme_colors()
-            else:
-                if self.search_bar:
-                    self.search_bar.update_theme_colors()
-                if self.songs_menu:
-                    self.songs_menu.update_theme_colors()
             if self._pagination_bar:
                 self._pagination_bar.update_theme_colors()
             if self._search_pagination_bar:
                 self._search_pagination_bar.update_theme_colors()
-            if self._result_label:
-                self._result_label.text_color = SongsColors.get_hint_color(settings_manager.theme)
+            if getattr(self, 'counter_bar', None):
+                self.counter_bar.update_theme_colors()
             if self.cards_container:
                 self.cards_container.update_theme_colors()
 
@@ -1295,7 +871,7 @@ class SongsScreen(BaseScreen):
                 self.search_bar.update_language()
             if self.songs_menu:
                 self.songs_menu.set_language(settings_manager.language)
-            if self._result_label and self._result_label.opacity > 0:
+            if getattr(self, 'counter_bar', None) and self.counter_bar.opacity > 0:
                 if self.is_search_mode:
                     self._update_search_result_label()
                 elif self.current_letter and self._all_artists:
@@ -1308,7 +884,8 @@ class SongsScreen(BaseScreen):
             top_padding = layout_config.get_top_padding()
             main_layout.add_widget(Widget(size_hint_y=None, height=top_padding))
 
-            padding = layout_config.get_content_padding()
+            pad_val = layout_config.get_content_padding()
+            padding = [pad_val, 0, pad_val, 0] if isinstance(pad_val, (int, float)) else list(pad_val)
 
             # === ОБЪЕДИНЁННЫЙ СТУДИЙНЫЙ БЛОК: АЛФАВИТ + ПОИСК ===
             header_container = MDBoxLayout(
@@ -1330,19 +907,19 @@ class SongsScreen(BaseScreen):
             header_container.add_widget(self.header_block)
             main_layout.add_widget(header_container)
 
-            # === RESULT LABEL ===
-            self._result_label = MDLabel(
-                text="", font_size=sp(12), halign="center", valign="middle",
-                size_hint_y=None, height=dp(24),
-                theme_text_color="Custom",
-                text_color=SongsColors.get_hint_color(settings_manager.theme),
-                opacity=0, bold=True,
+            # === ВЕРХНЯЯ LED-ПЛАШКА СЧЁТЧИКА "X | Y" ===
+            self._counter_anchor = FloatLayout(
+                size_hint=(1, None),
+                height=dp(32),
             )
-            self._result_label.text_size = (Window.width, dp(24))
-            self._result_label.bind(
-                width=lambda inst, val: setattr(inst, 'text_size', (val, dp(24)))
+            self.counter_bar = CounterBar(opacity=0)
+            self.counter_bar.pos_hint = {'center_x': 0.5, 'center_y': 0.5}
+            self._counter_anchor.add_widget(self.counter_bar)
+            self._counter_anchor.bind(
+                pos=lambda *a: self.counter_bar._redraw(),
+                size=lambda *a: self.counter_bar._redraw(),
             )
-            main_layout.add_widget(self._result_label)
+            main_layout.add_widget(self._counter_anchor)
 
             # === КАРТОЧКИ ===
             self._cards_wrapper = SwipeableCardsWrapper(
@@ -1407,7 +984,7 @@ class SongsScreen(BaseScreen):
             self._search_pagination_container.add_widget(self._search_pagination_anchor)
             main_layout.add_widget(self._search_pagination_container)
 
-            bottom_padding = layout_config.get_pagination_bottom_padding()
+            bottom_padding = layout_config.get_bottom_nav_total_height() + dp(6)
             main_layout.add_widget(Widget(size_hint_y=None, height=bottom_padding))
 
             self.clear_widgets()
@@ -1418,16 +995,21 @@ class SongsScreen(BaseScreen):
             Clock.schedule_once(lambda dt: self._update_cards_layout(0), 0.15)
             Clock.schedule_once(lambda dt: self._recalc_page_size(force=True), 0.3)
 
+    def _current_card_height(self):
+        return (
+            StaticSearchSongCard.CARD_HEIGHT
+            if self.is_search_mode
+            else StaticArtistCard.CARD_HEIGHT
+        )
+
     def _update_cards_layout(self, count):
-        if not getattr(self, 'cards_container', None):
-            return
-        if not getattr(self, '_cards_wrapper', None):
+        if not getattr(self, 'cards_container', None) or not getattr(self, '_cards_wrapper', None):
             return
         if self._cards_wrapper.height <= 1:
             return
 
         self.cards_container.max_cards = self._page_size
-        h_card = StaticArtistCard.CARD_HEIGHT
+        h_card = self._current_card_height()
 
         self.cards_container.x = self._cards_wrapper.x + self._cards_left_pad
         self.cards_container.width = max(
@@ -1436,34 +1018,19 @@ class SongsScreen(BaseScreen):
         )
 
         n_total = self.cards_container.max_cards
-        self.cards_container.spacing = dp(4)
+        self.cards_container.spacing = dp(5)
         self.cards_container.height = (
-            n_total * h_card + (n_total - 1) * self.cards_container.spacing
+                n_total * h_card + (n_total - 1) * self.cards_container.spacing
         )
 
-        try:
-            label_bottom = self._result_label.to_window(
-                self._result_label.x, self._result_label.y, initial=False
-            )[1]
-            wrapper_top = self._cards_wrapper.to_window(
-                self._cards_wrapper.x, self._cards_wrapper.y, initial=False
-            )[1] + self._cards_wrapper.height
-            desired_top = label_bottom - self._cards_top_offset
-            max_top = wrapper_top - self._cards_top_offset
-            self.cards_container.top = min(desired_top, max_top)
-
-            cards_top = self.cards_container.to_window(
-                self.cards_container.x, self.cards_container.y, initial=False
-            )[1] + self.cards_container.height
-            gap = label_bottom - cards_top
-            logger.info(
-                f"🔍 LAYOUT: n_real={count}, n_total={n_total}, gap={gap:.1f}, "
-                f"spacing={self.cards_container.spacing:.1f}, "
-                f"cards_h={self.cards_container.height:.1f}"
-            )
-        except Exception as e:
+        free_space = self._cards_wrapper.height - self.cards_container.height
+        if free_space >= self._cards_top_offset * 2:
+            self.cards_container.center_y = self._cards_wrapper.center_y
+        else:
             self.cards_container.top = self._cards_wrapper.top - self._cards_top_offset
-            logger.debug(f"🔍 LAYOUT debug error: {e}")
+
+        self.cards_container.do_layout()
+
 
     def _toggle_language(self):
         pass
@@ -1499,30 +1066,23 @@ class SongsScreen(BaseScreen):
     # ---------- РАЗМЕР СТРАНИЦЫ ----------
 
     def _calc_page_size(self):
+        bottom_pad = layout_config.get_bottom_nav_total_height() + dp(6)
+        min_edge_gap = self._cards_top_offset
         fixed_h = (
-                layout_config.get_top_padding()
-                + dp(48)
-                + dp(48)
-                + dp(4)
-                + dp(24)
-                + self._cards_top_offset
-                + dp(0)
-                + self.PAGINATION_HEIGHT
-                + layout_config.get_pagination_bottom_padding()
+            layout_config.get_top_padding()
+            + dp(112)
+            + dp(32)
+            + min_edge_gap * 2
+            + self.PAGINATION_HEIGHT
+            + bottom_pad
         )
         available_h = Window.height - fixed_h
         if available_h <= 0:
             return self.MIN_PAGE_SIZE
 
-        card_h = StaticArtistCard.CARD_HEIGHT + dp(4)
-        n = int(available_h / card_h)
-
-        logger.info(
-            f"🔍 _calc_page_size: window_h={Window.height}, fixed_h={fixed_h}, "
-            f"available_h={available_h}, card_h={card_h}, n={n}, "
-            f"offset={self._cards_top_offset}"
-        )
-
+        spacing = dp(5)
+        card_step = self._current_card_height() + spacing
+        n = int((available_h + spacing) / card_step)
         return max(self.MIN_PAGE_SIZE, min(self.MAX_PAGE_SIZE, n))
 
     def _recalc_page_size(self, force=False):
@@ -1653,15 +1213,17 @@ class SongsScreen(BaseScreen):
             })
 
     def _update_search_result_label(self):
+        if not getattr(self, 'counter_bar', None):
+            return
         if not self._all_search_results:
             self._hide_result_label()
             return
-        start = self._search_page * self._page_size
-        end = min(start + self._page_size, len(self._all_search_results))
-        self._show_result_label(
-            f"{get_text('songs_found')}: {end} "
-            f"{get_text('of')} {len(self._all_search_results)}"
-        )
+        end = min((self._search_page + 1) * self._page_size, len(self._all_search_results))
+        self.counter_bar.set_counts(end, len(self._all_search_results))
+        self.counter_bar.opacity = 1
+        if getattr(self, '_counter_anchor', None):
+            self._counter_anchor.do_layout()
+        self.counter_bar._redraw()
 
     def _hide_search_pagination(self):
         if not self._search_pagination_container:
@@ -1951,6 +1513,7 @@ class SongsScreen(BaseScreen):
                 self.search_bar.clear()
 
             self._last_display_key = None
+            self._recalc_page_size(force=True)
             self._load_artists(letter)
 
     def on_artist_selected(self, artist, songs_count):
@@ -1988,6 +1551,7 @@ class SongsScreen(BaseScreen):
             self._hide_pagination()
             self._hide_search_pagination()
             self._hide_result_label()
+            self._recalc_page_size(force=True)
 
             self._search_token = str(time.time())
             token = self._search_token
@@ -2041,7 +1605,8 @@ class SongsScreen(BaseScreen):
             self._all_search_results = [
                 {'song_id': r.get('song_id', 0),
                  'artist': r.get('artist', ''),
-                 'title': r.get('title', '')}
+                 'title': r.get('title', ''),
+                 'tabs_count': r.get('tabs_count', 1)}
                 for r in raw if isinstance(r, dict)
             ]
             self._search_results = self._all_search_results
@@ -2088,6 +1653,7 @@ class SongsScreen(BaseScreen):
             if self.songs_menu:
                 self.songs_menu.set_current_letter(None)
             self.cards_container.clear()
+            self._recalc_page_size(force=True)
 
     # ---------- ОТОБРАЖЕНИЕ ----------
 
@@ -2118,11 +1684,7 @@ class SongsScreen(BaseScreen):
                 self.cards_container.set_artists(artists_to_show, self.on_artist_selected)
                 self._last_display_key = display_key
 
-            current_count = min((self._page + 1) * self._page_size, self._total_artists)
-            self._show_result_label(
-                f"{get_text('artists')}: {current_count} "
-                f"{get_text('of')} {self._total_artists}"
-            )
+            self._update_result_label_for_artists()
             self.save_current_state()
 
             Clock.schedule_once(
@@ -2144,22 +1706,17 @@ class SongsScreen(BaseScreen):
             self._update_result_label_for_artists()
         elif self._all_search_results:
             self._update_search_result_label()
-        elif self._result_label:
+        elif getattr(self, 'counter_bar', None):
             self._hide_result_label()
 
     def _show_result_label(self, text, is_error=False):
-        if self._result_label:
-            self._result_label.text = text
-            self._result_label.opacity = 1
-            if is_error:
-                self._result_label.text_color = [0.8, 0.3, 0.3, 1]
-            else:
-                self._result_label.text_color = SongsColors.get_hint_color(settings_manager.theme)
+        if getattr(self, 'counter_bar', None):
+            self.counter_bar.set_status(text, is_error=is_error)
+            self.counter_bar.opacity = 1
 
     def _hide_result_label(self):
-        if self._result_label:
-            self._result_label.text = ""
-            self._result_label.opacity = 0
+        if getattr(self, 'counter_bar', None):
+            self.counter_bar.opacity = 0
 
     def _show_empty(self, text=None):
         self._show_result_label(text or get_text('no_artists'))
@@ -2173,6 +1730,17 @@ class SongsScreen(BaseScreen):
 
     def _hide_loading(self):
         self._hide_loading_spinner()
+
+    def _update_result_label_for_artists(self):
+        if not getattr(self, 'counter_bar', None):
+            return
+        if self.current_letter and self._all_artists:
+            current_count = min((self._page + 1) * self._page_size, self._total_artists)
+            self.counter_bar.set_counts(current_count, self._total_artists)
+            self.counter_bar.opacity = 1
+            if getattr(self, '_counter_anchor', None):
+                self._counter_anchor.do_layout()
+            self.counter_bar._redraw()
 
     # ---------- СОХРАНЕНИЕ / ВОССТАНОВЛЕНИЕ ----------
 
@@ -2269,14 +1837,6 @@ class SongsScreen(BaseScreen):
             except Exception as e:
                 logger.error(f"❌ Ошибка восстановления: {e}")
                 return False
-
-    def _update_result_label_for_artists(self):
-        if self.current_letter and self._all_artists:
-            current_count = min((self._page + 1) * self._page_size, self._total_artists)
-            self._show_result_label(
-                f"{get_text('artists')}: {current_count} "
-                f"{get_text('of')} {self._total_artists}"
-            )
 
     # ---------- LIFECYCLE ----------
 

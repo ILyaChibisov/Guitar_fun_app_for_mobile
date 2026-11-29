@@ -1,1 +1,1 @@
-from . import menu_assets
+from . import menu_assets, card_assets
