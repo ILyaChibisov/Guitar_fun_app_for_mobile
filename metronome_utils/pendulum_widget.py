@@ -27,11 +27,7 @@ class PendulumOverlay(Widget):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.img_rect = (0, 0, 1, 1)
-        self.meta = {
-            "pivot": classic_graphite.PIVOT_NORM,
-            "scale_y_range": classic_graphite.SCALE_Y_RANGE_NORM,
-            "rod_length_norm": classic_graphite.ROD_LENGTH_NORM,
-        }
+        self.meta = classic_graphite.META_DATA
         self.bind(
             pos=self.redraw,
             size=self.redraw,
@@ -61,15 +57,14 @@ class PendulumOverlay(Widget):
         scale_y_max = iy + sy_max_norm * ih
         rod_len = rod_len_norm * ih
 
-        # Пропорциональный коэффициент масштаба относительно базовой ширины 560px
-        sc = iw / 560.0
+        sc = iw / 500.0
 
         r, g, b, _ = self.accent_color
         glow_alpha = 0.28 if self.is_running else 0.16
         core_alpha = 0.95 if self.is_running else 0.72
 
         with self.canvas:
-            # 1. СВЕТЯЩАЯСЯ ЦЕНТРАЛЬНАЯ ШКАЛА (как на референсе)
+            # 1. СВЕТЯЩАЯСЯ ЦЕНТРАЛЬНАЯ ШКАЛА
             Color(r, g, b, glow_alpha * 0.55)
             Line(points=[pivot_x, scale_y_min, pivot_x, scale_y_max], width=max(3.5, 9.0 * sc))
 
@@ -79,7 +74,6 @@ class PendulumOverlay(Widget):
             Color(min(1.0, r + 0.25), min(1.0, g + 0.25), min(1.0, b + 0.25), core_alpha)
             Line(points=[pivot_x, scale_y_min, pivot_x, scale_y_max], width=max(1.1, 1.8 * sc))
 
-            # Деления шкалы (11 рисок)
             ticks = 11
             for i in range(ticks):
                 t = i / (ticks - 1)
@@ -99,11 +93,9 @@ class PendulumOverlay(Widget):
             rod_w = max(2.2, 5.6 * sc)
             rod_top_y = pivot_y + rod_len
 
-            # Мягкая тень от штока на заднюю стенку
             Color(0.0, 0.0, 0.0, 0.45)
             Line(points=[pivot_x + 4 * sc, pivot_y, pivot_x + 4 * sc, rod_top_y], width=rod_w * 1.15, cap="round")
 
-            # Основной стальной шток (тёмная основа + светлая грань + блик)
             Color(0.32, 0.35, 0.39, 1.0)
             Line(points=[pivot_x, pivot_y, pivot_x, rod_top_y], width=rod_w, cap="round")
 
@@ -113,7 +105,6 @@ class PendulumOverlay(Widget):
             Color(0.97, 0.98, 1.0, 0.95)
             Line(points=[pivot_x - rod_w * 0.24, pivot_y + 8 * sc, pivot_x - rod_w * 0.24, rod_top_y - 2 * sc], width=max(0.8, rod_w * 0.22), cap="round")
 
-            # Позиция грузика вдоль штока: 30 BPM -> верх (0.76), 250 BPM -> низ (0.24)
             bpm_pct = max(0.0, min(1.0, (self.bpm_value - 30.0) / (250.0 - 30.0)))
             weight_y = pivot_y + rod_len * (0.76 - bpm_pct * 0.52)
 
@@ -123,7 +114,6 @@ class PendulumOverlay(Widget):
             wy1 = weight_y - w_h * 0.5
             wy2 = weight_y + w_h * 0.5
 
-            # Тень под грузиком
             sh_off_x = 5.0 * sc
             sh_off_y = -6.0 * sc
             Color(0.0, 0.0, 0.0, 0.52)
@@ -138,7 +128,6 @@ class PendulumOverlay(Widget):
                 mode="triangles",
             )
 
-            # Корпус грузика (матовый графит с фаской)
             Color(0.18, 0.19, 0.21, 1.0)
             Mesh(
                 vertices=[
@@ -151,7 +140,6 @@ class PendulumOverlay(Widget):
                 mode="triangles",
             )
 
-            # Левый световой блик и верхняя фаска грузика
             Color(0.42, 0.45, 0.50, 0.85)
             Line(
                 points=[
@@ -162,7 +150,6 @@ class PendulumOverlay(Widget):
                 width=max(1.0, 1.6 * sc),
             )
 
-            # Тонкая индикаторная риска по центру грузика в цвет темы
             Color(r, g, b, 0.9)
             Line(
                 points=[pivot_x - w_bot * 0.36, weight_y, pivot_x + w_bot * 0.36, weight_y],
@@ -171,7 +158,7 @@ class PendulumOverlay(Widget):
 
             PopMatrix()
 
-            # 3. НИЖНИЙ ШАРНИР (заглушка оси)
+            # 3. НИЖНИЙ ШАРНИР
             r_cap = 17.5 * sc
             Color(0.0, 0.0, 0.0, 0.55)
             Ellipse(pos=(pivot_x - r_cap + 2 * sc, pivot_y - r_cap - 4 * sc), size=(r_cap * 2, r_cap * 2))
@@ -204,7 +191,7 @@ class MetronomePendulumWidget(FloatLayout):
         self._anim_event = None
         self._stop_anim = None
 
-        raw = base64.b64decode(classic_graphite.BODY_PNG_BASE64)
+        raw = base64.b64decode(classic_graphite.PNG_BASE64)
         tex = CoreImage(io.BytesIO(raw), ext="png").texture
 
         self.body_image = Image(
@@ -260,7 +247,6 @@ class MetronomePendulumWidget(FloatLayout):
             self._stop_anim = None
         self.is_running = True
         self.overlay.is_running = True
-        # Стартуем с крайней точки (-MAX_ANGLE), чтобы первый удар совпал с пиком
         self._phase = -math.pi * 0.5
         self.angle = -self.MAX_ANGLE
         if self._anim_event is None:
@@ -276,18 +262,14 @@ class MetronomePendulumWidget(FloatLayout):
         self._stop_anim.start(self)
 
     def sync_beat(self, beat_index):
-        """Мягко подравнивает фазу маятника к крайним точкам на каждый основной удар."""
         if not self.is_running:
             return
-        # Чётные доли -> левая крайняя точка (-pi/2), нечётные -> правая (+pi/2)
         target_phase = -math.pi * 0.5 if (beat_index % 2 == 0) else math.pi * 0.5
         self._phase = target_phase
 
     def _update_swing(self, dt):
         if not self.is_running:
             return
-        # За один полупериод (60 / bpm сек) фаза проходит pi радиан (от -pi/2 до +pi/2)
         omega = math.pi * (self.bpm_value / 60.0)
         self._phase += omega * dt
         self.angle = math.sin(self._phase) * self.MAX_ANGLE
-
