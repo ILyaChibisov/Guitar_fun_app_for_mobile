@@ -417,7 +417,6 @@ class FavoritesScreen(BaseScreen):
             self._initialized = True
             self.update_theme_colors()
 
-
     def _update_cards_layout(self, count):
         if not self.cards_container or not self._cards_wrapper:
             return
@@ -440,28 +439,23 @@ class FavoritesScreen(BaseScreen):
         if abs(self.cards_container.height - expected_h) > 1:
             self.cards_container.height = expected_h
 
-        try:
-            label_bottom = self._counter_anchor.to_window(
-                self._counter_anchor.x, self._counter_anchor.y, initial=False
-            )[1]
-
-            wrapper_top = self._cards_wrapper.to_window(
-                self._cards_wrapper.x, self._cards_wrapper.y, initial=False
-            )[1] + self._cards_wrapper.height
-            desired_top = label_bottom - self._cards_top_offset
-            max_top = wrapper_top - self._cards_top_offset
-            self.cards_container.top = min(desired_top, max_top)
-        except Exception as e:
+        # Центрируем пачку карточек ровно посередине между счётчиком и пагинацией,
+        # чтобы верхний и нижний отступы всегда были симметричными на любом экране
+        free_space = self._cards_wrapper.height - self.cards_container.height
+        if free_space >= self._cards_top_offset * 2:
+            self.cards_container.center_y = self._cards_wrapper.center_y
+        else:
             self.cards_container.top = self._cards_wrapper.top - self._cards_top_offset
-            logger.debug(f"🔍 LAYOUT(favorites) error: {e}")
 
     def _calc_page_size(self):
         bottom_pad = layout_config.get_bottom_nav_total_height() + dp(6)
+        min_edge_gap = self._cards_top_offset  # минимум dp(6) сверху и dp(6) снизу
         fixed_h = (
                 layout_config.get_top_padding()
                 + dp(8)
                 + dp(32)
-                + self._cards_top_offset
+                + dp(8)
+                + min_edge_gap * 2
                 + self.PAGINATION_HEIGHT
                 + bottom_pad
         )
@@ -469,9 +463,12 @@ class FavoritesScreen(BaseScreen):
         available_h = Window.height - fixed_h
         if available_h <= 0:
             return self.MIN_PAGE_SIZE
-        card_h = FavoriteSongCard.CARD_HEIGHT + dp(6)
-        n = int(available_h / card_h)
+
+        spacing = dp(6)
+        card_step = FavoriteSongCard.CARD_HEIGHT + spacing
+        n = int((available_h + spacing) / card_step)
         return max(self.MIN_PAGE_SIZE, min(self.MAX_PAGE_SIZE, n))
+
     # ============================================================
     # РАЗМЕР СТРАНИЦЫ
     # ============================================================
