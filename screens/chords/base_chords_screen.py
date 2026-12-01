@@ -47,7 +47,10 @@ from chord_utils.menu_widget import (
     StudioSearchBar,
     StudioGriffCard,
     StudioChordNameBadge,
+    StudioSelectorKey,
+    StudioBaseSelectorMenu,
 )
+
 
 
 from config.logger_config import screen_logger
@@ -1703,7 +1706,7 @@ class BaseSelectorMenu(MDBoxLayout):
         self.disabled = True
 
 
-class TonalitySelectorMenu(BaseSelectorMenu):
+class TonalitySelectorMenu(StudioBaseSelectorMenu):
     def __init__(self, current_tonality, on_confirm, on_cancel, **kwargs):
         self.current_tonality = current_tonality
         super().__init__(on_confirm, on_cancel, **kwargs)
@@ -1711,8 +1714,8 @@ class TonalitySelectorMenu(BaseSelectorMenu):
     def _populate_items(self):
         self.buttons = []
         for ton in TONALITIES:
-            btn = TextSelectorButton(text=ton, on_press=self._on_item_press)
-            btn.width = dp(42)
+            btn = StudioSelectorKey(text=ton, on_press=self._on_item_press)
+            btn.width = dp(44)
             self.buttons.append(btn)
             self.container.add_widget(btn)
         self.current_selection = self.current_tonality
@@ -1723,7 +1726,7 @@ class TonalitySelectorMenu(BaseSelectorMenu):
         self._highlight_current()
 
 
-class TypeSelectorMenu(BaseSelectorMenu):
+class TypeSelectorMenu(StudioBaseSelectorMenu):
     def __init__(self, current_type, on_confirm, on_cancel, **kwargs):
         self.current_type = current_type
         super().__init__(on_confirm, on_cancel, **kwargs)
@@ -1731,7 +1734,7 @@ class TypeSelectorMenu(BaseSelectorMenu):
     def _populate_items(self):
         self.buttons = []
         for chord_type in CHORD_TYPES:
-            btn = TextSelectorButton(text=chord_type, on_press=self._on_item_press)
+            btn = StudioSelectorKey(text=chord_type, on_press=self._on_item_press)
             btn.width = self._get_button_width(chord_type)
             self.buttons.append(btn)
             self.container.add_widget(btn)
@@ -1743,16 +1746,17 @@ class TypeSelectorMenu(BaseSelectorMenu):
         self._highlight_current()
 
 
-class ChordSelectorMenu(BaseSelectorMenu):
+class ChordSelectorMenu(StudioBaseSelectorMenu):
     def __init__(self, current_chord, on_confirm, on_cancel, chords=None, **kwargs):
         self.current_chord = current_chord
         self.chords = list(chords) if chords else []
         super().__init__(on_confirm, on_cancel, **kwargs)
 
     def _populate_items(self):
+        self.container.clear_widgets()
         self.buttons = []
         for chord_name in self.chords:
-            btn = TextSelectorButton(text=chord_name, on_press=self._on_item_press)
+            btn = StudioSelectorKey(text=chord_name, on_press=self._on_item_press)
             btn.width = self._get_button_width(chord_name)
             self.buttons.append(btn)
             self.container.add_widget(btn)
@@ -1760,35 +1764,18 @@ class ChordSelectorMenu(BaseSelectorMenu):
         self._highlight_current()
 
     def set_chords(self, chords, current_chord=None):
-        new_chords = list(chords) if chords else []
-
-        if new_chords == self.chords and len(self.container.children) == len(new_chords):
-            if current_chord is not None and current_chord != self.current_chord:
-                self.current_chord = current_chord
-                self.current_selection = current_chord
-                self._highlight_current()
-            Clock.schedule_once(lambda dt: self.reset_scroll_if_needed(), 0)
-            return
-
-        self.chords = new_chords
+        self.chords = list(chords) if chords else []
         if current_chord is not None:
             self.current_chord = current_chord
-            self.current_selection = current_chord
-        self.container.clear_widgets()
-        self.buttons = []
         self._populate_items()
-        self.set_items_rotation(getattr(self, '_current_rotation', 0))
-        self._highlight_current()
-        if self.scroll:
-            self.scroll.scroll_x = 0
         Clock.schedule_once(lambda dt: self.reset_scroll_if_needed(), 0)
 
     def set_current(self, chord_name):
-        if chord_name == self.current_chord:
-            return
         self.current_chord = chord_name
         self.current_selection = chord_name
         self._highlight_current()
+
+
 
 class DashedDivider(Widget):
     """Короткая вертикальная линия строго внутри границ меню, как в тюнере."""
@@ -2159,10 +2146,10 @@ class BaseChordsScreen(BaseScreen):
             self._menu_cache_initialized = True
 
     def _update_desc_height(self, instance, texture_size):
-        if texture_size:
-            new_height = texture_size[1] + dp(8)
-            if self._info_label.height != new_height:
-                self._info_label.height = new_height
+        text_h = max(dp(22), texture_size[1])
+        instance.height = text_h
+        if hasattr(self, '_desc_box') and self._desc_box:
+            self._desc_box.height = text_h + dp(4)
 
     def _update_griff_size(self, *args):
         with perf('chords.update_griff_size', log_every=False):
@@ -2177,6 +2164,8 @@ class BaseChordsScreen(BaseScreen):
                 new_height = int(griff_height) + dp(124)
                 if abs(self.griff_card_wrapper.height - new_height) > 0.5:
                     self.griff_card_wrapper.height = new_height
+                if hasattr(self, '_chord_console_section') and self._chord_console_section:
+                    self._chord_console_section.height = new_height + dp(74)
 
     def _variants_equal(self, a, b):
         if len(a) != len(b):
@@ -2280,8 +2269,10 @@ class BaseChordsScreen(BaseScreen):
                     self.swipe_container.update_chord_name(main_name, alt_names)
 
             with perf('chords.update_display.show_description', log_every=False):
-                if not (hasattr(self, '_hint_timer') and self._hint_timer):
-                    self._show_description()
+                if hasattr(self, '_hint_timer') and self._hint_timer:
+                    Clock.unschedule(self._hint_timer)
+                    self._hint_timer = None
+                self._show_description()
                 if hasattr(self, 'griff_card') and self.griff_card:
                     self.griff_card.set_variants_available(len(self.current_variants) > 1)
 
@@ -2339,10 +2330,18 @@ class BaseChordsScreen(BaseScreen):
             self.search_wrapper.add_widget(self.search_status_label)
             content.add_widget(self.search_wrapper)
 
-            # Отступ от блока поиска до названия аккорда (с учётом зарезервированных dp(22) под статус)
+            # Отступ от блока поиска до карточки аккорда
             content.add_widget(Widget(size_hint_y=0.22))
 
-            # 2. СТУДИЙНАЯ КАРТОЧКА С НАЗВАНИЕМ АККОРДА, ГРИФОМ И БОКОВЫМИ ШЕВРОНАМИ ПАГИНАЦИИ
+            # 2 + 3. СТУДИЙНАЯ СЕКЦИЯ: КАРТОЧКА АККОРДА + МЕНЮ В УПОР (spacing=0, как в TunerScreen)
+            chord_console_section = MDBoxLayout(
+                orientation='vertical',
+                size_hint=(1, None),
+                height=dp(412),
+                spacing=0,
+            )
+            self._chord_console_section = chord_console_section
+
             self.griff_card_wrapper = MDBoxLayout(
                 orientation='vertical',
                 size_hint=(1, None),
@@ -2362,9 +2361,8 @@ class BaseChordsScreen(BaseScreen):
             self.swipe_container.griff_card = self.griff_card
             self.griff_card.add_widget(self.swipe_container)
             self.griff_card_wrapper.add_widget(self.griff_card)
-            content.add_widget(self.griff_card_wrapper)
+            chord_console_section.add_widget(self.griff_card_wrapper)
 
-            # 3. ЕДИНОЕ МЕНЮ (высота dp(74) и боковые поля как в других экранах)
             menu_h = dp(74)
             menu_wrapper = MDBoxLayout(
                 orientation='vertical',
@@ -2394,33 +2392,35 @@ class BaseChordsScreen(BaseScreen):
             self._menu_container.add_widget(self.unified_menu)
 
             menu_wrapper.add_widget(self.menu_card)
-            content.add_widget(menu_wrapper)
+            chord_console_section.add_widget(menu_wrapper)
 
-            # 4. ОПИСАНИЕ / ПОДСКАЗКИ ПОД МЕНЮ
-            desc_box = MDBoxLayout(
+            content.add_widget(chord_console_section)
+
+            # 4. ОПИСАНИЕ / ПОДСКАЗКИ ПОД МЕНЮ (растёт вниз при 2+ строках)
+            self._desc_box = MDBoxLayout(
                 orientation='vertical',
                 size_hint=(1, None),
-                height=dp(26),
-                padding=[side_pad, 0, side_pad, 0],
+                height=dp(44),
+                padding=[side_pad, dp(4), side_pad, 0],
             )
             self._info_label = MDLabel(
                 text="",
                 font_size=sp(14),
                 bold=False,
                 halign="center",
-                valign="middle",
+                valign="top",
                 size_hint=(1, None),
-                height=dp(22),
+                height=dp(40),
                 theme_text_color="Custom",
                 text_color=ChordsColors.get_hint_color(settings_manager.theme),
             )
             self._info_label.bind(
-                size=lambda inst, val: setattr(inst, 'text_size', (inst.width, None)),
+                width=lambda inst, val: setattr(inst, 'text_size', (val, None)),
                 texture_size=self._update_desc_height,
             )
 
-            desc_box.add_widget(self._info_label)
-            content.add_widget(desc_box)
+            self._desc_box.add_widget(self._info_label)
+            content.add_widget(self._desc_box)
 
             # Нижняя распорка
             content.add_widget(Widget(size_hint_y=0.78))
@@ -2548,22 +2548,26 @@ class BaseChordsScreen(BaseScreen):
         self._show_hint(get_text('choose_chord', "Выберите аккорд"))
 
     def _on_chord_confirmed(self, selected_chord):
-        if not selected_chord or selected_chord == self.current_chord_name:
+        if not selected_chord:
             self._restore_unified()
             return
 
         self.current_chord_name = selected_chord
         if selected_chord in self.available_chords:
             self.current_chord_index = self.available_chords.index(selected_chord)
+        self.current_variant_index = 0
+        self.current_position = 1
         if self.unified_menu:
             self.unified_menu.update_chord(len(self.available_chords))
 
         def _after_delay(dt):
             self._restore_unified()
-            self._show_hint(get_text('loading', 'Загрузка...'))
-            Clock.schedule_once(lambda dt2: self._load_variants_for_chord(self.current_chord_name), 0.05)
+            self._load_variants_for_chord(self.current_chord_name, preserve_variant=False)
+            if self.swipe_container and self.swipe_container.slides:
+                self.swipe_container.set_current_slide(0, animate=False)
+            self._restore_description()
 
-        Clock.schedule_once(_after_delay, 0.25)
+        Clock.schedule_once(_after_delay, 0.18)
 
     def _close_chord_selector(self):
         self._restore_unified()
@@ -2649,9 +2653,9 @@ class BaseChordsScreen(BaseScreen):
             def _after_delay(dt):
                 self._restore_unified()
                 self._show_hint(get_text('loading', 'Загрузка...'))
-                Clock.schedule_once(lambda dt2: self.update_available_chords(), 0.05)
+                Clock.schedule_once(lambda dt2: self._apply_available_chords_reset(), 0.05)
 
-            Clock.schedule_once(_after_delay, 0.25)
+            Clock.schedule_once(_after_delay, 0.18)
 
     def _close_tonality_selector(self):
         self._restore_unified()
@@ -2680,9 +2684,18 @@ class BaseChordsScreen(BaseScreen):
             def _after_delay(dt):
                 self._restore_unified()
                 self._show_hint(get_text('loading', 'Загрузка...'))
-                Clock.schedule_once(lambda dt2: self.update_available_chords(), 0.05)
+                Clock.schedule_once(lambda dt2: self._apply_available_chords_reset(), 0.05)
 
-            Clock.schedule_once(_after_delay, 0.25)
+            Clock.schedule_once(_after_delay, 0.18)
+
+    def _apply_available_chords_reset(self):
+        if hasattr(self, '_hint_timer') and self._hint_timer:
+            Clock.unschedule(self._hint_timer)
+            self._hint_timer = None
+        self.update_available_chords()
+        if self.swipe_container and self.swipe_container.slides:
+            self.swipe_container.set_current_slide(0, animate=False)
+        self._restore_description()
 
     def _close_type_selector(self):
         self._restore_unified()

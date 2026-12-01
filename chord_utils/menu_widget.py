@@ -19,7 +19,9 @@ from kivymd.uix.button import MDIconButton
 from kivymd.uix.card import MDCard
 from utils.localization import get_text
 from kivy.uix.label import Label
-
+from kivy.animation import Animation
+from kivy.uix.scrollview import ScrollView
+from songs_alfa_utils.menu_widget import AlfaArrowPad, _draw_crisp_hardware_key
 from state.settings_state import settings_state as settings_manager
 
 try:
@@ -1073,4 +1075,197 @@ class StudioChordNameBadge(FloatLayout):
             Color(r, g, b, 0.55)
             Line(rounded_rectangle=(gx, gy, gw, gh, gr), width=dp(1.1))
 
+class StudioSelectorKey(ButtonBehavior, Widget):
+    """Аппаратная клавиша выбора тональности/типа/аккорда в стиле StudioLetterKey."""
+
+    btn_text = StringProperty("")
+    is_selected = BooleanProperty(False)
+    is_pressed = BooleanProperty(False)
+    accent_color = ListProperty([0.18, 0.88, 0.28, 1.0])
+
+    def __init__(self, text, on_press=None, **kwargs):
+        super().__init__(**kwargs)
+        self.btn_text = text
+        self.on_press_callback = on_press
+        self.size_hint = (None, 1)
+        self.width = dp(42)
+
+        self.bind(
+            pos=self.update_canvas,
+            size=self.update_canvas,
+            btn_text=self.update_canvas,
+            is_selected=self.update_canvas,
+            is_pressed=self.update_canvas,
+            accent_color=self.update_canvas,
+        )
+        self.update_theme_colors()
+
+    def update_theme_colors(self):
+        self.accent_color = ChordHardwareButton._get_theme_glow(settings_manager.theme)
+        self.update_canvas()
+
+    def set_selected(self, selected):
+        if self.is_selected != selected:
+            self.is_selected = selected
+
+    def set_rotation(self, angle):
+        pass
+
+    def on_press(self):
+        Clock.unschedule(self._reset_press)
+        self.is_pressed = True
+
+    def on_release(self):
+        Clock.schedule_once(self._reset_press, 0.14)
+        if self.on_press_callback:
+            self.on_press_callback(self.btn_text)
+
+    def _reset_press(self, dt):
+        self.is_pressed = False
+
+    def update_canvas(self, *args):
+        self.canvas.clear()
+        if self.width <= 4 or self.height <= 4:
+            return
+
+        is_light = settings_manager.theme == "light"
+        c = list(self.accent_color)
+        r, g, b = float(c[0]), float(c[1]), float(c[2])
+
+        bx = round(self.x + dp(0.5))
+        by = round(self.y + dp(1.0))
+        bw = round(self.width - dp(1.0))
+        bh = round(self.height - dp(2.0))
+
+        if self.is_pressed or self.is_selected:
+            # При нажатии подсвечивается рамка; когда элемент просто выбран — аккуратная металлическая клавиша
+            kx, ky, kw, kh = _draw_crisp_hardware_key(
+                self.canvas,
+                bx,
+                by,
+                bw,
+                bh,
+                radius=dp(8),
+                is_light=is_light,
+                pressed=self.is_pressed,
+                r=r,
+                g=g,
+                b=b,
+                lit_rim=False,
+            )
+            txt_col = (
+                (0.06, 0.48, 0.24, 1.0)
+                if is_light
+                else (min(1.0, r + 0.26), min(1.0, g + 0.26), min(1.0, b + 0.26), 1.0)
+            )
+        else:
+            kx, ky, kw, kh = bx, by, bw, bh
+            txt_col = (0.20, 0.24, 0.22, 0.88) if is_light else (0.82, 0.86, 0.88, 0.82)
+
+        with self.canvas:
+            lbl = CoreLabel(text=self.btn_text, font_size=sp(15), bold=True, color=txt_col)
+            lbl.refresh()
+            tex = lbl.texture
+            if tex:
+                tcx = kx + kw * 0.5
+                tcy = ky + kh * 0.5
+                Color(1, 1, 1, 1)
+                Rectangle(
+                    texture=tex,
+                    pos=(round(tcx - tex.width * 0.5), round(tcy - tex.height * 0.5)),
+                    size=tex.size,
+                )
+
+
+class StudioBaseSelectorMenu(MDBoxLayout):
+    """Горизонтальное подменю с аппаратными стрелками < / > и клавишами в стиле алфавита SongsScreen."""
+
+    def __init__(self, on_confirm, on_cancel, **kwargs):
+        super().__init__(**kwargs)
+        self.on_confirm = on_confirm
+        self.on_cancel = on_cancel
+        self.is_visible = False
+
+        self.orientation = "horizontal"
+        self.size_hint = (1, 1)
+        self.md_bg_color = [0, 0, 0, 0]
+        self.padding = [dp(4), dp(4), dp(4), dp(4)]
+        self.spacing = dp(4)
+
+        self.buttons = []
+        self.current_selection = None
+        self._current_rotation = 0
+
+        self.left_arrow_btn = AlfaArrowPad(direction="left", on_release=lambda: self.scroll_by(-1))
+        self.right_arrow_btn = AlfaArrowPad(direction="right", on_release=lambda: self.scroll_by(1))
+
+        self.scroll = ScrollView(
+            size_hint=(1, 1),
+            do_scroll_x=True,
+            do_scroll_y=False,
+            bar_width=0,
+            bar_color=[0, 0, 0, 0],
+            bar_inactive_color=[0, 0, 0, 0],
+        )
+        self.container = MDBoxLayout(
+            orientation="horizontal",
+            size_hint_x=None,
+            spacing=dp(4),
+            padding=[dp(2), 0, dp(2), 0],
+        )
+        self.container.bind(minimum_width=self.container.setter("width"))
+        self._populate_items()
+        self.scroll.add_widget(self.container)
+
+        self.add_widget(self.left_arrow_btn)
+        self.add_widget(self.scroll)
+        self.add_widget(self.right_arrow_btn)
+        self.update_theme_colors()
+
+    def set_items_rotation(self, angle):
+        self._current_rotation = angle
+
+    def reset_scroll_if_needed(self):
+        if self.scroll and self.container:
+            if self.container.width <= self.scroll.width:
+                self.scroll.scroll_x = 0
+            else:
+                self.scroll.scroll_x = max(0.0, min(1.0, self.scroll.scroll_x))
+
+    def scroll_by(self, direction):
+        new_scroll = max(0.0, min(1.0, self.scroll.scroll_x + direction * 0.22))
+        Animation(scroll_x=new_scroll, duration=0.2, t="out_quad").start(self.scroll)
+
+    def update_theme_colors(self):
+        self.left_arrow_btn.update_theme_colors()
+        self.right_arrow_btn.update_theme_colors()
+        for btn in self.buttons:
+            btn.update_theme_colors()
+
+    def _populate_items(self):
+        pass
+
+    def _get_button_width(self, text):
+        return max(dp(44), len(text) * dp(10.5) + dp(20))
+
+    def _highlight_current(self):
+        for btn in self.buttons:
+            btn.set_selected(btn.btn_text == self.current_selection)
+
+    def _on_item_press(self, value):
+        self.current_selection = value
+        self._highlight_current()
+        if self.on_confirm:
+            self.on_confirm(value)
+
+    def show(self):
+        self.is_visible = True
+        self.opacity = 1
+        self.disabled = False
+        Clock.schedule_once(lambda dt: self.reset_scroll_if_needed(), 0)
+
+    def hide(self):
+        self.is_visible = False
+        self.opacity = 0
+        self.disabled = True
 
