@@ -2301,12 +2301,13 @@ class BaseChordsScreen(BaseScreen):
                 spacing=dp(6),
             )
 
-            # 1. ПОИСК АККОРДОВ — строго на отступе dp(8) от top_nav, как в SongsScreen
+            # 1. ПОИСК АККОРДОВ — постоянная высота dp(76) под строку (dp(50)) + статус (dp(22))
             self.search_wrapper = MDBoxLayout(
                 orientation='vertical',
                 size_hint=(1, None),
-                height=dp(52),
+                height=dp(76),
                 padding=[side_pad, 0, side_pad, 0],
+                spacing=dp(4),
             )
             self.search_bar = StudioSearchBar(
                 on_search=self.do_search,
@@ -2322,7 +2323,7 @@ class BaseChordsScreen(BaseScreen):
                 halign="center",
                 valign="middle",
                 size_hint=(1, None),
-                height=0,
+                height=dp(22),
                 opacity=0,
                 theme_text_color="Custom",
                 text_color=ChordsColors.get_hint_color(settings_manager.theme),
@@ -2331,10 +2332,10 @@ class BaseChordsScreen(BaseScreen):
             self.search_wrapper.add_widget(self.search_status_label)
             content.add_widget(self.search_wrapper)
 
-            # Отступ от строки поиска до названия аккорда (опускает гриф и консоль меню ниже)
-            content.add_widget(Widget(size_hint_y=0.35))
+            # Отступ от блока поиска до названия аккорда (с учётом зарезервированных dp(22) под статус)
+            content.add_widget(Widget(size_hint_y=0.22))
 
-            # 2. ГРИФ С НАЗВАНИЕМ АККОРДА И БОКОВЫМИ СТРЕЛКАМИ — поднят сразу под поиск
+            # 2. ГРИФ С НАЗВАНИЕМ АККОРДА И БОКОВЫМИ СТРЕЛКАМИ
             self.swipe_container = SwipeContainer(
                 on_swipe_horizontal=self._on_swipe_horizontal,
                 show_arrows=True,
@@ -2401,9 +2402,8 @@ class BaseChordsScreen(BaseScreen):
             desc_box.add_widget(self._info_label)
             content.add_widget(desc_box)
 
-            # Вся оставшаяся высота уходит в нижнюю распорку, фиксируя весь контент наверху
-            # Нижняя распорка с учётом верхнего отступа над аккордом
-            content.add_widget(Widget(size_hint_y=0.65))
+            # Нижняя распорка
+            content.add_widget(Widget(size_hint_y=0.78))
 
             main.add_widget(content)
             self.add_widget(main)
@@ -2430,7 +2430,6 @@ class BaseChordsScreen(BaseScreen):
             else:
                 self.search_status_label.text_color = [0.35, 0.75, 0.45, 1]
             self.search_status_label.opacity = 1
-            self.search_status_label.height = dp(18)
         elif status == 'not_found':
             self.search_status_label.text = get_text('search_not_found', "По вашему запросу ничего не нашлось")
             if theme_id == 'dark':
@@ -2440,11 +2439,9 @@ class BaseChordsScreen(BaseScreen):
             else:
                 self.search_status_label.text_color = [0.85, 0.45, 0.45, 1]
             self.search_status_label.opacity = 1
-            self.search_status_label.height = dp(18)
         else:
             self.search_status_label.text = ""
             self.search_status_label.opacity = 0
-            self.search_status_label.height = 0
 
     def _on_swipe_horizontal(self, step):
         with perf('chords.on_swipe', log_every=False):
