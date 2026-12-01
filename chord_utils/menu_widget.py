@@ -839,14 +839,14 @@ class StudioGriffCard(MDBoxLayout):
     _bg_green_tex = None
     _bg_light_tex = None
 
-    def __init__(self, on_prev_variant=None, on_next_variant=None, **kwargs):
+    def __init__(self, on_prev_variant=None, on_next_variant=None, show_chevrons=True, **kwargs):
         super().__init__(**kwargs)
         self.on_prev_variant = on_prev_variant
         self.on_next_variant = on_next_variant
+        self.show_chevrons = show_chevrons
 
         self.orientation = "vertical"
         self.size_hint = (1, 1)
-        # Верхний отступ dp(18) полностью помещает верхний LED-шильдик внутрь ниши симметрично нижнему
         self.padding = [dp(22), dp(18), dp(22), dp(16)]
         self.spacing = dp(0)
 
@@ -890,7 +890,7 @@ class StudioGriffCard(MDBoxLayout):
     def _draw_side_chevrons(self):
         """Рисует одиночные чёткие аппаратные стрелки-шевроны (< / >) по центру левой и правой стоек рамы."""
         self.canvas.after.clear()
-        if self.width <= 10 or self.height <= 10:
+        if not self.show_chevrons or self.width <= 10 or self.height <= 10:
             return
 
         is_light = settings_manager.theme == "light"

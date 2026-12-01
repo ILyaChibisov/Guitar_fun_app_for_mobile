@@ -636,15 +636,263 @@ class SwipeContainer(MDBoxLayout):
         if not self.screen or not self._fullscreen_overlay:
             return
         name_text = self.screen._current_main_name or "?"
-        is_rot = getattr(self, '_is_overlay_rotated', False)
+        if getattr(self, '_overlay_name_badge', None) is not None:
+            self._overlay_name_badge.text = name_text
 
-        if self._overlay_name_label is not None:
-            self._overlay_name_label.text = name_text
-            base_font_sp = 72 if len(name_text) <= 4 else (54 if len(name_text) <= 8 else 40)
-            self._overlay_name_label.font_size = sp(base_font_sp)
+    def _toggle_overlay_rotation(self):
+        # Кнопка поворота в оверлее теперь сразу возвращает в обычный режим
+        self._close_fullscreen_griff()
 
+    def _apply_overlay_layout(self, *args):
+        with perf('chords.overlay.apply_layout', log_every=False):
+            if not self._fullscreen_overlay or not self._big_swipe:
+                return
+            w, h = Window.width, Window.height
+            self._is_overlay_rotated = True
+
+            if self._overlay_unified_menu is not None:
+                self._overlay_unified_menu.set_center_chord_name(False, "")
+                if self._overlay_unified_menu.rotate_item is not None:
+                    self._overlay_unified_menu.rotate_item.set_icon("rotate_port")
+
+            if self.screen:
+                for sel in (self.screen.tonality_selector, self.screen.type_selector, self.screen.chord_selector):
+                    if sel is not None:
+                        sel.set_items_rotation(0)
+
+            scatter = getattr(self, '_overlay_scatter', None)
+            section = getattr(self, '_overlay_section', None)
+            griff_wrapper = getattr(self, '_overlay_griff_wrapper', None)
+            menu_wrapper = getattr(self, '_overlay_menu_wrapper', None)
+            has_variants = bool(self.screen and self.screen.current_variants and len(self.screen.current_variants) > 1)
+
+            if getattr(self, '_overlay_griff_card', None) is not None:
+                self._overlay_griff_card.set_variants_available(has_variants)
+
+            # Альбомный блок (поворот -90°): ширина после поворота = h - отступы, высота = w - отступы
+            margin_along = dp(12)
+            margin_cross = dp(10)
+            rot_w = max(dp(340), h - margin_along * 2)
+            rot_h = max(dp(260), w - margin_cross * 2)
+            menu_h = dp(64)
+            griff_card_h = max(dp(190), rot_h - menu_h)
+
+            if section is not None:
+                section.size = (rot_w, rot_h)
+                section.pos = (0, 0)
+
+            if griff_wrapper is not None:
+                griff_wrapper.size = (rot_w, griff_card_h)
+
+            if menu_wrapper is not None:
+                menu_wrapper.size = (rot_w, menu_h)
+                if getattr(self, '_overlay_menu_card', None) is not None:
+                    self._overlay_menu_card.height = menu_h
+
+            if scatter is not None:
+                scatter.size = (rot_w, rot_h)
+                scatter.rotation = -90
+                scatter.center = (w / 2.0, h / 2.0)
+
+    def _open_fullscreen_griff(self, chord_module):
+        if self._fullscreen_overlay is not None:
+            return
+
+        with perf('chords.overlay.open.total'):
+            overlay = FloatLayout(size_hint=(1, 1))
+            self._is_overlay_rotated = True
+
+            theme_id = settings_manager.theme
+            with overlay.canvas.before:
+                overlay._bg_color = Color(1, 1, 1, 1)
+                overlay._bg_rect = Rectangle(pos=overlay.pos, size=overlay.size)
+            overlay.bind(
+                pos=lambda inst, val: setattr(overlay._bg_rect, 'pos', val),
+                size=lambda inst, val: setattr(overlay._bg_rect, 'size', val),
+            )
+
+            self._overlay_menu_card = None
+            self._overlay_menu_scatter = None
+            self._overlay_dividers = []
+            self._overlay_menu_container = None
+            self._overlay_unified_menu = None
+            self._overlay_build_event = None
+            self._overlay_name_label = None
+            self._overlay_name_card = None
+            self._overlay_name_scatter = None
+            self._overlay_side_left = None
+            self._overlay_side_right = None
+
+            scatter = Scatter(
+                do_rotation=False, do_scale=False, do_translation=False,
+                auto_bring_to_front=False, size_hint=(None, None),
+            )
+            self._overlay_scatter = scatter
+
+            # Единая студийная секция: карточка с названием и грифом сверху + консоль меню в упор снизу
+            section = MDBoxLayout(
+                orientation='vertical',
+                size_hint=(None, None),
+                spacing=0,
+            )
+            self._overlay_section = section
+
+            griff_wrapper = MDBoxLayout(
+                orientation='vertical',
+                size_hint=(1, None),
+                padding=[0, 0, 0, 0],
+            )
+            self._overlay_griff_wrapper = griff_wrapper
+
+            griff_card = StudioGriffCard(
+                on_prev_variant=lambda: self._on_swipe_horizontal_from_overlay(-1),
+                on_next_variant=lambda: self._on_swipe_horizontal_from_overlay(1),
+                show_chevrons=True,
+            )
+            griff_card.padding = [dp(22), dp(14), dp(22), dp(12)]
+            self._overlay_griff_card = griff_card
+
+            # Верхний LED-шильдик с основным названием аккорда (без альтернативного названия снизу)
+            name_holder = AnchorLayout(
+                anchor_x='center',
+                anchor_y='center',
+                size_hint=(1, None),
+                height=dp(36),
+            )
+            name_text = self.screen._current_main_name if self.screen else "?"
+            name_badge = StudioChordNameBadge(
+                badge_height=dp(32),
+                font_size=sp(18),
+                bold=True,
+                min_width=dp(96),
+                max_width=dp(260),
+            )
+            name_badge.text = name_text
+            self._overlay_name_badge = name_badge
+            name_holder.add_widget(name_badge)
+            griff_card.add_widget(name_holder)
+
+            big_swipe = SwipeContainer(
+                on_swipe_horizontal=self._on_swipe_horizontal_from_overlay,
+                show_arrows=False, show_name=False, screen=self.screen,
+            )
+            big_swipe.size_hint = (1, 1)
+            big_swipe.md_bg_color = [0, 0, 0, 0]
+            big_swipe._on_griff_click = self._close_fullscreen_griff
+            big_swipe.padding = [0, 0, 0, 0]
+            big_swipe.spacing = 0
+            self._big_swipe = big_swipe
+
+            griff_card.add_widget(big_swipe)
+            griff_wrapper.add_widget(griff_card)
+            section.add_widget(griff_wrapper)
+
+            # Нижняя студийная консоль меню в новом стиле (с кнопкой возврата справа)
+            menu_wrapper = MDBoxLayout(
+                orientation='vertical',
+                size_hint=(1, None),
+                height=dp(64),
+            )
+            self._overlay_menu_wrapper = menu_wrapper
+
+            menu_console = StudioChordsConsole(height=dp(64))
+            self._overlay_menu_card = menu_console
+            self._overlay_menu_container = menu_console.inner_container
+
+            self._overlay_unified_menu = StudioChordsMenu(
+                tonality_value=self.screen.current_tonality if self.screen else "A",
+                type_value=self.screen.current_type if self.screen else "Major",
+                chord_value=name_text,
+                on_tonality_press=self._open_overlay_tonality_selector,
+                on_type_press=self._open_overlay_type_selector,
+                on_chord_press=self._open_overlay_chord_selector,
+                on_variants_press=self._next_variant_in_overlay,
+                on_mode_toggle=self._toggle_mode_in_overlay,
+                on_rotate_press=self._close_fullscreen_griff,
+                variants_count=len(self.screen.current_variants) if self.screen else 1,
+                current_mode=self.screen.current_mode if self.screen else "finger",
+                chord_count=len(self.screen.available_chords) if self.screen else 0,
+            )
+            self._overlay_unified_menu.size_hint = (1, 1)
+            self._overlay_unified_menu.pos_hint = {'x': 0, 'y': 0}
+            if self._overlay_unified_menu.rotate_item is not None:
+                self._overlay_unified_menu.rotate_item.set_icon("rotate_port")
+            self._overlay_menu_container.add_widget(self._overlay_unified_menu)
+
+            menu_wrapper.add_widget(menu_console)
+            section.add_widget(menu_wrapper)
+
+            scatter.add_widget(section)
+            overlay.add_widget(scatter)
+
+            overlay.bind(size=self._apply_overlay_layout)
+            overlay.bind(on_touch_down=self._on_overlay_touch)
+
+            self._fullscreen_overlay = overlay
+
+            self._apply_overlay_layout()
+            self.update_overlay_theme()
+
+            overlay.opacity = 1
+            app = MDApp.get_running_app()
+            if app and app.root:
+                app.root.add_widget(overlay)
+
+            self._update_overlay_name()
+            Clock.schedule_once(self._apply_overlay_layout, 0)
+            Clock.schedule_once(lambda dt: self._update_overlay_name(), 0)
+            Clock.schedule_once(lambda dt: self._update_overlay_menu(), 0)
+
+            self._build_overlay_slides_async()
+
+    def update_overlay_theme(self):
+        if self._fullscreen_overlay is None:
+            return
+        theme_id = settings_manager.theme
+        overlay = self._fullscreen_overlay
+
+        if hasattr(overlay, '_bg_rect') and hasattr(overlay, '_bg_color'):
+            if theme_id == 'green':
+                tex = getattr(self.screen, 'texture', None) if self.screen else None
+                if tex:
+                    overlay._bg_rect.texture = tex
+                    overlay._bg_color.rgba = (1, 1, 1, 1)
+                else:
+                    overlay._bg_rect.texture = None
+                    overlay._bg_color.rgba = (0.1, 0.3, 0.2, 0.98)
+            elif theme_id == 'dark':
+                overlay._bg_rect.texture = None
+                overlay._bg_color.rgba = (0.07, 0.07, 0.07, 0.97)
+            elif theme_id == 'light':
+                overlay._bg_rect.texture = None
+                overlay._bg_color.rgba = (0.969, 0.976, 0.969, 0.98)
+
+        if getattr(self, '_overlay_griff_card', None) is not None:
+            self._overlay_griff_card.update_theme_colors()
+        if getattr(self, '_overlay_name_badge', None) is not None:
+            self._overlay_name_badge.update_theme_colors()
+        if self._big_swipe is not None:
+            self._big_swipe.update_fret_color(theme_id)
+        if getattr(self, '_overlay_menu_card', None) is not None and hasattr(self._overlay_menu_card,
+                                                                             'update_theme_colors'):
+            self._overlay_menu_card.update_theme_colors()
         if self._overlay_unified_menu is not None:
-            self._overlay_unified_menu.set_center_chord_name(is_rot, name_text)
+            self._overlay_unified_menu.update_theme_colors()
+
+    def _update_overlay_menu(self):
+        if not self.screen or not self._fullscreen_overlay:
+            return
+        try:
+            if self._overlay_unified_menu is not None:
+                self._overlay_unified_menu.update_mode(self.screen.current_mode)
+                self._overlay_unified_menu.update_variants(len(self.screen.current_variants))
+                self._overlay_unified_menu.update_chord(len(self.screen.available_chords))
+        except Exception as e:
+            logger.error(f"Error updating overlay menu: {e}")
+
+        has_variants = bool(self.screen.current_variants) and len(self.screen.current_variants) > 1
+        if getattr(self, '_overlay_griff_card', None) is not None:
+            self._overlay_griff_card.set_variants_available(has_variants)
 
     def _on_name_label_touch(self, instance, touch):
         if instance.collide_point(*touch.pos):
@@ -689,148 +937,7 @@ class SwipeContainer(MDBoxLayout):
             self._big_swipe.update_renderer_mode(scr.current_mode)
         self._update_overlay_menu()
 
-    def _toggle_overlay_rotation(self):
-        self._is_overlay_rotated = not getattr(self, '_is_overlay_rotated', False)
-        self._apply_overlay_layout()
-        self.update_overlay_theme()
-        self._update_overlay_name()
 
-    def _apply_overlay_layout(self, *args):
-        with perf('chords.overlay.apply_layout', log_every=False):
-            if not self._fullscreen_overlay or not self._big_swipe:
-                return
-            w, h = Window.width, Window.height
-            is_rot = getattr(self, '_is_overlay_rotated', False)
-            name_text = self.screen._current_main_name if self.screen else "?"
-
-            if self._overlay_unified_menu is not None:
-                self._overlay_unified_menu.set_icons_rotation(0)
-                self._overlay_unified_menu.set_center_chord_name(is_rot, name_text)
-                if self._overlay_unified_menu.rotate_item is not None:
-                    self._overlay_unified_menu.rotate_item.set_icon(
-                        "phone-rotate-portrait" if is_rot else "phone-rotate-landscape"
-                    )
-            if self.screen:
-                for sel in (self.screen.tonality_selector, self.screen.type_selector, self.screen.chord_selector):
-                    if sel is not None:
-                        sel.set_items_rotation(0)
-
-            scatter = getattr(self, '_overlay_scatter', None)
-            name_scatter = getattr(self, '_overlay_name_scatter', None)
-            name_card = getattr(self, '_overlay_name_card', None)
-            menu_scatter = getattr(self, '_overlay_menu_scatter', None)
-            menu_wrapper = getattr(self, '_overlay_menu_wrapper', None)
-            has_variants = bool(self.screen and self.screen.current_variants and len(self.screen.current_variants) > 1)
-
-            if is_rot:
-                menu_thickness = dp(52)
-                left_pad = dp(10)
-                v_margin = dp(20)
-                menu_len = max(dp(340), h - v_margin * 2)
-
-                if menu_wrapper is not None and menu_scatter is not None:
-                    menu_wrapper.size = (menu_len, menu_thickness)
-                    menu_wrapper.pos = (0, 0)
-                    menu_scatter.size = (menu_len, menu_thickness)
-                    menu_scatter.rotation = -90
-                    menu_scatter.center = (left_pad + menu_thickness / 2.0, h / 2.0)
-
-                if name_scatter is not None:
-                    name_scatter.opacity = 0
-                    name_scatter.disabled = True
-
-                griff_left_limit = left_pad + menu_thickness + dp(8)
-                griff_right_limit = w - dp(8)
-                avail_w = max(dp(220), griff_right_limit - griff_left_limit)
-
-                arrow_space = dp(32) if has_variants else dp(10)
-                avail_h = max(dp(260), h - arrow_space * 2)
-
-                center_x = griff_left_limit + avail_w / 2.0
-                center_y = h / 2.0
-
-                self._big_swipe.size = (avail_h, avail_w)
-                self._big_swipe.pos = (0, 0)
-                if scatter is not None:
-                    scatter.size = (avail_h, avail_w)
-                    scatter.rotation = -90
-                    scatter.center = (center_x, center_y)
-
-                # Реальная высота отрисованного грифа с учётом пропорций, чтобы стрелки стояли вплотную
-                visual_griff_h = min(avail_h, avail_w * 1.68)
-                griff_top = center_y + visual_griff_h / 2.0
-                griff_bottom = center_y - visual_griff_h / 2.0
-
-                if self._overlay_side_left is not None and self._overlay_side_right is not None:
-                    arrow_w, arrow_h = dp(64), dp(28)
-                    arrow_x = center_x - arrow_w / 2.0
-
-                    self._overlay_side_left.icon.icon = "chevron-up"
-                    self._overlay_side_left.size = (arrow_w, arrow_h)
-                    self._overlay_side_left.pos = (arrow_x, griff_top - dp(2))
-                    self._overlay_side_left.opacity = 1 if has_variants else 0
-                    self._overlay_side_left.disabled = not has_variants
-
-                    self._overlay_side_right.icon.icon = "chevron-down"
-                    self._overlay_side_right.size = (arrow_w, arrow_h)
-                    self._overlay_side_right.pos = (arrow_x, griff_bottom - arrow_h + dp(2))
-                    self._overlay_side_right.opacity = 1 if has_variants else 0
-                    self._overlay_side_right.disabled = not has_variants
-            else:
-                if name_scatter is not None:
-                    name_scatter.opacity = 1
-                    name_scatter.disabled = False
-
-                side_margin = dp(24)
-                bottom_margin = dp(20)
-                menu_h = dp(60)
-                menu_w = w - side_margin * 2
-
-                if menu_wrapper is not None and menu_scatter is not None:
-                    menu_wrapper.size = (menu_w, menu_h)
-                    menu_wrapper.pos = (0, 0)
-                    menu_scatter.size = (menu_w, menu_h)
-                    menu_scatter.rotation = 0
-                    menu_scatter.pos = (side_margin, bottom_margin)
-
-                box_w = w - dp(16)
-                box_h = dp(74)
-                top_margin = dp(14)
-                if name_scatter is not None and name_card is not None and self._overlay_name_label is not None:
-                    name_card.size = (box_w, box_h)
-                    name_card.pos = (0, 0)
-                    self._overlay_name_label.text_size = (box_w, box_h)
-
-                    name_scatter.size = (box_w, box_h)
-                    name_scatter.rotation = 0
-                    name_scatter.center_x = w / 2.0
-                    name_scatter.top = h - top_margin
-
-                side_arrow_space = dp(24)
-                griff_width = max(dp(240), w - side_arrow_space * 2)
-                griff_height = min(max(dp(290), griff_width * 0.65), max(dp(220), h - dp(230)))
-                center_y = h / 2.0 + dp(12)
-
-                self._big_swipe.size = (griff_width, griff_height)
-                self._big_swipe.pos = (0, 0)
-                if scatter is not None:
-                    scatter.size = (griff_width, griff_height)
-                    scatter.rotation = 0
-                    scatter.center = (w / 2.0, center_y)
-
-                if self._overlay_side_left is not None and self._overlay_side_right is not None:
-                    arrow_h = dp(64)
-                    self._overlay_side_left.icon.icon = "chevron-left"
-                    self._overlay_side_left.size = (side_arrow_space, arrow_h)
-                    self._overlay_side_left.pos = (dp(2), center_y - arrow_h / 2.0)
-                    self._overlay_side_left.opacity = 1 if has_variants else 0
-                    self._overlay_side_left.disabled = not has_variants
-
-                    self._overlay_side_right.icon.icon = "chevron-right"
-                    self._overlay_side_right.size = (side_arrow_space, arrow_h)
-                    self._overlay_side_right.pos = (w - side_arrow_space - dp(2), center_y - arrow_h / 2.0)
-                    self._overlay_side_right.opacity = 1 if has_variants else 0
-                    self._overlay_side_right.disabled = not has_variants
 
     def _attach_overlay_selector(self, selector, on_confirm_cb):
         if selector is None or self._overlay_menu_container is None:
@@ -1013,179 +1120,7 @@ class SwipeContainer(MDBoxLayout):
         anim.bind(on_complete=_remove)
         anim.start(overlay)
 
-    def _open_fullscreen_griff(self, chord_module):
-        if self._fullscreen_overlay is not None:
-            return
 
-        with perf('chords.overlay.open.total'):
-            overlay = FloatLayout(size_hint=(1, 1))
-            self._is_overlay_rotated = False
-
-            theme_id = settings_manager.theme
-            with overlay.canvas.before:
-                overlay._bg_color = Color(1, 1, 1, 1)
-                overlay._bg_rect = Rectangle(pos=overlay.pos, size=overlay.size)
-            overlay.bind(
-                pos=lambda inst, val: setattr(overlay._bg_rect, 'pos', val),
-                size=lambda inst, val: setattr(overlay._bg_rect, 'size', val),
-            )
-
-            self._overlay_menu_card = None
-            self._overlay_menu_scatter = None
-            self._overlay_dividers = []
-            self._overlay_menu_container = None
-            self._overlay_unified_menu = None
-            self._overlay_build_event = None
-
-            with perf('chords.overlay.open.create_scatter+big_swipe', log_every=False):
-                scatter = Scatter(
-                    do_rotation=False, do_scale=False, do_translation=False,
-                    auto_bring_to_front=False, size_hint=(None, None),
-                )
-                self._overlay_scatter = scatter
-                big_swipe = SwipeContainer(
-                    on_swipe_horizontal=self._on_swipe_horizontal_from_overlay,
-                    show_arrows=False, show_name=False, screen=self.screen,
-                )
-                big_swipe.size_hint = (None, None)
-                big_swipe.md_bg_color = [0, 0, 0, 0]
-                big_swipe._on_griff_click = self._close_fullscreen_griff
-                big_swipe.padding = [0, 0, 0, 0]
-                big_swipe.spacing = 0
-                self._big_swipe = big_swipe
-
-            with perf('chords.overlay.open.add_scatter+arrows', log_every=False):
-                scatter.add_widget(big_swipe)
-                overlay.add_widget(scatter)
-
-                arrow_color = [0.2, 0.2, 0.2, 1] if theme_id == 'light' else [1, 1, 1, 1]
-
-                class _OverlaySideArrow(ButtonBehavior, FloatLayout):
-                    def __init__(self, icon_name, cb, **kw):
-                        super().__init__(**kw)
-                        self.size_hint = (None, None)
-                        self.cb = cb
-                        self.icon = MDIcon(
-                            icon=icon_name, halign="center", valign="middle",
-                            size_hint=(None, None), size=(dp(28), dp(28)),
-                            text_size=(dp(28), dp(28)),
-                            theme_text_color="Custom", text_color=arrow_color,
-                            font_size=sp(28),
-                        )
-                        self.add_widget(self.icon)
-                        self.bind(
-                            pos=lambda inst, val: setattr(self.icon, 'center', inst.center),
-                            size=lambda inst, val: setattr(self.icon, 'center', inst.center),
-                        )
-
-                    def on_release(self):
-                        if self.cb and not self.disabled:
-                            self.cb()
-
-                self._overlay_side_left = _OverlaySideArrow(
-                    "chevron-up", lambda: self._on_swipe_horizontal_from_overlay(-1)
-                )
-                self._overlay_side_right = _OverlaySideArrow(
-                    "chevron-down", lambda: self._on_swipe_horizontal_from_overlay(1)
-                )
-                overlay.add_widget(self._overlay_side_left)
-                overlay.add_widget(self._overlay_side_right)
-
-            with perf('chords.overlay.open.name_header', log_every=False):
-                name_text = self.screen._current_main_name if self.screen else "?"
-                name_scatter = Scatter(
-                    do_rotation=False, do_scale=False, do_translation=False,
-                    auto_bring_to_front=False, size_hint=(None, None),
-                    size=(Window.width - dp(16), dp(88)),
-                )
-                self._overlay_name_scatter = name_scatter
-
-                name_card = MDCard(
-                    orientation='vertical', size_hint=(None, None),
-                    size=(Window.width - dp(16), dp(88)),
-                    pos=(0, 0), radius=[dp(18)], elevation=0,
-                    padding=[dp(4), dp(4), dp(4), dp(4)],
-                    md_bg_color=[0, 0, 0, 0], line_color=[0, 0, 0, 0], line_width=1,
-                )
-                self._overlay_name_card = name_card
-
-                name_label = Label(
-                    text=name_text, font_size=sp(72), bold=True,
-                    halign="center", valign="middle", size_hint=(1, 1),
-                    color=ChordsColors.get_chord_name_color(theme_id),
-                )
-                name_label.bind(on_touch_down=self._on_name_label_touch)
-                self._overlay_name_label = name_label
-                name_card.add_widget(name_label)
-                name_scatter.add_widget(name_card)
-                overlay.add_widget(name_scatter)
-
-            with perf('chords.overlay.open.menu', log_every=False):
-                menu_scatter = Scatter(
-                    do_rotation=False, do_scale=False, do_translation=False,
-                    auto_bring_to_front=False, size_hint=(None, None),
-                )
-                self._overlay_menu_scatter = menu_scatter
-
-                menu_wrapper = MDBoxLayout(
-                    orientation='vertical', size_hint=(None, None), height=dp(60),
-                )
-                self._overlay_menu_wrapper = menu_wrapper
-
-                menu_inner_card = MDCard(
-                    orientation='horizontal', size_hint=(1, 1), radius=[dp(16)],
-                    elevation=0, padding=[dp(2), dp(2), dp(2), dp(2)], spacing=dp(0),
-                    md_bg_color=ChordsColors.get_menu_bg(theme_id),
-                    line_color=ChordsColors.get_card_line(theme_id),
-                    line_width=1.5,
-                )
-                self._overlay_menu_card = menu_inner_card
-                self._overlay_menu_container = FloatLayout(size_hint=(1, 1))
-
-                self._overlay_unified_menu = UnifiedMenu(
-                    tonality_value=self.screen.current_tonality if self.screen else "A",
-                    type_value=self.screen.current_type if self.screen else "Major",
-                    chord_value=self.screen._current_main_name if self.screen else "A",
-                    on_tonality_press=self._open_overlay_tonality_selector,
-                    on_type_press=self._open_overlay_type_selector,
-                    on_chord_press=self._open_overlay_chord_selector,
-                    on_variants_press=self._next_variant_in_overlay,
-                    on_mode_toggle=self._toggle_mode_in_overlay,
-                    on_rotate_press=self._toggle_overlay_rotation,
-                    variants_count=len(self.screen.current_variants) if self.screen else 1,
-                    current_mode=self.screen.current_mode if self.screen else "finger",
-                    chord_count=len(self.screen.available_chords) if self.screen else 0,
-                )
-                self._overlay_unified_menu.size_hint = (1, 1)
-                self._overlay_unified_menu.pos_hint = {'x': 0, 'y': 0}
-                self._overlay_menu_container.add_widget(self._overlay_unified_menu)
-
-                menu_inner_card.add_widget(self._overlay_menu_container)
-                menu_wrapper.add_widget(menu_inner_card)
-                menu_scatter.add_widget(menu_wrapper)
-                overlay.add_widget(menu_scatter)
-
-            overlay.bind(size=self._apply_overlay_layout)
-            overlay.bind(on_touch_down=self._on_overlay_touch)
-
-            self._fullscreen_overlay = overlay
-
-            with perf('chords.overlay.open.apply_layout+theme'):
-                self._apply_overlay_layout()
-                self.update_overlay_theme()
-
-            overlay.opacity = 1
-            app = MDApp.get_running_app()
-            if app and app.root:
-                app.root.add_widget(overlay)
-
-            with perf('chords.overlay.open.schedule_post', log_every=False):
-                self._update_overlay_name()
-                Clock.schedule_once(self._apply_overlay_layout, 0)
-                Clock.schedule_once(lambda dt: self._update_overlay_name(), 0)
-                Clock.schedule_once(lambda dt: self._update_overlay_menu(), 0)
-
-            self._build_overlay_slides_async()
 
     def _build_overlay_slides_async(self):
         if not self.screen or not self._big_swipe:
@@ -1243,62 +1178,7 @@ class SwipeContainer(MDBoxLayout):
         else:
             self._overlay_build_event = None
 
-    def update_overlay_theme(self):
-        if self._fullscreen_overlay is None:
-            return
-        theme_id = settings_manager.theme
-        overlay = self._fullscreen_overlay
 
-        if hasattr(overlay, '_bg_rect') and hasattr(overlay, '_bg_color'):
-            if theme_id == 'green':
-                tex = getattr(self.screen, 'texture', None) if self.screen else None
-                if tex:
-                    overlay._bg_rect.texture = tex
-                    overlay._bg_color.rgba = (1, 1, 1, 1)
-                else:
-                    overlay._bg_rect.texture = None
-                    overlay._bg_color.rgba = (0.1, 0.3, 0.2, 0.98)
-            elif theme_id == 'dark':
-                overlay._bg_rect.texture = None
-                overlay._bg_color.rgba = (0.07, 0.07, 0.07, 0.97)
-            elif theme_id == 'light':
-                overlay._bg_rect.texture = None
-                overlay._bg_color.rgba = (0.969, 0.976, 0.969, 0.98)
-
-        if self._overlay_name_label is not None:
-            self._overlay_name_label.color = ChordsColors.get_chord_name_color(theme_id)
-
-        if self._big_swipe is not None:
-            self._big_swipe.update_fret_color(theme_id)
-
-        if getattr(self, '_overlay_menu_card', None) is not None:
-            self._overlay_menu_card.md_bg_color = ChordsColors.get_menu_bg(theme_id)
-            self._overlay_menu_card.line_color = ChordsColors.get_card_line(theme_id)
-
-        if self._overlay_unified_menu is not None:
-            self._overlay_unified_menu.update_theme_colors()
-
-        arrow_color = [0.2, 0.2, 0.2, 1] if theme_id == 'light' else [1, 1, 1, 1]
-        for side_arrow in (getattr(self, '_overlay_side_left', None), getattr(self, '_overlay_side_right', None)):
-            if side_arrow is not None:
-                side_arrow.icon.text_color = arrow_color
-
-    def _update_overlay_menu(self):
-        if not self.screen or not self._fullscreen_overlay:
-            return
-        try:
-            if self._overlay_unified_menu is not None:
-                self._overlay_unified_menu.update_mode(self.screen.current_mode)
-                self._overlay_unified_menu.update_variants(len(self.screen.current_variants))
-                self._overlay_unified_menu.update_chord(len(self.screen.available_chords))
-        except Exception as e:
-            logger.error(f"Error updating overlay menu: {e}")
-
-        has_variants = bool(self.screen.current_variants) and len(self.screen.current_variants) > 1
-        for side_arrow in (getattr(self, '_overlay_side_left', None), getattr(self, '_overlay_side_right', None)):
-            if side_arrow is not None:
-                side_arrow.opacity = 1 if has_variants else 0
-                side_arrow.disabled = not has_variants
 
     def _on_overlay_touch(self, instance, touch):
         if self._fullscreen_overlay is None:
