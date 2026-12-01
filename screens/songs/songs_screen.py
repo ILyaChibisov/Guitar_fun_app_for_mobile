@@ -895,8 +895,8 @@ class SongsScreen(BaseScreen):
 
             # === ОБЪЕДИНЁННЫЙ СТУДИЙНЫЙ БЛОК: АЛФАВИТ + ПОИСК ===
             header_container = MDBoxLayout(
-                orientation='vertical', size_hint=(1, None), height=dp(112),
-                padding=[padding[0], 0, padding[2], dp(2)],
+                orientation='vertical', size_hint=(1, None), height=dp(114),
+                padding=[padding[0], dp(8), padding[2], dp(2)],
             )
 
             self.header_block = StudioSongsHeaderBlock(
@@ -907,7 +907,6 @@ class SongsScreen(BaseScreen):
                 rus_tex=_shared_rus_flag_texture,
                 eng_tex=_shared_eng_flag_texture,
             )
-            # Сохраняем совместимость со всеми вызовами self.songs_menu и self.search_bar
             self.songs_menu = self.header_block
             self.search_bar = self.header_block
             header_container.add_widget(self.header_block)
@@ -990,7 +989,7 @@ class SongsScreen(BaseScreen):
             self._search_pagination_container.add_widget(self._search_pagination_anchor)
             main_layout.add_widget(self._search_pagination_container)
 
-            bottom_padding = layout_config.get_bottom_nav_total_height() + dp(6)
+            bottom_padding = layout_config.get_bottom_nav_total_height() + dp(10)
             main_layout.add_widget(Widget(size_hint_y=None, height=bottom_padding))
 
             self.clear_widgets()
@@ -1087,15 +1086,15 @@ class SongsScreen(BaseScreen):
     # ---------- РАЗМЕР СТРАНИЦЫ ----------
 
     def _calc_page_size(self):
-        bottom_pad = layout_config.get_bottom_nav_total_height() + dp(6)
+        bottom_pad = layout_config.get_bottom_nav_total_height() + dp(10)
         min_edge_gap = self._cards_top_offset
         fixed_h = (
-            layout_config.get_top_padding()
-            + dp(112)
-            + dp(32)
-            + min_edge_gap * 2
-            + self.PAGINATION_HEIGHT
-            + bottom_pad
+                layout_config.get_top_padding()
+                + dp(114)
+                + dp(32)
+                + min_edge_gap * 2
+                + self.PAGINATION_HEIGHT
+                + bottom_pad
         )
         available_h = Window.height - fixed_h
         if available_h <= 0:
