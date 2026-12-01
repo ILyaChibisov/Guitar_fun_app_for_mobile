@@ -332,7 +332,7 @@ def generate_graphite_metronome():
 def save_asset():
     os.makedirs(OUTPUT_DIR, exist_ok=True)
 
-    init_path = os.path.join(OUTPUT_DIR, "init.py")
+    init_path = os.path.join(OUTPUT_DIR, "__init__.py")
     with open(init_path, "w", encoding="utf-8") as f:
         f.write("from . import classic_graphite, fader_assets, button_assets\n")
 

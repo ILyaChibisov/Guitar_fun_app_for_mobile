@@ -286,7 +286,7 @@ def save_splash_assets():
         f.write(f'LOADING_EN_LIGHT_B64 = "{to_b64(en_light)}"\n')
         f.write(f'LOADING_EN_MASK_B64 = "{to_b64(en_mask)}"\n')
 
-    init_path = os.path.join(OUTPUT_DIR, "init.py")
+    init_path = os.path.join(OUTPUT_DIR, "__init__.py")
     with open(init_path, "w", encoding="utf-8") as f:
         f.write("from . import splash_assets\n")
 
