@@ -181,22 +181,50 @@ def generate_chord_icon_png(icon_name):
         # Нумерованный список вариантов аппликатур (format-list-numbered)
         rows = [cy - 112, cy, cy + 112]
         for idx, ry in enumerate(rows):
-            # Точка/индикатор номера слева
             d.rounded_rectangle([cx - 164, ry - 20, cx - 114, ry + 20], radius=10, fill=W)
-            # Полоса строки справа
             d.rounded_rectangle([cx - 72, ry - 16, cx + 164, ry + 16], radius=12, fill=W)
 
+
     elif icon_name == "finger":
-        # Ладонь / постановка пальцев (gesture-tap)
-        # Концентрическое кольцо тапа сверху
-        d.ellipse([cx - 94, cy - 178, cx + 54, cy - 30], outline=W, width=18)
-        # Указательный палец
-        d.rounded_rectangle([cx - 42, cy - 116, cx + 4, cy + 48], radius=22, fill=W)
-        # Соседние пальцы и ладонь
-        d.rounded_rectangle([cx + 12, cy - 42, cx + 54, cy + 52], radius=20, fill=W)
-        d.rounded_rectangle([cx + 62, cy - 26, cx + 102, cy + 56], radius=18, fill=W)
-        d.rounded_rectangle([cx - 96, cy - 14, cx - 50, cy + 72], radius=20, fill=W)
-        d.rounded_rectangle([cx - 74, cy + 14, cx + 102, cy + 164], radius=46, fill=W)
+
+        # Чистая контурная иконка руки с указательным пальцем и дугой тапа (как на референсе)
+        stroke = 28
+        fx = cx - 36
+        # 1. Дуга тапа над кончиком указательного пальца
+        d.arc([fx - 64, cy - 210, fx + 64, cy - 82], start=205, end=335, fill=W, width=24)
+        # 2. Единый плавный контур кисти, большого пальца, указательного и 3 согнутых пальцев
+        hand_outline = [
+            (fx - 26, cy + 40),  # основание указательного слева
+            (fx - 26, cy - 126),  # левый край указательного
+            (fx - 14, cy - 148),
+            (fx + 14, cy - 148),  # кончик указательного
+            (fx + 26, cy - 126),  # правый край указательного
+            (fx + 26, cy - 26),  # впадина к среднему
+            (fx + 66, cy - 26),  # средний палец
+            (fx + 74, cy - 10),
+            (fx + 112, cy - 10),  # безымянный палец
+            (fx + 120, cy + 8),
+            (fx + 150, cy + 8),  # мизинец
+            (fx + 162, cy + 26),
+            (fx + 162, cy + 116),  # правый край ладони
+            (fx + 132, cy + 168),  # правый нижний угол
+            (fx - 24, cy + 168),  # низ ладони
+            (fx - 64, cy + 132),  # основание большого пальца
+            (fx - 116, cy + 66),  # кончик большого пальца
+            (fx - 104, cy + 38),
+            (fx - 76, cy + 42),
+            (fx - 26, cy + 84),  # возврат к ладони
+        ]
+
+        d.line(hand_outline, fill=W, width=stroke, joint="curve")
+        # Скругление стыков и внутренние разделители согнутых пальцев
+        for px, py in hand_outline:
+            r = stroke // 2
+            d.ellipse([px - r, py - r, px + r, py + r], fill=W)
+        d.line([(fx + 26, cy - 26), (fx + 26, cy + 34)], fill=W, width=22)
+        d.line([(fx + 70, cy - 18), (fx + 70, cy + 38)], fill=W, width=22)
+        d.line([(fx + 116, cy - 2), (fx + 116, cy + 44)], fill=W, width=22)
+
 
     elif icon_name == "notes":
         # Двойная нота (режим показа нот на грифе)
@@ -225,6 +253,7 @@ def generate_chord_icon_png(icon_name):
         d.ellipse([cx - 14, cy + 128, cx + 14, cy + 152], fill=W)
 
     return img.resize((OUT, OUT), Image.LANCZOS)
+
 
 
 def generate_chords_search_png(theme="dark"):
