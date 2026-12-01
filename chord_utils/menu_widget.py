@@ -18,7 +18,7 @@ from kivy.uix.textinput import TextInput
 from kivymd.uix.button import MDIconButton
 from kivymd.uix.card import MDCard
 from utils.localization import get_text
-
+from kivy.uix.label import Label
 
 from state.settings_state import settings_state as settings_manager
 
@@ -825,16 +825,28 @@ class GriffSideArrowButton(ButtonBehavior, Widget):
             Line(points=pts, width=dp(2.1), cap="round", joint="round")
 
 
-class StudioGriffCard(FloatLayout):
-    """Студийная рэковая рамка для грифа с боковыми кнопками пагинации в стойках."""
+class StudioGriffCard(MDBoxLayout):
+    """Студийная металлическая карточка грифа с встроенными индикаторами-стрелками пагинации на боковых стойках."""
+
+    has_variants = BooleanProperty(False)
+    left_pressed = BooleanProperty(False)
+    right_pressed = BooleanProperty(False)
+    accent_color = ListProperty([0.18, 0.95, 0.38, 1.0])
 
     _bg_dark_tex = None
     _bg_green_tex = None
     _bg_light_tex = None
 
-    def __init__(self, on_prev=None, on_next=None, **kwargs):
+    def __init__(self, on_prev_variant=None, on_next_variant=None, **kwargs):
         super().__init__(**kwargs)
-        self.size_hint = (1, None)
+        self.on_prev_variant = on_prev_variant
+        self.on_next_variant = on_next_variant
+
+        self.orientation = "vertical"
+        self.size_hint = (1, 1)
+        # Верхний отступ dp(18) полностью помещает верхний LED-шильдик внутрь ниши симметрично нижнему
+        self.padding = [dp(22), dp(22), dp(22), dp(14)]
+        self.spacing = dp(0)
 
         if StudioGriffCard._bg_dark_tex is None:
             StudioGriffCard._bg_dark_tex = CoreImage(
@@ -855,54 +867,210 @@ class StudioGriffCard(FloatLayout):
                 size=self.size,
             )
 
-        self.left_arrow_btn = GriffSideArrowButton(direction="left", on_press=on_prev, is_active=True)
-        self.right_arrow_btn = GriffSideArrowButton(direction="right", on_press=on_next, is_active=True)
-        self.inner_container = FloatLayout(size_hint=(None, None))
-
-        self.add_widget(self.left_arrow_btn)
-        self.add_widget(self.right_arrow_btn)
-        self.add_widget(self.inner_container)
-
-        self.bind(pos=self._sync_layout, size=self._sync_layout)
+        self.bind(
+            pos=self._redraw_all,
+            size=self._redraw_all,
+            has_variants=self._redraw_all,
+            left_pressed=self._redraw_all,
+            right_pressed=self._redraw_all,
+            accent_color=self._redraw_all,
+        )
         self.update_theme_colors()
 
-    def _sync_layout(self, *args):
+    def set_variants_available(self, available):
+        self.has_variants = bool(available)
+
+    def _redraw_all(self, *args):
         self._bg_rect.pos = self.pos
         self._bg_rect.size = self.size
+        self._draw_side_chevrons()
 
-        # Посадка боковых клавиш пагинации в стойки рамы (x1+10..x1+66 -> 14..70 на холсте 960)
-        slot_w = max(dp(18), self.width * (56.0 / 960.0))
-        slot_y = self.y + self.height * (56.0 / 540.0)
-        slot_h = max(dp(40), self.height * (428.0 / 540.0))
+    def _draw_side_chevrons(self):
+        """Рисует одиночные чёткие аппаратные стрелки-шевроны (< / >) по центру левой и правой стоек рамы."""
+        self.canvas.after.clear()
+        if self.width <= 10 or self.height <= 10:
+            return
 
-        self.left_arrow_btn.pos = (self.x + self.width * (14.0 / 960.0), slot_y)
-        self.left_arrow_btn.size = (slot_w, slot_h)
+        is_light = settings_manager.theme == "light"
+        r, g, b, _ = self.accent_color
+        active = self.has_variants
 
-        self.right_arrow_btn.pos = (self.x + self.width * (890.0 / 960.0), slot_y)
-        self.right_arrow_btn.size = (slot_w, slot_h)
+        left_cx = self.x + self.width * (30.0 / 960.0)
+        right_cx = self.x + self.width * (930.0 / 960.0)
+        cy = self.center_y
 
-        # Центральная ниша под гриф (bay_x1=80/960, bay_y1=18/540)
-        bay_x = self.x + self.width * (80.0 / 960.0)
-        bay_w = self.width * (800.0 / 960.0)
-        bay_y = self.y + self.height * (18.0 / 540.0)
-        bay_h = self.height * (504.0 / 540.0)
+        aw = max(dp(3.8), self.width * (10.5 / 960.0))
+        ah = max(dp(7.5), self.height * (20.0 / 640.0))
 
-        self.inner_container.pos = (bay_x, bay_y)
-        self.inner_container.size = (max(dp(40), bay_w), max(dp(40), bay_h))
+        with self.canvas.after:
+            for side, cx, pressed in (("left", left_cx, self.left_pressed), ("right", right_cx, self.right_pressed)):
+                pts = (
+                    [cx + aw * 0.5, cy + ah * 0.5, cx - aw * 0.5, cy, cx + aw * 0.5, cy - ah * 0.5]
+                    if side == "left"
+                    else [cx - aw * 0.5, cy + ah * 0.5, cx + aw * 0.5, cy, cx - aw * 0.5, cy - ah * 0.5]
+                )
+                pts_sh = [pts[0], pts[1] - dp(1.0), pts[2], pts[3] - dp(1.0), pts[4], pts[5] - dp(1.0)]
 
-    def set_arrows_active(self, is_active):
-        self.left_arrow_btn.is_active = is_active
-        self.right_arrow_btn.is_active = is_active
+                if active:
+                    glow_a = 0.48 if pressed else 0.24
+                    Color(r, g, b, glow_a)
+                    Line(points=pts, width=dp(4.0), cap="round", joint="round")
+
+                # Гравированная тень
+                Color(1, 1, 1, 0.55) if is_light else Color(0, 0, 0, 0.75)
+                Line(points=pts_sh, width=dp(2.0), cap="round", joint="round")
+
+                # Основной чёткий шеврон
+                if pressed and active:
+                    Color(min(1.0, r + 0.25), min(1.0, g + 0.25), min(1.0, b + 0.25), 1.0)
+                elif active:
+                    Color(r, g, b, 0.96)
+                else:
+                    Color(0.28, 0.32, 0.30, 0.38) if is_light else Color(0.75, 0.80, 0.84, 0.28)
+
+                Line(points=pts, width=dp(2.0), cap="round", joint="round")
+
+    def on_touch_down(self, touch):
+        if not self.collide_point(*touch.pos):
+            return super().on_touch_down(touch)
+
+        # Проверяем нажатие по левой или правой стойке рамы (ширина зоны касания ~26 dp)
+        rail_w = max(dp(24), self.width * (56.0 / 960.0))
+        if touch.x <= self.x + rail_w:
+            if self.has_variants:
+                self.left_pressed = True
+                Clock.schedule_once(lambda dt: setattr(self, "left_pressed", False), 0.16)
+                if self.on_prev_variant:
+                    self.on_prev_variant()
+            return True
+        elif touch.x >= self.right - rail_w:
+            if self.has_variants:
+                self.right_pressed = True
+                Clock.schedule_once(lambda dt: setattr(self, "right_pressed", False), 0.16)
+                if self.on_next_variant:
+                    self.on_next_variant()
+            return True
+
+        return super().on_touch_down(touch)
 
     def update_theme_colors(self):
         theme_id = settings_manager.theme
         if theme_id == "light":
             self._bg_rect.texture = self._bg_light_tex
+            self.accent_color = [0.06, 0.58, 0.28, 1.0]
         elif theme_id == "green":
             self._bg_rect.texture = self._bg_green_tex
+            self.accent_color = [0.18, 0.95, 0.38, 1.0]
         else:
             self._bg_rect.texture = self._bg_dark_tex
+            self.accent_color = [1.0, 0.52, 0.04, 1.0]
+        self._redraw_all()
 
-        self.left_arrow_btn.update_theme_colors()
-        self.right_arrow_btn.update_theme_colors()
+
+class StudioChordNameBadge(FloatLayout):
+    """Студийный LED-шильдик с 4 винтами и автошириной под название аккорда."""
+
+    text = StringProperty("")
+    led_color = ListProperty([0.18, 0.95, 0.38, 1.0])
+
+    _panel_dark = None
+    _panel_light = None
+
+    def __init__(self, badge_height=dp(34), font_size=sp(18), bold=True, min_width=dp(96), max_width=dp(290), **kwargs):
+        super().__init__(**kwargs)
+        self._min_w = min_width
+        self._max_w = max_width
+        self.size_hint = (None, None)
+        self.height = badge_height
+        self.width = min_width
+        self.pos_hint = {"center_x": 0.5, "center_y": 0.5}
+
+        if StudioChordNameBadge._panel_dark is None:
+            from data.favorites import pagination_assets
+            StudioChordNameBadge._panel_dark = CoreImage(
+                io.BytesIO(base64.b64decode(pagination_assets.COUNTER_DARK_B64)), ext="png"
+            ).texture
+            StudioChordNameBadge._panel_light = CoreImage(
+                io.BytesIO(base64.b64decode(pagination_assets.COUNTER_LIGHT_B64)), ext="png"
+            ).texture
+
+        self.label = Label(
+            text="",
+            font_size=font_size,
+            bold=bold,
+            halign="center",
+            valign="middle",
+            shorten=True,
+            shorten_from="right",
+            size_hint=(0.82, 1),
+            pos_hint={"center_x": 0.5, "center_y": 0.5},
+        )
+        self.label.bind(size=lambda inst, val: setattr(inst, "text_size", val))
+        self.add_widget(self.label)
+
+        self.bind(
+            pos=self._redraw,
+            size=self._redraw,
+            text=self._on_text_changed,
+            led_color=self._apply_colors,
+        )
+        self.update_theme_colors()
+
+    def _on_text_changed(self, inst, val):
+        txt = str(val).strip() if val else ""
+        self.label.text = txt
+        if not txt:
+            self.opacity = 0
+            return
+        self.opacity = 1
+        core = CoreLabel(text=txt, font_size=self.label.font_size, bold=self.label.bold)
+        core.refresh()
+        text_w = core.texture.width if core.texture else 0
+        # Запас 46 dp на боковые стойки с винтами и внутренние поля стекла
+        target_w = text_w + dp(46)
+        self.width = max(self._min_w, min(self._max_w, target_w))
+        self._redraw()
+
+    def update_theme_colors(self):
+        theme_id = settings_manager.theme
+        if theme_id == "light":
+            self.led_color = [0.12, 0.85, 0.45, 1.0]
+        elif theme_id == "dark":
+            self.led_color = [1.0, 0.52, 0.04, 1.0]
+        else:
+            self.led_color = [0.18, 0.95, 0.38, 1.0]
+
+    def _apply_colors(self, *args):
+        r, g, b, _ = self.led_color
+        self.label.color = [min(1.0, r + 0.28), min(1.0, g + 0.28), min(1.0, b + 0.28), 1.0]
+        self._redraw()
+
+    def _redraw(self, *args):
+        self.canvas.before.clear()
+        self.canvas.after.clear()
+        if self.width <= 4 or self.height <= 4 or self.opacity < 0.05:
+            return
+
+        from data.favorites import pagination_assets
+        is_light = settings_manager.theme == "light"
+        panel_tex = self._panel_light if is_light else self._panel_dark
+        r, g, b, _ = self.led_color
+
+        gx_n, gy_n, gw_n, gh_n = pagination_assets.COUNTER_META["glass_box_norm"]
+        gx = self.x + gx_n * self.width
+        gy = self.y + gy_n * self.height
+        gw = gw_n * self.width
+        gh = gh_n * self.height
+        gr = pagination_assets.COUNTER_META["glass_radius_norm"] * self.height
+
+        with self.canvas.before:
+            Color(1, 1, 1, 1)
+            Rectangle(texture=panel_tex, pos=self.pos, size=self.size)
+            Color(r, g, b, 0.12)
+            Rectangle(pos=(gx, gy), size=(gw, gh))
+
+        with self.canvas.after:
+            Color(r, g, b, 0.55)
+            Line(rounded_rectangle=(gx, gy, gw, gh, gr), width=dp(1.1))
+
 

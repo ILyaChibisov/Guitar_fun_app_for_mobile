@@ -336,33 +336,33 @@ def generate_chords_search_png(theme="dark"):
 
 
 def generate_chords_griff_card_png(theme="dark"):
-    """Генерирует рэковый корпус 960x540 для грифа с посадочными нишами под боковую пагинацию."""
-    W, H = 960, 540
+    """Генерирует студийную рэковую рамку 960x640 для грифа с именем аккорда (в стиле карточки тюнера, без боковых пазов)."""
+    W, H = 960, 640
     light_theme = theme == "light"
     green_theme = theme == "green"
     canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
 
-    pad = 4
+    pad = 8
     x1, y1 = pad, pad
     x2, y2 = W - pad, H - pad
-    radius = 30
+    radius = 34
 
-    # 1. Металлическая плита корпуса
+    # 1. Металлическая плита корпуса (как в тюнере)
     plate = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     p_draw = ImageDraw.Draw(plate)
     for y in range(y1, y2 + 1):
         t = (y - y1) / max(1, (y2 - y1))
         if light_theme:
             v = int(228 - 34 * t)
-            col = (v, v + 2, v + 4, 255)
+            col = (v, v + 2, v + 4, 248)
         else:
-            if t < 0.08:
-                v = int(78 - 26 * (t / 0.08))
-            elif t < 0.92:
-                v = int(52 - 22 * ((t - 0.08) / 0.84))
+            if t < 0.06:
+                v = int(78 - 26 * (t / 0.06))
+            elif t < 0.94:
+                v = int(52 - 22 * ((t - 0.06) / 0.88))
             else:
-                v = int(30 - 10 * ((t - 0.92) / 0.08))
-            col = (v, v + 2, v + 4, 255)
+                v = int(30 - 10 * ((t - 0.94) / 0.06))
+            col = (v, v + 2, v + 4, 248)
         p_draw.line([(x1, y), (x2, y)], fill=col)
 
     plate = _add_brushed_metal_grain(plate, x1, y1, x2, y2, strength=4)
@@ -370,7 +370,7 @@ def generate_chords_griff_card_png(theme="dark"):
     ImageDraw.Draw(mask).rounded_rectangle([x1, y1, x2, y2], radius=radius, fill=255)
     canvas.paste(plate, (0, 0), mask)
 
-    # 2. Внешняя двойная фаска
+    # 2. Внешняя двойная фаска плиты
     bevel = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     bv_draw = ImageDraw.Draw(bevel)
     bv_draw.rounded_rectangle(
@@ -387,31 +387,12 @@ def generate_chords_griff_card_png(theme="dark"):
     )
     canvas.paste(Image.alpha_composite(canvas, bevel), (0, 0), mask)
 
+    # 3. Единая утопленная центральная ниша (как в StudioTunerCard)
+    bay_x1, bay_y1 = x1 + 44, y1 + 18
+    bay_x2, bay_y2 = x2 - 44, y2 - 18
+    bay_r = 24
+
     draw = ImageDraw.Draw(canvas)
-
-    # 3. Утопленные пазы в левой и правой боковых стойках под кнопки пагинации
-    side_slots = [
-        (x1 + 10, y1 + 52, x1 + 66, y2 - 52),
-        (x2 - 66, y1 + 52, x2 - 10, y2 - 52),
-    ]
-    for sx1, sy1, sx2, sy2 in side_slots:
-        draw.rounded_rectangle(
-            [sx1 - 1, sy1 - 1, sx2 + 1, sy2 + 1],
-            radius=15,
-            outline=(255, 255, 255, 140 if light_theme else 45),
-            width=2,
-        )
-        draw.rounded_rectangle(
-            [sx1, sy1, sx2, sy2],
-            radius=14,
-            fill=(165, 172, 178, 255) if light_theme else (10, 12, 15, 255),
-        )
-
-    # 4. Центральная утопленная ниша под гриф аккорда
-    bay_x1, bay_y1 = x1 + 76, y1 + 14
-    bay_x2, bay_y2 = x2 - 76, y2 - 14
-    bay_r = 22
-
     draw.rounded_rectangle(
         [bay_x1 - 2, bay_y1 - 1, bay_x2 + 2, bay_y2 + 3],
         radius=bay_r + 2,
@@ -422,19 +403,19 @@ def generate_chords_griff_card_png(theme="dark"):
     bay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     b_draw = ImageDraw.Draw(bay)
     if light_theme:
-        bay_fill = (186, 192, 198, 255)
-        shadow_alpha = 115
+        bay_fill = (182, 188, 194, 255)
+        shadow_alpha = 120
     elif green_theme:
-        bay_fill = (0, 13, 8, 95)
-        shadow_alpha = 165
+        bay_fill = (25, 29, 32, 246)
+        shadow_alpha = 215
     else:
-        bay_fill = (14, 16, 20, 255)
+        bay_fill = (15, 17, 21, 255)
         shadow_alpha = 235
 
     b_draw.rounded_rectangle([bay_x1, bay_y1, bay_x2, bay_y2], radius=bay_r, fill=bay_fill)
     bay_sh = Image.new("RGBA", (W, H), (0, 0, 0, shadow_alpha))
     ImageDraw.Draw(bay_sh).rounded_rectangle(
-        [bay_x1 + 4, bay_y1 + 7, bay_x2 - 2, bay_y2 + 6], radius=bay_r, fill=(0, 0, 0, 0)
+        [bay_x1 + 4, bay_y1 + 8, bay_x2 - 2, bay_y2 + 6], radius=bay_r, fill=(0, 0, 0, 0)
     )
     bay.alpha_composite(bay_sh.filter(ImageFilter.GaussianBlur(radius=7)))
 
@@ -442,13 +423,13 @@ def generate_chords_griff_card_png(theme="dark"):
     ImageDraw.Draw(bay_mask).rounded_rectangle([bay_x1, bay_y1, bay_x2, bay_y2], radius=bay_r, fill=255)
     canvas.paste(bay, (0, 0), bay_mask)
 
-    # 5. Четыре аппаратных винта по углам рамы
-    screw_r = 9
+    # 4. Четыре аппаратных винта по углам консоли (как в тюнере)
+    screw_r = 10
     screws = [
-        (x1 + 38, y1 + 24),
-        (x2 - 38, y1 + 24),
-        (x1 + 38, y2 - 24),
-        (x2 - 38, y2 - 24),
+        (x1 + 22, y1 + 26),
+        (x2 - 22, y1 + 26),
+        (x1 + 22, y2 - 26),
+        (x2 - 22, y2 - 26),
     ]
     for sx, sy in screws:
         draw.ellipse(
@@ -462,10 +443,11 @@ def generate_chords_griff_card_png(theme="dark"):
             width=1,
         )
         slot_col = (85, 90, 96, 230) if light_theme else (22, 25, 28, 240)
-        draw.line([(sx - 4, sy), (sx + 4, sy)], fill=slot_col, width=2)
-        draw.line([(sx, sy - 4), (sx, sy + 4)], fill=slot_col, width=2)
+        draw.line([(sx - 5, sy), (sx + 5, sy)], fill=slot_col, width=2)
+        draw.line([(sx, sy - 5), (sx, sy + 5)], fill=slot_col, width=2)
 
     return canvas
+
 
 
 

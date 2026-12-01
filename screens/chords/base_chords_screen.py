@@ -41,7 +41,15 @@ from kivy.uix.anchorlayout import AnchorLayout
 from kivy.graphics import Color, Rectangle, Line
 from kivy.uix.scatter import Scatter
 from kivy.logger import Logger
-from chord_utils.menu_widget import StudioChordsConsole, StudioChordsMenu, StudioSearchBar
+from chord_utils.menu_widget import (
+    StudioChordsConsole,
+    StudioChordsMenu,
+    StudioSearchBar,
+    StudioGriffCard,
+    StudioChordNameBadge,
+)
+
+
 from config.logger_config import screen_logger
 from config.layout_config import layout_config
 from screens.base_screen import BaseScreen
@@ -268,60 +276,65 @@ class SwipeContainer(MDBoxLayout):
         self._overlay_side_right = None
         self._wait_ticks = 0
 
-        self.orientation = 'vertical'
-        self.size_hint = (1, None)
-        self.height = dp(460)
-        self.md_bg_color = [0, 0, 0, 0]
-        self.spacing = 0
-
-        self.name_container = MDBoxLayout(
-            orientation='vertical', size_hint=(1, None), height=dp(58) if show_name else 0,
-            padding=[dp(8), dp(6), dp(8), dp(4)] if show_name else [0, 0, 0, 0],
-            spacing=0,
-            md_bg_color=[0, 0, 0, 0],
-            opacity=1 if show_name else 0,
-        )
-
-        self.chord_name_card = MDCard(
-            orientation='vertical', size_hint=(None, None), size=(dp(140), dp(46)),
-            pos_hint={'center_x': 0.5}, radius=[0], elevation=0,
-            padding=[dp(4), dp(2), dp(4), dp(2)], spacing=dp(0),
-            md_bg_color=[0, 0, 0, 0],
-            line_color=[0, 0, 0, 0],
-            line_width=1,
-        )
-
-        self.chord_name_label = MDLabel(
-            text="A", font_size=sp(22), bold=True, halign="center",
-            valign="middle", theme_text_color="Custom",
-        )
-        self.chord_name_card.add_widget(self.chord_name_label)
-        self.name_container.add_widget(self.chord_name_card)
-        self.add_widget(self.name_container)
-
         self._current_main_name = ""
         self._alt_names = []
         self._alt_index = 0
         self._alt_timer = None
         self._alt_fade_anim = None
 
-        self.carousel = Carousel(direction='right', loop=True, size_hint=(1, 1), anim_move_duration=0.3)
+        self.orientation = 'vertical'
+        self.size_hint = (1, None)
+        self.height = dp(460)
+        self.md_bg_color = [0, 0, 0, 0]
+        self.spacing = 0
+
+        if self.show_name:
+            self.chord_name_card = AnchorLayout(
+                anchor_x='center',
+                anchor_y='bottom',
+                size_hint=(1, None),
+                height=dp(40),
+                padding=[0, dp(4), 0, dp(2)],
+            )
+            self.chord_name_badge = StudioChordNameBadge(
+                badge_height=dp(34),
+                font_size=sp(18),
+                bold=True,
+                min_width=dp(96),
+                max_width=dp(260),
+            )
+            self.chord_name_label = self.chord_name_badge
+            self.chord_name_card.add_widget(self.chord_name_badge)
+            self.add_widget(self.chord_name_card)
+
+        self.carousel = Carousel(
+            direction='right',
+            loop=True,
+            size_hint=(1, 1),
+            scroll_distance=dp(30),
+            anim_move_duration=0.25,
+        )
         self.carousel.bind(current_slide=self._on_carousel_slide)
         self.add_widget(self.carousel)
 
-        self.alt_container = MDBoxLayout(
-            orientation='vertical', size_hint=(1, None), height=dp(32) if show_name else 0,
-            padding=[dp(16), dp(6), dp(16), dp(2)] if show_name else [0, 0, 0, 0],
-            md_bg_color=[0, 0, 0, 0],
-            opacity=1 if show_name else 0,
-        )
-        self.chord_alt_label = MDLabel(
-            text="", font_size=sp(13), halign="center", valign="middle",
-            size_hint=(1, 1), opacity=0, theme_text_color="Custom",
-        )
-        self.chord_alt_label.text_size = (Window.width - dp(32), None)
-        self.alt_container.add_widget(self.chord_alt_label)
-        self.add_widget(self.alt_container)
+        if self.show_name:
+            self.chord_alt_card = AnchorLayout(
+                anchor_x='center',
+                anchor_y='center',
+                size_hint=(1, None),
+                height=dp(30),
+                padding=[0, dp(2), 0, dp(2)],
+            )
+            self.chord_alt_badge = StudioChordNameBadge(
+                badge_height=dp(26),
+                font_size=sp(13),
+                bold=False,
+                min_width=dp(110),
+                max_width=dp(290),
+            )
+            self.chord_alt_label = self.chord_alt_badge
+            self.chord_alt_card.add_widget(self.chord_alt_badge)
+            self.add_widget(self.chord_alt_card)
 
         self.slides = []
         self.renderers = []
@@ -343,20 +356,16 @@ class SwipeContainer(MDBoxLayout):
         self.update_renderer_mode(mode)
         self.update_fret_color(settings_manager.theme)
 
-
     def update_theme_colors(self):
         theme_id = settings_manager.theme
-        self.chord_name_card.md_bg_color = [0, 0, 0, 0]
-        self.chord_name_card.line_color = [0, 0, 0, 0]
-        self.chord_name_card.line_width = 1
-        self.chord_name_label.text_color = ChordsColors.get_chord_name_color(theme_id)
-        self.chord_alt_label.text_color = ChordsColors.get_text_secondary(theme_id)
+        if hasattr(self, 'chord_name_badge') and self.chord_name_badge:
+            self.chord_name_badge.update_theme_colors()
+        if hasattr(self, 'chord_alt_badge') and self.chord_alt_badge:
+            self.chord_alt_badge.update_theme_colors()
+        if hasattr(self, 'griff_card') and self.griff_card:
+            self.griff_card.update_theme_colors()
 
-        if theme_id == 'light':
-            arrow_color = [0.2, 0.2, 0.2, 1]
-        else:
-            arrow_color = [1, 1, 1, 1]
-
+        arrow_color = [0.2, 0.2, 0.2, 1] if theme_id == 'light' else [1, 1, 1, 1]
         if hasattr(self, 'left_arrow') and self.left_arrow:
             self.left_arrow.text_color = arrow_color
             self.left_arrow.canvas.ask_update()
@@ -385,8 +394,8 @@ class SwipeContainer(MDBoxLayout):
         wrapper = MDBoxLayout(
             orientation='horizontal',
             size_hint=(1, 1),
-            padding=[dp(4), dp(4), dp(4), dp(4)],
-            spacing=dp(4),
+            padding=[dp(4), dp(2), dp(4), dp(2)],
+            spacing=0,
             md_bg_color=[0, 0, 0, 0]
         )
 
@@ -416,10 +425,6 @@ class SwipeContainer(MDBoxLayout):
             on_click=self._on_griff_click
         )
         wrapper.add_widget(renderer_container)
-
-        if self.show_arrows:
-            wrapper.add_widget(self.right_arrow)
-
         return wrapper, renderer_container
 
     def add_slide(self, chord_module):
@@ -510,10 +515,12 @@ class SwipeContainer(MDBoxLayout):
         return max(dp(120), min(total, dp(280))), font_size
 
     def update_chord_name(self, display_name, alt_names=None):
+        if not self.show_name:
+            return
         display_name = (display_name or "?").strip()
         alt_names = [n for n in (alt_names or []) if n and n != display_name]
 
-        if (display_name == self._current_main_name and alt_names == self._alt_names):
+        if display_name == self._current_main_name and alt_names == self._alt_names:
             return
 
         self._current_main_name = display_name
@@ -522,25 +529,23 @@ class SwipeContainer(MDBoxLayout):
 
         anim_out = Animation(opacity=0, duration=0.12, t='out_quad')
         anim_out.bind(on_complete=lambda *a: self._apply_name(display_name, alt_names))
-        anim_out.start(self.name_container)
+        anim_out.start(self.chord_name_badge)
 
     def _apply_name(self, name, alt_names):
-        card_width, font_size = self._calc_card_width_and_font(name)
-        self.chord_name_label.text = name
-        self.chord_name_label.font_size = font_size
-        self.chord_name_card.width = card_width
+        self.chord_name_badge.text = name
 
         if alt_names:
-            self.chord_alt_label.text = alt_names[0]
+            self.chord_alt_badge.text = alt_names[0]
+            self.chord_alt_card.opacity = 1
             self._alt_index = 0
-            Animation(opacity=1, duration=0.15, t='in_quad').start(self.chord_alt_label)
+            Animation(opacity=1, duration=0.15, t='in_quad').start(self.chord_alt_badge)
         else:
-            self.chord_alt_label.text = ""
-            self.chord_alt_label.opacity = 0
+            self.chord_alt_badge.text = ""
+            self.chord_alt_card.opacity = 0
 
         anim_in = Animation(opacity=1, duration=0.15, t='in_quad')
         anim_in.bind(on_complete=lambda *a: self._start_alt_cycle())
-        anim_in.start(self.name_container)
+        anim_in.start(self.chord_name_badge)
 
     def _start_alt_cycle(self):
         self._stop_alt_cycle()
@@ -552,12 +557,12 @@ class SwipeContainer(MDBoxLayout):
         if self._alt_timer:
             Clock.unschedule(self._alt_timer)
             self._alt_timer = None
-        if self._alt_fade_anim:
-            self._alt_fade_anim.cancel(self.chord_alt_label)
+        if self._alt_fade_anim and hasattr(self, 'chord_alt_badge'):
+            self._alt_fade_anim.cancel(self.chord_alt_badge)
             self._alt_fade_anim = None
 
     def _next_alt_name(self, dt):
-        if not self._alt_names or not self.chord_alt_label.parent:
+        if not self._alt_names or not hasattr(self, 'chord_alt_badge') or not self.chord_alt_badge.parent:
             self._stop_alt_cycle()
             return
         if len(self._alt_names) <= 1:
@@ -565,15 +570,15 @@ class SwipeContainer(MDBoxLayout):
         anim_out = Animation(opacity=0, duration=0.2, t='out_quad')
         anim_out.bind(on_complete=lambda *a: self._apply_next_alt())
         self._alt_fade_anim = anim_out
-        anim_out.start(self.chord_alt_label)
+        anim_out.start(self.chord_alt_badge)
 
     def _apply_next_alt(self):
-        if not self._alt_names or not self.chord_alt_label.parent:
+        if not self._alt_names or not hasattr(self, 'chord_alt_badge') or not self.chord_alt_badge.parent:
             return
         self._alt_index = (self._alt_index + 1) % len(self._alt_names)
-        self.chord_alt_label.text = self._alt_names[self._alt_index]
+        self.chord_alt_badge.text = self._alt_names[self._alt_index]
         anim_in = Animation(opacity=1, duration=0.2, t='in_quad')
-        anim_in.start(self.chord_alt_label)
+        anim_in.start(self.chord_alt_badge)
 
     def on_touch_down(self, touch):
         if super().on_touch_down(touch):
@@ -2164,15 +2169,17 @@ class BaseChordsScreen(BaseScreen):
         with perf('chords.update_griff_size', log_every=False):
             if hasattr(self, 'swipe_container') and self.swipe_container:
                 window_width = Window.width
-                available_width = window_width - dp(24)
-                griff_height = available_width * 0.45
-                min_height = dp(200)
+                available_width = window_width - dp(76)
+                griff_height = available_width * 0.48
+                min_height = dp(195)
                 max_height = window_width * 0.6
                 griff_height = max(min_height, min(griff_height, max_height))
-                new_height = int(griff_height) + dp(90)
+                new_height = int(griff_height) + dp(120)
                 self._griff_height = int(griff_height)
                 if abs(self.swipe_container.height - new_height) > 0.5:
                     self.swipe_container.height = new_height
+                if hasattr(self, 'griff_card_wrapper') and self.griff_card_wrapper:
+                    self.griff_card_wrapper.height = new_height
 
     def _variants_equal(self, a, b):
         if len(a) != len(b):
@@ -2278,6 +2285,9 @@ class BaseChordsScreen(BaseScreen):
             with perf('chords.update_display.show_description', log_every=False):
                 if not (hasattr(self, '_hint_timer') and self._hint_timer):
                     self._show_description()
+                if hasattr(self, 'griff_card') and self.griff_card:
+                    self.griff_card.set_variants_available(len(self.current_variants) > 1)
+
             self._data_loaded = True
 
     def init_ui(self):
@@ -2335,14 +2345,27 @@ class BaseChordsScreen(BaseScreen):
             # Отступ от блока поиска до названия аккорда (с учётом зарезервированных dp(22) под статус)
             content.add_widget(Widget(size_hint_y=0.22))
 
-            # 2. ГРИФ С НАЗВАНИЕМ АККОРДА И БОКОВЫМИ СТРЕЛКАМИ
+            # 2. СТУДИЙНАЯ КАРТОЧКА С НАЗВАНИЕМ АККОРДА, ГРИФОМ И БОКОВЫМИ ШЕВРОНАМИ ПАГИНАЦИИ
+            self.griff_card_wrapper = MDBoxLayout(
+                orientation='vertical',
+                size_hint=(1, None),
+                height=dp(338),
+                padding=[side_pad, 0, side_pad, 0],
+            )
+            self.griff_card = StudioGriffCard(
+                on_prev_variant=lambda: self._on_swipe_horizontal(-1),
+                on_next_variant=lambda: self._on_swipe_horizontal(1),
+            )
             self.swipe_container = SwipeContainer(
                 on_swipe_horizontal=self._on_swipe_horizontal,
-                show_arrows=True,
+                show_arrows=False,
                 show_name=True,
                 screen=self,
             )
-            content.add_widget(self.swipe_container)
+            self.swipe_container.griff_card = self.griff_card
+            self.griff_card.add_widget(self.swipe_container)
+            self.griff_card_wrapper.add_widget(self.griff_card)
+            content.add_widget(self.griff_card_wrapper)
 
             # 3. ЕДИНОЕ МЕНЮ (высота dp(74) и боковые поля как в других экранах)
             menu_h = dp(74)
@@ -2549,6 +2572,9 @@ class BaseChordsScreen(BaseScreen):
         self._restore_unified()
 
     def _show_description(self):
+        if not self._info_label:
+            return
+
         if hasattr(self, '_hint_timer') and self._hint_timer:
             return
 
