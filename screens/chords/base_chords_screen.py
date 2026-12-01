@@ -1093,12 +1093,25 @@ class SwipeContainer(MDBoxLayout):
                 self.screen.chord_selector.on_confirm = self.screen._on_chord_confirmed
                 self.screen.chord_selector.on_cancel = self.screen._close_chord_selector
 
+            # Обратная синхронизация основного экрана с оверлеем
+            self.set_current_slide(self.screen.current_variant_index, animate=False)
+            self.update_renderer_mode(self.screen.current_mode)
+            if self.screen.unified_menu:
+                self.screen.unified_menu.update_mode(self.screen.current_mode)
+                self.screen.unified_menu.update_variants(len(self.screen.current_variants))
+                self.screen.unified_menu.update_chord(len(self.screen.available_chords))
+            self.screen._update_display()
+
         def _remove(animation, widget):
             if overlay.parent:
                 overlay.parent.remove_widget(overlay)
             self._fullscreen_overlay = None
             self._big_swipe = None
             self._overlay_scatter = None
+            self._overlay_section = None
+            self._overlay_griff_wrapper = None
+            self._overlay_griff_card = None
+            self._overlay_name_badge = None
             self._overlay_name_card = None
             self._overlay_name_label = None
             self._overlay_name_scatter = None
@@ -1120,8 +1133,6 @@ class SwipeContainer(MDBoxLayout):
         anim.bind(on_complete=_remove)
         anim.start(overlay)
 
-
-
     def _build_overlay_slides_async(self):
         if not self.screen or not self._big_swipe:
             return
@@ -1130,6 +1141,8 @@ class SwipeContainer(MDBoxLayout):
         if not variants:
             return
 
+        target_idx = max(0, min(self.screen.current_variant_index, len(variants) - 1))
+        current_mode = self.screen.current_mode
         pending = list(range(len(variants)))
 
         def _tick(dt):
@@ -1137,9 +1150,8 @@ class SwipeContainer(MDBoxLayout):
                 return False
             if not pending:
                 try:
-                    big_swipe.set_current_slide(
-                        self.screen.current_variant_index, animate=False
-                    )
+                    big_swipe.update_renderer_mode(current_mode)
+                    big_swipe.set_current_slide(target_idx, animate=False)
                 except Exception as e:
                     logger.error(f"overlay set_current_slide (final): {e}")
                 self._overlay_build_event = None
@@ -1154,16 +1166,18 @@ class SwipeContainer(MDBoxLayout):
                 return bool(pending)
 
             try:
-                big_swipe.add_slide(module)
+                _, renderer = big_swipe.add_slide(module)
+                if renderer is not None:
+                    renderer.set_mode(current_mode)
             except Exception as e:
                 logger.error(f"overlay add_slide #{idx}: {e}")
                 return bool(pending)
 
-            if len(big_swipe.slides) == 1:
+            if idx == target_idx:
                 try:
-                    big_swipe.set_current_slide(0, animate=False)
+                    big_swipe.set_current_slide(len(big_swipe.slides) - 1, animate=False)
                 except Exception as e:
-                    logger.error(f"overlay set_current_slide (first): {e}")
+                    logger.error(f"overlay set_current_slide (target): {e}")
 
             return bool(pending)
 
@@ -1177,8 +1191,6 @@ class SwipeContainer(MDBoxLayout):
             self._overlay_build_event = Clock.schedule_interval(_tick, 0.016)
         else:
             self._overlay_build_event = None
-
-
 
     def _on_overlay_touch(self, instance, touch):
         if self._fullscreen_overlay is None:
