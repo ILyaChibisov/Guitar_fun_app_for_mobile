@@ -33,30 +33,6 @@ except ImportError:
 
 
 class _HardwareTextures:
-    loaded = False
-    well_dark = None
-    up_dark = None
-    down_dark = None
-    well_light = None
-    up_light = None
-    down_light = None
-
-    @classmethod
-    def ensure(cls):
-        if cls.loaded:
-            return
-
-        def _load(b64_str):
-            return CoreImage(io.BytesIO(base64.b64decode(b64_str)), ext="png").texture
-
-        cls.well_dark = _load(menu_assets.WELL_DARK_B64)
-        cls.up_dark = _load(menu_assets.KEY_UP_DARK_B64)
-        cls.down_dark = _load(menu_assets.KEY_DOWN_DARK_B64)
-        cls.well_light = _load(menu_assets.WELL_LIGHT_B64)
-        cls.up_light = _load(menu_assets.KEY_UP_LIGHT_B64)
-        cls.down_light = _load(menu_assets.KEY_DOWN_LIGHT_B64)
-        cls.loaded = True
-
     @staticmethod
     def get_glow(theme_id):
         if theme_id == "light":
@@ -65,49 +41,55 @@ class _HardwareTextures:
             return [1.0, 0.50, 0.0, 1.0]
         return [0.18, 0.88, 0.28, 1.0]
 
-def _draw_crisp_hardware_key(canvas, x, y, w, h, radius, is_light, pressed, r, g, b):
-    """Рисует идеально ровную аппаратную клавишу без искажений растянутых текстур."""
+
+def _draw_crisp_hardware_key(canvas, x, y, w, h, radius, is_light, pressed, r, g, b, lit_rim=True):
+    """Рисует идеально ровную симметричную аппаратную клавишу без искажений."""
     x, y, w, h = round(x), round(y), round(w), round(h)
-    rad = min(radius, min(w, h) * 0.38)
+    rad = min(radius, min(w, h) * 0.36)
 
     with canvas:
-        # 1. Тёмная посадочная шахта (колодец)
+        # 1. Посадочная шахта (колодец)
         Color(0.02, 0.03, 0.04, 0.96) if not is_light else Color(0.56, 0.60, 0.58, 0.92)
         RoundedRectangle(pos=(x, y), size=(w, h), radius=[rad])
 
-        # 2. Тело металлической клавиши (при нажатии слегка утапливается вниз)
-        kx = x + dp(1.5)
-        ky = y + (dp(1.0) if pressed else dp(2.0))
-        kw = w - dp(3.0)
-        kh = h - dp(3.0)
-        kr = max(dp(3), rad - dp(1.5))
+        # 2. Симметричная металлическая клавиша строго по центру колодца
+        inset = dp(1.5)
+        kx = x + inset
+        ky = y + (dp(1.0) if pressed else inset)
+        kw = max(dp(4), w - inset * 2)
+        kh = max(dp(4), h - inset * 2)
+        kr = max(dp(3), rad - inset)
 
         if is_light:
-            base_v = 0.80 if pressed else 0.88
+            base_v = 0.78 if pressed else 0.88
             Color(base_v, base_v + 0.01, base_v, 1.0)
         else:
             base_v = 0.16 if pressed else 0.22
             Color(base_v, base_v + 0.015, base_v + 0.025, 1.0)
         RoundedRectangle(pos=(kx, ky), size=(kw, kh), radius=[kr])
 
-        # 3. Верхний металлический градиент / блик клавиши
+        # 3. Верхний металлический блик
         if not pressed:
             Color(1.0, 1.0, 1.0, 0.28 if is_light else 0.09)
             RoundedRectangle(
-                pos=(kx + dp(1), ky + kh * 0.48),
-                size=(kw - dp(2), kh * 0.48),
+                pos=(kx + dp(1), ky + kh * 0.50),
+                size=(kw - dp(2), kh * 0.46),
                 radius=[kr, kr, dp(2), dp(2)],
             )
 
-        # 4. Внутренняя фаска и неоновый световод строго по краю клавиши (100% совпадение углов)
+        # 4. Контурная фаска / световод строго по краю клавиши
         if pressed:
             Color(r, g, b, 0.34)
-            Line(rounded_rectangle=(kx, ky, kw, kh, kr), width=dp(2.2))
+            Line(rounded_rectangle=(kx, ky, kw, kh, kr), width=dp(2.0))
             Color(min(1.0, r + 0.2), min(1.0, g + 0.2), min(1.0, b + 0.2), 0.98)
-            Line(rounded_rectangle=(kx, ky, kw, kh, kr), width=dp(1.2))
-        else:
-            Color(r, g, b, 0.38 if is_light else 0.32)
             Line(rounded_rectangle=(kx, ky, kw, kh, kr), width=dp(1.1))
+        elif lit_rim:
+            Color(r, g, b, 0.36 if is_light else 0.30)
+            Line(rounded_rectangle=(kx, ky, kw, kh, kr), width=dp(1.0))
+        else:
+            # Спокойная металлическая фаска без цветной подсветки
+            Color(0.35, 0.40, 0.38, 0.45) if is_light else Color(0.55, 0.60, 0.65, 0.28)
+            Line(rounded_rectangle=(kx, ky, kw, kh, kr), width=dp(1.0))
 
     return kx, ky, kw, kh
 
@@ -124,8 +106,7 @@ class AlfaArrowPad(ButtonBehavior, Widget):
         self.direction = direction
         self._callback = on_release
         self.size_hint = (None, 1)
-        self.width = dp(36)
-        _HardwareTextures.ensure()
+        self.width = dp(34)
 
         self.bind(
             pos=self.update_canvas,
@@ -169,8 +150,8 @@ class AlfaArrowPad(ButtonBehavior, Widget):
         with self.canvas:
             cx = kx + kw * 0.5
             cy = ky + kh * 0.5
-            aw = min(dp(4.2), kw * 0.22)
-            ah = min(dp(6.0), kh * 0.25)
+            aw = min(dp(4.0), kw * 0.22)
+            ah = min(dp(5.8), kh * 0.25)
             pts = (
                 [cx + aw, cy + ah, cx - aw, cy, cx + aw, cy - ah]
                 if self.direction == "left"
@@ -184,7 +165,7 @@ class AlfaArrowPad(ButtonBehavior, Widget):
 
 
 class StudioLetterKey(ButtonBehavior, Widget):
-    """Клавиша буквы в алфавитной ленте с подсветкой выбранной буквы."""
+    """Клавиша буквы в алфавитной ленте: подсветка рамки только при нажатии."""
 
     btn_text = StringProperty("А")
     is_selected = BooleanProperty(False)
@@ -196,8 +177,7 @@ class StudioLetterKey(ButtonBehavior, Widget):
         self.btn_text = text
         self.on_press_callback = on_press
         self.size_hint = (None, 1)
-        self.width = dp(32)
-        _HardwareTextures.ensure()
+        self.width = dp(31)
 
         self.bind(
             pos=self.update_canvas,
@@ -222,7 +202,7 @@ class StudioLetterKey(ButtonBehavior, Widget):
         self.is_pressed = True
 
     def on_release(self):
-        Clock.schedule_once(self._reset_press, 0.12)
+        Clock.schedule_once(self._reset_press, 0.14)
         if self.on_press_callback:
             self.on_press_callback(self.btn_text)
 
@@ -235,54 +215,47 @@ class StudioLetterKey(ButtonBehavior, Widget):
             return
 
         is_light = settings_manager.theme == "light"
-        lit = self.is_selected or self.is_pressed
         c = list(self.accent_color)
         r, g, b = float(c[0]), float(c[1]), float(c[2])
 
-        bx = round(self.x + dp(1))
-        by = round(self.y + dp(2))
-        bw = round(self.width - dp(2))
-        bh = round(self.height - dp(4))
+        bx = round(self.x + dp(0.5))
+        by = round(self.y + dp(0.5))
+        bw = round(self.width - dp(1.0))
+        bh = round(self.height - dp(1.0))
+
+        if self.is_pressed or self.is_selected:
+            # При нажатии (is_pressed=True) горит неоновый контур вокруг клавиши;
+            # когда буква просто выбрана (is_selected=True), остаётся аккуратная клавиша без светящейся рамки
+            kx, ky, kw, kh = _draw_crisp_hardware_key(
+                self.canvas,
+                bx,
+                by,
+                bw,
+                bh,
+                radius=dp(7),
+                is_light=is_light,
+                pressed=self.is_pressed,
+                r=r,
+                g=g,
+                b=b,
+                lit_rim=False,
+            )
+            txt_col = (
+                (0.06, 0.48, 0.24, 1.0)
+                if is_light
+                else (min(1.0, r + 0.26), min(1.0, g + 0.26), min(1.0, b + 0.26), 1.0)
+            )
+        else:
+            kx, ky, kw, kh = bx, by, bw, bh
+            txt_col = (0.20, 0.24, 0.22, 0.88) if is_light else (0.82, 0.86, 0.88, 0.80)
 
         with self.canvas:
-            if lit:
-                meta = menu_assets.DOWN_META if self.is_pressed else menu_assets.UP_META
-                well_tex = _HardwareTextures.well_light if is_light else _HardwareTextures.well_dark
-                key_tex = (
-                    (_HardwareTextures.down_light if self.is_pressed else _HardwareTextures.up_light)
-                    if is_light
-                    else (_HardwareTextures.down_dark if self.is_pressed else _HardwareTextures.up_dark)
-                )
-                Color(1, 1, 1, 1)
-                Rectangle(texture=well_tex, pos=(bx, by), size=(bw, bh))
-                Rectangle(texture=key_tex, pos=(bx, by), size=(bw, bh))
-
-                rx_n, ry_n, rw_n, rh_n = meta["rim_box_norm"]
-                rim_x = bx + rx_n * bw
-                rim_y = by + ry_n * bh
-                rim_w = rw_n * bw
-                rim_h = rh_n * bh
-                rim_r = min(dp(7), min(rim_w, rim_h) * 0.35)
-
-                Color(r, g, b, 0.35)
-                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r), width=dp(2.0))
-                Color(min(1.0, r + 0.2), min(1.0, g + 0.2), min(1.0, b + 0.2), 0.98)
-                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r), width=dp(1.1))
-
-                txt_col = (
-                    (0.08, 0.45, 0.24, 1.0)
-                    if is_light
-                    else (min(1.0, r + 0.28), min(1.0, g + 0.28), min(1.0, b + 0.28), 1.0)
-                )
-            else:
-                txt_col = (0.20, 0.24, 0.22, 0.88) if is_light else (0.82, 0.86, 0.88, 0.78)
-
             lbl = CoreLabel(text=self.btn_text, font_size=sp(14), bold=True, color=txt_col)
             lbl.refresh()
             tex = lbl.texture
             if tex:
-                tcx = bx + bw * 0.5
-                tcy = by + bh * 0.5
+                tcx = kx + kw * 0.5
+                tcy = ky + kh * 0.5
                 Color(1, 1, 1, 1)
                 Rectangle(
                     texture=tex,
@@ -319,7 +292,6 @@ class StudioFlagBadge(MDBoxLayout):
                     text_color=[0.8, 0.85, 0.85, 0.8],
                 )
             )
-
         self.add_widget(anchor)
 
 
@@ -351,7 +323,7 @@ class StudioAlphabetRow(MDBoxLayout):
         self.orientation = "horizontal"
         self.size_hint = (None, None)
         self.spacing = dp(4)
-        self.padding = [dp(3), dp(3), dp(3), dp(3)]
+        self.padding = [dp(4), dp(3.5), dp(4), dp(3.5)]
 
         self.left_arrow = AlfaArrowPad(direction="left", on_release=lambda: self.scroll(-1))
         self.right_arrow = AlfaArrowPad(direction="right", on_release=lambda: self.scroll(1))
@@ -387,7 +359,6 @@ class StudioAlphabetRow(MDBoxLayout):
 
         self.container.clear_widgets()
         self.buttons = []
-
         user_lang = settings_manager.language
         if user_lang == "ru":
             groups = [
@@ -400,14 +371,12 @@ class StudioAlphabetRow(MDBoxLayout):
                 ("en", self.EN_LETTERS, True),
                 ("symbols", self.DIGITS_LETTERS, False),
             ]
-
         total_width = dp(6)
         for group_type, letters, show_flag in groups:
             if show_flag:
                 flag = StudioFlagBadge(flag_type=group_type, rus_tex=self._rus_tex, eng_tex=self._eng_tex)
                 self.container.add_widget(flag)
                 total_width += flag.width + dp(2)
-
             for letter in letters:
                 btn = StudioLetterKey(text=letter, on_press=self._on_letter_press)
                 if letter == self.current_selection:
@@ -415,7 +384,6 @@ class StudioAlphabetRow(MDBoxLayout):
                 self.buttons.append(btn)
                 self.container.add_widget(btn)
                 total_width += btn.width + dp(2)
-
         self.container.width = total_width + dp(6)
         self._built_language = self.current_language
 
@@ -450,7 +418,7 @@ class StudioAlphabetRow(MDBoxLayout):
 
 
 class StudioFindButton(ButtonBehavior, Widget):
-    """Аппаратная клавиша «Найти» в нижнем ярусе консоли песен."""
+    """Компактная симметричная аппаратная клавиша «Найти» в нижнем ярусе консоли."""
 
     text = StringProperty("Найти")
     is_pressed = BooleanProperty(False)
@@ -461,8 +429,7 @@ class StudioFindButton(ButtonBehavior, Widget):
         self.text = text
         self._callback = on_release
         self.size_hint = (None, 1)
-        self.width = dp(98)
-        _HardwareTextures.ensure()
+        self.width = dp(82)
 
         self.bind(
             pos=self.update_canvas,
@@ -501,7 +468,7 @@ class StudioFindButton(ButtonBehavior, Widget):
 
         kx, ky, kw, kh = _draw_crisp_hardware_key(
             self.canvas, self.x, self.y, self.width, self.height,
-            radius=dp(9), is_light=is_light, pressed=pressed, r=r, g=g, b=b,
+            radius=dp(8), is_light=is_light, pressed=pressed, r=r, g=g, b=b,
         )
 
         with self.canvas:
@@ -510,7 +477,7 @@ class StudioFindButton(ButtonBehavior, Widget):
                 if is_light
                 else (min(1.0, r + 0.28), min(1.0, g + 0.28), min(1.0, b + 0.28), 0.98)
             )
-            lbl = CoreLabel(text=self.text, font_size=sp(14.5), bold=True, color=txt_col)
+            lbl = CoreLabel(text=self.text, font_size=sp(14), bold=True, color=txt_col)
             lbl.refresh()
             tex = lbl.texture
             if tex:
@@ -576,19 +543,17 @@ class StudioSongsHeaderBlock(FloatLayout):
         )
         self.add_widget(self.alphabet_row)
 
-        # Нижний ярус: поиск
-        # Нижний ярус: поиск (одинаковые отступы dp(3) сверху, снизу и справа вокруг кнопки «Найти»)
+        # Нижний ярус: симметричные поля вокруг компактной кнопки «Найти»
         self.search_box = MDBoxLayout(
             orientation="horizontal",
             size_hint=(None, None),
-            padding=[dp(10), dp(3), dp(3), dp(3)],
+            padding=[dp(10), dp(3.5), dp(4), dp(3.5)],
             spacing=dp(4),
         )
-
         self.search_field = TextInput(
             multiline=False,
             size_hint=(1, 1),
-            font_size=sp(16),
+            font_size=sp(15.5),
             background_color=[0, 0, 0, 0],
             background_normal="",
             background_active="",
@@ -603,8 +568,8 @@ class StudioSongsHeaderBlock(FloatLayout):
 
         self.clear_wrapper = MDCard(
             size_hint=(None, None),
-            size=(dp(28), dp(28)),
-            radius=[dp(14)] * 4,
+            size=(dp(26), dp(26)),
+            radius=[dp(13)] * 4,
             md_bg_color=[0, 0, 0, 0],
             elevation=0,
             pos_hint={"center_y": 0.5},
@@ -657,6 +622,7 @@ class StudioSongsHeaderBlock(FloatLayout):
         bot_y = self.y + self.height * (20.0 / 216.0)
         self.search_box.pos = (bay_x, bot_y)
         self.search_box.size = (max(dp(40), bay_w), max(dp(20), bay_h))
+
         self._center_text_vertically()
 
     # --- Совместимость с API songs_menu и search_bar ---

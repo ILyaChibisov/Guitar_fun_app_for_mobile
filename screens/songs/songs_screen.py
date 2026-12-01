@@ -1713,6 +1713,9 @@ class SongsScreen(BaseScreen):
         if getattr(self, 'counter_bar', None):
             self.counter_bar.set_status(text, is_error=is_error)
             self.counter_bar.opacity = 1
+            if getattr(self, '_counter_anchor', None):
+                self._counter_anchor.do_layout()
+            self.counter_bar._redraw()
 
     def _hide_result_label(self):
         if getattr(self, 'counter_bar', None):
