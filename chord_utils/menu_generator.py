@@ -228,15 +228,15 @@ def generate_chord_icon_png(icon_name):
 
 
 def generate_chords_search_png(theme="dark"):
-    """Генерирует строго симметричную рэковую панель 960x112 для строки поиска аккордов."""
-    W, H = 960, 112
+    """Генерирует рэковую панель 960x106 для поиска аккордов с теми же пропорциями рамки, что и в SongsScreen."""
+    W, H = 960, 106
     light_theme = theme == "light"
     canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
 
     pad = 4
     x1, y1 = pad, pad
     x2, y2 = W - pad, H - pad
-    radius = 26
+    radius = 28
 
     # 1. Металлическая плита
     plate = Image.new("RGBA", (W, H), (0, 0, 0, 0))
@@ -273,12 +273,11 @@ def generate_chords_search_png(theme="dark"):
     )
     canvas.paste(Image.alpha_composite(canvas, bevel), (0, 0), mask)
 
-    # 3. Симметричная утопленная ниша:
-    # Верхняя и нижняя перекладины: по 12px (4..16 и 96..108), ниша: 80px (16..96),
-    # Вертикальные стойки: по 36px (4..40 и 920..956), ширина ниши: 880px.
-    bay_x1, bay_y1 = 40, 16
-    bay_x2, bay_y2 = 920, 96
-    bay_r = 16
+    # 3. Утопленная ниша поиска:
+    # Боковые стойки: 38px (4..42 и 918..956), верх/низ: по 12px (4..16 и 90..102), ниша: 74px (16..90).
+    bay_x1, bay_y1 = 42, 16
+    bay_x2, bay_y2 = 918, 90
+    bay_r = 15
 
     draw = ImageDraw.Draw(canvas)
     draw.rounded_rectangle(
@@ -308,13 +307,13 @@ def generate_chords_search_png(theme="dark"):
     ImageDraw.Draw(bay_mask).rounded_rectangle([bay_x1, bay_y1, bay_x2, bay_y2], radius=bay_r, fill=255)
     canvas.paste(bay, (0, 0), bay_mask)
 
-    # 4. Четыре симметричных винта ровно по центру вертикальных стоек (x = 22 и x = 938)
+    # 4. Четыре симметричных винта по центру стоек (x = 23 и x = 937)
     screw_r = 8
     screws = [
-        (22, 24),
-        (938, 24),
-        (22, 88),
-        (938, 88),
+        (23, 24),
+        (937, 24),
+        (23, 82),
+        (937, 82),
     ]
     for sx, sy in screws:
         draw.ellipse(
@@ -332,6 +331,7 @@ def generate_chords_search_png(theme="dark"):
         draw.line([(sx, sy - 4), (sx, sy + 4)], fill=slot_col, width=2)
 
     return canvas
+
 
 
 

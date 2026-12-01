@@ -2288,30 +2288,32 @@ class BaseChordsScreen(BaseScreen):
             top_padding = layout_config.get_top_padding()
             main.add_widget(Widget(size_hint_y=None, height=top_padding))
 
+            pad_val = layout_config.get_content_padding()
+            side_pad = pad_val[0] if isinstance(pad_val, (list, tuple)) else pad_val
+
             nav_bottom = layout_config.get_bottom_nav_total_height()
-            padding_bottom = max(0, nav_bottom - dp(10))
+            padding_bottom = nav_bottom + dp(8)
 
             content = MDBoxLayout(
                 orientation='vertical',
                 size_hint=(1, 1),
-                padding=[0, dp(4), 0, padding_bottom],
-                spacing=dp(4),
+                padding=[0, dp(8), 0, padding_bottom],
+                spacing=dp(6),
             )
 
-            self.top_spacer = Widget(size_hint_y=None, height=dp(12))
-            content.add_widget(self.top_spacer)
-
-            # 1. ПОИСК АККОРДОВ (симметричная рэковая панель, как в экране песен)
+            # 1. ПОИСК АККОРДОВ — строго на отступе dp(8) от top_nav, как в SongsScreen
             self.search_wrapper = MDBoxLayout(
-                orientation='vertical', size_hint=(1, None), height=dp(70),
-                padding=[dp(16), 0, dp(16), 0],
+                orientation='vertical',
+                size_hint=(1, None),
+                height=dp(52),
+                padding=[side_pad, 0, side_pad, 0],
             )
             self.search_bar = StudioSearchBar(
                 on_search=self.do_search,
                 on_clear=self.clear_search,
             )
             self.search_bar.size_hint = (1, None)
-            self.search_bar.height = dp(56)
+            self.search_bar.height = dp(50)
             self.search_wrapper.add_widget(self.search_bar)
 
             self.search_status_label = MDLabel(
@@ -2329,9 +2331,10 @@ class BaseChordsScreen(BaseScreen):
             self.search_wrapper.add_widget(self.search_status_label)
             content.add_widget(self.search_wrapper)
 
-            content.add_widget(Widget(size_hint_y=1))
+            # Отступ от строки поиска до названия аккорда (опускает гриф и консоль меню ниже)
+            content.add_widget(Widget(size_hint_y=0.35))
 
-            # 2. ГРИФ С НАЗВАНИЕМ АККОРДА И БОКОВЫМИ СТРЕЛКАМИ
+            # 2. ГРИФ С НАЗВАНИЕМ АККОРДА И БОКОВЫМИ СТРЕЛКАМИ — поднят сразу под поиск
             self.swipe_container = SwipeContainer(
                 on_swipe_horizontal=self._on_swipe_horizontal,
                 show_arrows=True,
@@ -2340,14 +2343,13 @@ class BaseChordsScreen(BaseScreen):
             )
             content.add_widget(self.swipe_container)
 
-            content.add_widget(Widget(size_hint_y=0.35))
-
-            # 3. ЕДИНОЕ МЕНЮ (оптимальный размер dp(74) и полная ширина как в тюнере)
+            # 3. ЕДИНОЕ МЕНЮ (высота dp(74) и боковые поля как в других экранах)
             menu_h = dp(74)
-            menu_padding_side = dp(16)
             menu_wrapper = MDBoxLayout(
-                orientation='vertical', size_hint=(1, None), height=menu_h,
-                padding=[menu_padding_side, 0, menu_padding_side, 0],
+                orientation='vertical',
+                size_hint=(1, None),
+                height=menu_h,
+                padding=[side_pad, 0, side_pad, 0],
             )
 
             self.menu_card = StudioChordsConsole(height=menu_h)
@@ -2375,8 +2377,10 @@ class BaseChordsScreen(BaseScreen):
 
             # 4. ОПИСАНИЕ / ПОДСКАЗКИ ПОД МЕНЮ
             desc_box = MDBoxLayout(
-                orientation='vertical', size_hint=(1, None), height=dp(26),
-                padding=[dp(16), 0, dp(16), 0],
+                orientation='vertical',
+                size_hint=(1, None),
+                height=dp(26),
+                padding=[side_pad, 0, side_pad, 0],
             )
             self._info_label = MDLabel(
                 text="",
@@ -2397,7 +2401,9 @@ class BaseChordsScreen(BaseScreen):
             desc_box.add_widget(self._info_label)
             content.add_widget(desc_box)
 
-            content.add_widget(Widget(size_hint_y=1))
+            # Вся оставшаяся высота уходит в нижнюю распорку, фиксируя весь контент наверху
+            # Нижняя распорка с учётом верхнего отступа над аккордом
+            content.add_widget(Widget(size_hint_y=0.65))
 
             main.add_widget(content)
             self.add_widget(main)

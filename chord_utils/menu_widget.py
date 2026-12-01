@@ -425,7 +425,7 @@ class StudioChordsMenu(MDBoxLayout):
         self.mode_item.set_icon("finger" if is_finger else "notes")
 
 class SearchHardwareButton(ButtonBehavior, Widget):
-    """Аппаратная клавиша «Найти» с ровной фаской и симметричными отступами, как в экране песен."""
+    """Компактная симметричная аппаратная клавиша «Найти» в стиле SongsScreen."""
 
     text = StringProperty("Найти")
     is_pressed = BooleanProperty(False)
@@ -436,7 +436,7 @@ class SearchHardwareButton(ButtonBehavior, Widget):
         self.text = text
         self._callback = on_release
         self.size_hint = (None, 1)
-        self.width = dp(92)
+        self.width = dp(76)
 
         self.bind(
             pos=self.update_canvas,
@@ -474,46 +474,47 @@ class SearchHardwareButton(ButtonBehavior, Widget):
 
         c = list(self.accent_color)
         r, g, b = float(c[0]), float(c[1]), float(c[2])
-        rad = min(dp(9), min(w, h) * 0.38)
+        rad = min(dp(8), min(w, h) * 0.36)
 
         with self.canvas:
-            # 1. Тёмная посадочная шахта
+            # 1. Посадочная шахта (колодец)
             Color(0.02, 0.03, 0.04, 0.96) if not is_light else Color(0.56, 0.60, 0.58, 0.92)
             RoundedRectangle(pos=(x, y), size=(w, h), radius=[rad])
 
-            # 2. Тело металлической клавиши
-            kx = x + dp(1.5)
-            ky = y + (dp(1.0) if pressed else dp(2.0))
-            kw = w - dp(3.0)
-            kh = h - dp(3.0)
-            kr = max(dp(3), rad - dp(1.5))
+            # 2. Симметричная металлическая клавиша строго по центру колодца
+            inset = dp(1.5)
+            kx = x + inset
+            ky = y + (dp(1.0) if pressed else inset)
+            kw = max(dp(4), w - inset * 2)
+            kh = max(dp(4), h - inset * 2)
+            kr = max(dp(3), rad - inset)
 
             if is_light:
-                base_v = 0.80 if pressed else 0.88
+                base_v = 0.78 if pressed else 0.88
                 Color(base_v, base_v + 0.01, base_v, 1.0)
             else:
                 base_v = 0.16 if pressed else 0.22
                 Color(base_v, base_v + 0.015, base_v + 0.025, 1.0)
             RoundedRectangle(pos=(kx, ky), size=(kw, kh), radius=[kr])
 
-            # 3. Верхний световой блик клавиши
+            # 3. Верхний металлический блик
             if not pressed:
                 Color(1.0, 1.0, 1.0, 0.28 if is_light else 0.09)
                 RoundedRectangle(
-                    pos=(kx + dp(1), ky + kh * 0.48),
-                    size=(kw - dp(2), kh * 0.48),
+                    pos=(kx + dp(1), ky + kh * 0.50),
+                    size=(kw - dp(2), kh * 0.46),
                     radius=[kr, kr, dp(2), dp(2)],
                 )
 
-            # 4. Неоновый световод строго по границе клавиши
+            # 4. Контурный световод строго по краю клавиши
             if pressed:
                 Color(r, g, b, 0.34)
-                Line(rounded_rectangle=(kx, ky, kw, kh, kr), width=dp(2.2))
+                Line(rounded_rectangle=(kx, ky, kw, kh, kr), width=dp(2.0))
                 Color(min(1.0, r + 0.2), min(1.0, g + 0.2), min(1.0, b + 0.2), 0.98)
-                Line(rounded_rectangle=(kx, ky, kw, kh, kr), width=dp(1.2))
-            else:
-                Color(r, g, b, 0.38 if is_light else 0.32)
                 Line(rounded_rectangle=(kx, ky, kw, kh, kr), width=dp(1.1))
+            else:
+                Color(r, g, b, 0.36 if is_light else 0.30)
+                Line(rounded_rectangle=(kx, ky, kw, kh, kr), width=dp(1.0))
 
             # 5. Надпись «Найти» ровно по центру
             txt_col = (
@@ -521,7 +522,7 @@ class SearchHardwareButton(ButtonBehavior, Widget):
                 if is_light
                 else (min(1.0, r + 0.28), min(1.0, g + 0.28), min(1.0, b + 0.28), 0.98)
             )
-            lbl = CoreLabel(text=self.text, font_size=sp(14.5), bold=True, color=txt_col)
+            lbl = CoreLabel(text=self.text, font_size=sp(14), bold=True, color=txt_col)
             lbl.refresh()
             tex = lbl.texture
             if tex:
@@ -536,7 +537,7 @@ class SearchHardwareButton(ButtonBehavior, Widget):
 
 
 class StudioSearchBar(FloatLayout):
-    """Симметричная студийная рэковая панель поиска аккордов с винтами и нишей."""
+    """Симметричная студийная рэковая панель поиска аккордов в стиле SongsScreen."""
 
     _bg_dark_tex = None
     _bg_green_tex = None
@@ -548,7 +549,7 @@ class StudioSearchBar(FloatLayout):
         self.on_clear = on_clear
         self.current_query = ""
         self.size_hint = (1, None)
-        self.height = dp(56)
+        self.height = dp(50)
 
         if StudioSearchBar._bg_dark_tex is None:
             StudioSearchBar._bg_dark_tex = CoreImage(
@@ -569,18 +570,17 @@ class StudioSearchBar(FloatLayout):
                 size=self.size,
             )
 
-        # Одинаковые отступы dp(3) сверху, снизу и справа вокруг кнопки «Найти»
         self.inner_box = MDBoxLayout(
             orientation="horizontal",
             size_hint=(None, None),
-            padding=[dp(10), dp(3), dp(3), dp(3)],
+            padding=[dp(10), dp(3.0), dp(4), dp(4.0)],
             spacing=dp(4),
         )
 
         self.search_field = TextInput(
             multiline=False,
             size_hint=(1, 1),
-            font_size=sp(16),
+            font_size=sp(15.5),
             background_color=[0, 0, 0, 0],
             background_normal="",
             background_active="",
@@ -595,8 +595,8 @@ class StudioSearchBar(FloatLayout):
 
         self.clear_wrapper = MDCard(
             size_hint=(None, None),
-            size=(dp(28), dp(28)),
-            radius=[dp(14)] * 4,
+            size=(dp(26), dp(26)),
+            radius=[dp(13)] * 4,
             md_bg_color=[0, 0, 0, 0],
             elevation=0,
             pos_hint={"center_y": 0.5},
@@ -635,11 +635,11 @@ class StudioSearchBar(FloatLayout):
         self._bg_rect.pos = self.pos
         self._bg_rect.size = self.size
 
-        # Симметричная ниша: x = 40..920 (ширина 880), y = 16..96 (высота 80 на холсте 112)
-        bay_x = self.x + self.width * (40.0 / 960.0)
-        bay_w = self.width * (880.0 / 960.0)
-        bay_y = self.y + self.height * (16.0 / 112.0)
-        bay_h = self.height * (80.0 / 112.0)
+        # Ниша 960x106: x = 42..918 (ширина 876), y = 16..90 (высота 74)
+        bay_x = self.x + self.width * (42.0 / 960.0)
+        bay_w = self.width * (876.0 / 960.0)
+        bay_y = self.y + self.height * (16.0 / 106.0)
+        bay_h = self.height * (74.0 / 106.0)
 
         self.inner_box.pos = (bay_x, bay_y)
         self.inner_box.size = (max(dp(20), bay_w), max(dp(16), bay_h))
