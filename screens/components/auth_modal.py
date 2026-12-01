@@ -1,303 +1,315 @@
 # screens/components/auth_modal.py
 import re
-from io import BytesIO
-from kivy.metrics import dp, sp
-from kivy.clock import Clock
-from kivy.uix.modalview import ModalView
-from kivy.uix.boxlayout import BoxLayout
-from kivy.uix.floatlayout import FloatLayout
-from kivy.uix.image import Image
-from kivy.core.image import Image as CoreImage
+
 from kivy.animation import Animation
-from kivy.graphics import Color, RoundedRectangle
-
-from kivymd.uix.card import MDCard
-from kivymd.uix.label import MDLabel
-from kivymd.uix.button import MDRaisedButton, MDFlatButton
-from kivymd.uix.textfield import MDTextField
-from kivymd.uix.boxlayout import MDBoxLayout
-from kivymd.uix.dialog import MDDialog
+from kivy.clock import Clock
+from kivy.metrics import dp, sp
+from kivy.uix.anchorlayout import AnchorLayout
+from kivy.uix.behaviors import ButtonBehavior
+from kivy.uix.modalview import ModalView
+from kivy.uix.widget import Widget
 from kivymd.app import MDApp
+from kivymd.uix.boxlayout import MDBoxLayout
+from kivymd.uix.button import MDFlatButton, MDIconButton, MDRaisedButton
+from kivymd.uix.dialog import MDDialog
+from kivymd.uix.label import MDLabel
+from kivymd.uix.textfield import MDTextField
 
-from config.theme import theme
-from config.logger_config import get_logger
 from api.client import api
+from auth_utils.auth_widget import (
+    AuthLanguagePager,
+    StudioAuthActionButton,
+    StudioAuthInput,
+    StudioAuthPanel,
+    get_auth_theme_palette,
+)
+from config.logger_config import get_logger
+from config.theme import theme
+from state.settings_state import settings_state
+from utils.localization import get_text
 from utils.notifications import notify
-from screens.components.language_selector import LanguageSelector
 
-logger = get_logger('AuthModal')
+logger = get_logger("AuthModal")
 
-try:
-    from data import load_asset_as_bytes
 
-    HAS_ASSETS = True
-except ImportError:
-    HAS_ASSETS = False
+class _LinkButton(ButtonBehavior, MDLabel):
+    """Аккуратная текстовая кнопка (Зарегистрироваться / Забыли пароль?)."""
+
+    def __init__(self, on_press_cb=None, **kwargs):
+        super().__init__(**kwargs)
+        self._cb = on_press_cb
+
+    def on_release(self):
+        if self._cb:
+            self._cb()
 
 
 class AuthModal(ModalView):
     """
-    Красивое всплывающее окно авторизации.
-    В фирменном зелёном стиле (подходит для любой темы).
+    Студийное всплывающее окно авторизации и регистрации.
+    Полностью совместимо с ModalView, on_close, on_login_success и всеми 3 темами.
     """
 
     def __init__(self, parent_screen=None, on_close=None, on_login_success=None, **kwargs):
         super().__init__(
             size_hint=(1, 1),
             auto_dismiss=False,
-            background_color=(0, 0, 0, 0),  # Полностью прозрачный фон
-            background='',
-            **kwargs
+            background_color=(0, 0, 0, 0.38),
+            background="",
+            **kwargs,
         )
+
         self.parent_screen = parent_screen
         self.on_close_callback = on_close
         self.on_login_success_callback = on_login_success
-
         self._is_login_mode = True
 
-        root_layout = FloatLayout()
-
-        # --- КАРТОЧКА (Фирменный стиль) ---
-        self.card = MDCard(
-            orientation='vertical',
-            size_hint=(0.9, None),
-            height=dp(540),
-            pos_hint={'center_x': 0.5, 'center_y': 0.5},
-            padding=[dp(24), dp(16), dp(24), dp(24)],
-            spacing=dp(8),
-            radius=[dp(24)] * 4,
-            md_bg_color=[0.12, 0.25, 0.22, 0.95],
-            elevation=0,
-            line_color=[0.46, 0.70, 0.71, 0.4],
-            line_width=1.5
+        root_anchor = AnchorLayout(
+            anchor_x="center",
+            anchor_y="center",
+            size_hint=(1, 1),
+            padding=[dp(18), dp(24), dp(18), dp(24)],
         )
 
-        # --- ЛОГОТИП И ЯЗЫК ---
-        top_bar = MDBoxLayout(orientation='horizontal', size_hint_y=None, height=dp(60))
+        # --- СТУДИЙНАЯ РЭКОВАЯ ПАНЕЛЬ ---
+        self.card = StudioAuthPanel()
+        self.card.size_hint = (1, None)
+        self.card.height = dp(410)
 
-        self.logo_image = Image(
-            size_hint=(None, None),
-            size=(dp(120), dp(40)),
-            pos_hint={'center_y': 0.5}
+        # --- ВЕРХНЯЯ ПАНЕЛЬ: ПЕРЕКЛЮЧАТЕЛЬ 3D-ФЛАГОВ ЯЗЫКОВ И ЗАКРЫТИЕ (БЕЗ ИКОНКИ АВАТАРА) ---
+
+        top_bar = AnchorLayout(
+            anchor_x="center",
+            anchor_y="center",
+            size_hint_y=None,
+            height=dp(36),
         )
-        self._load_logo()
-        top_bar.add_widget(self.logo_image)
-
-        top_bar.add_widget(BoxLayout())  # Отступ
-
-        self.lang_selector = LanguageSelector(on_language_change=self._on_language_change)
-        self.lang_selector.size_hint = (None, None)
-        self.lang_selector.size = (dp(50), dp(36))
-        self.lang_selector.pos_hint = {'center_y': 0.5}
-        top_bar.add_widget(self.lang_selector)
-
+        self.lang_pager = AuthLanguagePager(on_lang_changed=self._on_language_change)
+        top_bar.add_widget(self.lang_pager)
         self.card.add_widget(top_bar)
 
-        # --- ЗАГОЛОВОК ---
+        # --- ЗАГОЛОВОК "ДОБРО ПОЖАЛОВАТЬ!" ---
         self.title_label = MDLabel(
-            text="С возвращением!",
-            font_size=sp(24),
+            text=get_text("welcome", "Добро пожаловать!"),
+            font_size=sp(21),
             halign="center",
+            valign="middle",
             size_hint_y=None,
-            height=dp(40),
+            height=dp(34),
             theme_text_color="Custom",
-            text_color=[1, 1, 1, 1],
-            bold=True
+            bold=True,
         )
         self.card.add_widget(self.title_label)
 
         # --- ЛЕЙБЛ ОШИБКИ ---
         self.error_label = MDLabel(
             text="",
-            font_size=sp(14),
+            font_size=sp(13),
             halign="center",
+            valign="middle",
             size_hint_y=None,
             height=dp(20),
             theme_text_color="Custom",
-            text_color=[1, 0.3, 0.3, 1],
+            text_color=[1, 0.35, 0.35, 1],
             opacity=0,
-            bold=True
+            bold=True,
         )
         self.card.add_widget(self.error_label)
 
         # --- ФОРМА ---
-        self.form_box = MDBoxLayout(orientation='vertical', spacing=dp(8), size_hint_y=None, adaptive_height=True)
+        self.form_box = MDBoxLayout(
+            orientation="vertical",
+            spacing=dp(8),
+            size_hint_y=None,
+            adaptive_height=True,
+        )
 
         # 1. Email / Логин
-        self.email_field = MDTextField(
-            hint_text="Email или Логин",
-            mode="fill",
-            size_hint_y=None,
-            height=dp(50),
-            font_size=sp(14),
-            icon_left="account-outline",
-            fill_color_normal=[0, 0, 0, 0.2],
-            fill_color_focus=[0, 0, 0, 0.3],
-            text_color_normal=[1, 1, 1, 1]
+        self.email_field = StudioAuthInput(
+            hint_text=get_text("email_or_login", "Email или Логин"),
+            icon_name="account-outline",
+            on_validate=self._on_action_press,
         )
         self.form_box.add_widget(self.email_field)
 
-        # 2. Логин
-        self.username_field = MDTextField(
-            hint_text="Придумайте логин",
-            mode="fill",
-            size_hint_y=None,
-            height=dp(50),
-            font_size=sp(14),
-            icon_left="account-plus-outline",
+        # 2. Логин (для регистрации)
+        self.username_field = StudioAuthInput(
+            hint_text=get_text("create_login", "Придумайте логин"),
+            icon_name="account-plus-outline",
             opacity=0,
             disabled=True,
-            fill_color_normal=[0, 0, 0, 0.2],
-            fill_color_focus=[0, 0, 0, 0.3],
-            text_color_normal=[1, 1, 1, 1]
+            on_validate=self._on_action_press,
         )
+        self.username_field.height = 0
         self.form_box.add_widget(self.username_field)
 
         # 3. Пароль
-        self.password_field = MDTextField(
-            hint_text="Пароль (мин. 6 символов)",
-            mode="fill",
+        self.password_field = StudioAuthInput(
+            hint_text=get_text("password_hint", "Пароль (мин. 6 символов)"),
+            icon_name="lock-outline",
             password=True,
-            size_hint_y=None,
-            height=dp(50),
-            font_size=sp(14),
-            icon_left="lock-outline",
-            fill_color_normal=[0, 0, 0, 0.2],
-            fill_color_focus=[0, 0, 0, 0.3],
-            text_color_normal=[1, 1, 1, 1]
+            on_validate=self._on_action_press,
         )
         self.form_box.add_widget(self.password_field)
 
-        # 4. Подтверждение
-        self.confirm_field = MDTextField(
-            hint_text="Повторите пароль",
-            mode="fill",
+        # 4. Подтверждение пароля
+        self.confirm_field = StudioAuthInput(
+            hint_text=get_text("repeat_password", "Повторите пароль"),
+            icon_name="lock-check-outline",
             password=True,
-            size_hint_y=None,
-            height=dp(50),
-            font_size=sp(14),
-            icon_left="lock-check-outline",
             opacity=0,
             disabled=True,
-            fill_color_normal=[0, 0, 0, 0.2],
-            fill_color_focus=[0, 0, 0, 0.3],
-            text_color_normal=[1, 1, 1, 1]
+            on_validate=self._on_action_press,
         )
+        self.confirm_field.height = 0
         self.form_box.add_widget(self.confirm_field)
 
         self.card.add_widget(self.form_box)
 
-        # --- КНОПКА ДЕЙСТВИЯ ---
-        self.action_btn = MDRaisedButton(
-            text="Войти",
-            size_hint=(1, None),
-            height=dp(48),
-            md_bg_color=theme.PRIMARY,
-            text_color=[1, 1, 1, 1],
-            font_size=sp(16),
-            on_release=self._on_action_press
+        # --- АППАРАТНАЯ КНОПКА ДЕЙСТВИЯ ---
+        self.action_btn = StudioAuthActionButton(
+            text=get_text("login", "Войти"),
+            on_release=self._on_action_press,
         )
         self.card.add_widget(self.action_btn)
 
         # --- КНОПКА "ЗАБЫЛИ ПАРОЛЬ?" ---
-        self.forgot_btn = MDFlatButton(
-            text="Забыли пароль?",
-            font_size=sp(12),
+        self.forgot_btn = _LinkButton(
+            text=get_text("forgot_password", "Забыли пароль?"),
+            font_size=sp(13),
+            halign="center",
+            valign="middle",
+            size_hint=(1, None),
+            height=dp(24),
             theme_text_color="Custom",
-            text_color=[0.8, 0.8, 0.8, 1],
-            pos_hint={'center_x': 0.5},
-            on_release=self._show_forgot_password
+            on_press_cb=lambda: self._show_forgot_password(None),
         )
         self.card.add_widget(self.forgot_btn)
 
-        # --- ПЕРЕКЛЮЧАТЕЛЬ РЕЖИМА ---
-        self.switch_box = MDBoxLayout(
-            orientation='horizontal', size_hint=(1, None),
-            height=dp(40), spacing=dp(4), pos_hint={'center_x': 0.5}
+        # --- ПЕРЕКЛЮЧАТЕЛЬ РЕЖИМА (БЕЗ "НЕТ АККАУНТА?") ---
+        self.switch_btn = _LinkButton(
+            text=get_text("register", "Зарегистрироваться"),
+            font_size=sp(14),
+            bold=True,
+            halign="center",
+            valign="middle",
+            size_hint=(1, None),
+            height=dp(28),
+            theme_text_color="Custom",
+            on_press_cb=self._toggle_mode,
         )
-        self.switch_label = MDLabel(
-            text="Нет аккаунта?", font_size=sp(13),
-            halign="right", theme_text_color="Custom", text_color=[0.8, 0.8, 0.8, 1]
-        )
-        self.switch_btn = MDFlatButton(
-            text="Зарегистрироваться", font_size=sp(13),
-            theme_text_color="Custom", text_color=theme.PRIMARY,
-            on_release=self._toggle_mode
-        )
-        self.switch_box.add_widget(self.switch_label)
-        self.switch_box.add_widget(self.switch_btn)
-        self.card.add_widget(self.switch_box)
+        self.card.add_widget(self.switch_btn)
 
-        root_layout.add_widget(self.card)
-        self.add_widget(root_layout)
+        root_anchor.add_widget(self.card)
+        self.add_widget(root_anchor)
 
-        Clock.schedule_once(lambda dt: self.email_field.focus, 0.5)
+        self.update_theme_colors()
+        self.update_language()
 
-    def _load_logo(self):
-        if HAS_ASSETS:
-            try:
-                logo_data = load_asset_as_bytes("logo_name_png")
-                if logo_data:
-                    img = CoreImage(BytesIO(logo_data), ext="png")
-                    self.logo_image.texture = img.texture
-                    return
-            except Exception as e:
-                logger.error(f"Ошибка загрузки логотипа: {e}")
-        self.logo_image.source = ""
+    def on_open(self):
+        self.lang_pager.sync_from_settings()
+        self.update_theme_colors()
+        self.update_language()
+        Clock.schedule_once(lambda dt: setattr(self.email_field.text_input, "focus", True), 0.25)
+
+    def on_touch_down(self, touch):
+        # Не даём касаниям мимо окна проваливаться на нижний экран и закрывать модалку
+        super().on_touch_down(touch)
+        return True
+
+    def dismiss(self, *largs, **kwargs):
+        # Разрешаем закрытие модального окна только после успешной авторизации
+        if not api.is_authenticated():
+            return
+        super().dismiss(*largs, **kwargs)
+
+
+    def _close_modal(self, *args):
+        self.dismiss()
+        if self.on_close_callback:
+            self.on_close_callback()
+
+    def update_theme_colors(self):
+        theme_id = settings_state.theme
+        pal = get_auth_theme_palette(theme_id)
+
+        self.background_color = (0, 0, 0, 0.28) if theme_id == "light" else (0, 0, 0, 0.38)
+        self.card.update_theme_colors()
+        self.lang_pager.update_theme_colors()
+        self.title_label.text_color = pal["text_primary"]
+
+        self.email_field.update_theme_colors()
+        self.username_field.update_theme_colors()
+        self.password_field.update_theme_colors()
+        self.confirm_field.update_theme_colors()
+        self.action_btn.update_theme_colors()
+
+        self.forgot_btn.text_color = pal["text_secondary"]
+        self.switch_btn.text_color = pal["accent"]
+
+    def update_language(self):
+        self.lang_pager.sync_from_settings()
+        self.username_field.hint_text = get_text("create_login", "Придумайте логин")
+        self.password_field.hint_text = get_text("password_hint", "Пароль (мин. 6 символов)")
+        self.confirm_field.hint_text = get_text("repeat_password", "Повторите пароль")
+        self.forgot_btn.text = get_text("forgot_password", "Забыли пароль?")
+
+        if self._is_login_mode:
+            self.title_label.text = get_text("welcome", "Добро пожаловать!")
+            self.email_field.hint_text = get_text("email_or_login", "Email или Логин")
+            self.action_btn.text = get_text("login", "Войти")
+            self.switch_btn.text = get_text("register", "Зарегистрироваться")
+        else:
+            self.title_label.text = get_text("create_account", "Создать аккаунт")
+            self.email_field.hint_text = "Email"
+            self.action_btn.text = get_text("register", "Зарегистрироваться")
+            self.switch_btn.text = get_text("login", "Войти")
 
     def _show_error(self, text):
         self.error_label.text = text
-        self.error_label.opacity = 1
-        Animation(opacity=1, duration=0.2).start(self.error_label)
+        self.error_label.opacity = 1 if text else 0
 
     def _clear_error(self):
         self.error_label.text = ""
         self.error_label.opacity = 0
 
     def _on_language_change(self, lang_code):
-        from state.settings_state import settings_state
-        settings_state.set_language(lang_code)
+        self.update_language()
         app = MDApp.get_running_app()
-        if app and hasattr(app, 'apply_language'):
+        if app and hasattr(app, "apply_language"):
             app.apply_language(lang_code)
-        notify.info(f"Язык изменен на {lang_code.upper()}")
+        notify.info(f"{get_text('language', 'Язык')}: {lang_code.upper()}")
 
     def _toggle_mode(self, *args):
         self._clear_error()
         self._is_login_mode = not self._is_login_mode
 
         if self._is_login_mode:
-            self.title_label.text = "С возвращением!"
-            self.action_btn.text = "Войти"
-            self.switch_label.text = "Нет аккаунта?"
-            self.switch_btn.text = "Зарегистрироваться"
             self.forgot_btn.opacity = 1
             self.forgot_btn.disabled = False
+            self.forgot_btn.height = dp(24)
 
             self.username_field.opacity = 0
             self.username_field.disabled = True
+            self.username_field.height = 0
             self.confirm_field.opacity = 0
             self.confirm_field.disabled = True
-            self.email_field.hint_text = "Email или Логин"
-
-            new_height = dp(540)
+            self.confirm_field.height = 0
+            new_height = dp(410)
         else:
-            self.title_label.text = "Создать аккаунт"
-            self.action_btn.text = "Зарегистрироваться"
-            self.switch_label.text = "Уже есть аккаунт?"
-            self.switch_btn.text = "Войти"
             self.forgot_btn.opacity = 0
             self.forgot_btn.disabled = True
-
+            self.forgot_btn.height = 0
             self.username_field.opacity = 1
             self.username_field.disabled = False
+            self.username_field.height = dp(48)
             self.confirm_field.opacity = 1
             self.confirm_field.disabled = False
-            self.email_field.hint_text = "Email"
+            self.confirm_field.height = dp(48)
+            new_height = dp(494)
 
-            new_height = dp(620)
-
-        Animation(height=new_height, duration=0.2).start(self.card)
+        self.update_language()
+        Animation(height=new_height, duration=0.2, t="out_quad").start(self.card)
 
     def _on_action_press(self, *args):
         self._clear_error()
@@ -305,19 +317,18 @@ class AuthModal(ModalView):
         password = self.password_field.text
 
         if not email or not password:
-            self._show_error("Заполните все поля")
+            self._show_error(get_text("fill_all_fields", "Заполните все поля"))
             return
 
         if self._is_login_mode:
             self._do_login(email, password)
         else:
             username = self.username_field.text.strip()
-
             if not username or len(username) < 3:
                 self._show_error("Логин должен быть не менее 3 символов")
                 return
 
-            if not re.match(r"[^@]+@[^@]+\.[^@]+", email):
+            if not re.match(r"[^@]+@[^@]+.[^@]+", email):
                 self._show_error("Введите корректный Email")
                 return
 
@@ -333,32 +344,31 @@ class AuthModal(ModalView):
             self._do_register(username, email, password)
 
     # ============ ЛОГИКА ВХОДА ============
+
     def _do_login(self, username, password):
         self.action_btn.text = "Вход..."
         self.action_btn.disabled = True
-
         api.login(
             username=username,
             password=password,
             on_success=self._on_login_success,
-            on_failure=self._on_login_failure
+            on_failure=self._on_login_failure,
         )
 
     def _on_login_success(self, result):
-        self.action_btn.text = "Войти"
+        self.action_btn.text = get_text("login", "Войти")
         self.action_btn.disabled = False
         api.get_current_user(on_success=self._on_user_loaded)
-        notify.success("Вход выполнен успешно!")
+        notify.success(get_text("login_success", "Вход выполнен успешно!"))
         logger.info("✅ Вход выполнен")
 
     def _on_login_failure(self, req, error):
-        self.action_btn.text = "Войти"
+        self.action_btn.text = get_text("login", "Войти")
         self.action_btn.disabled = False
-
         if "401" in str(error) or "Unauthorized" in str(error) or "Invalid credentials" in str(error):
             self._show_error("Неверный логин/Email или пароль")
         else:
-            self._show_error(f"Ошибка входа. Проверьте интернет.")
+            self._show_error("Ошибка входа. Проверьте интернет.")
 
     def _on_user_loaded(self, user):
         api.user_data = user
@@ -369,20 +379,20 @@ class AuthModal(ModalView):
             self.on_close_callback()
 
     # ============ ЛОГИКА РЕГИСТРАЦИИ ============
+
     def _do_register(self, username, email, password):
         self.action_btn.text = "Отправка кода..."
         self.action_btn.disabled = True
-
         api.send_verification_code(
             email=email,
             on_success=lambda res: self._on_code_sent(username, email, password),
-            on_failure=self._on_code_send_failure
+            on_failure=self._on_code_send_failure,
         )
 
     def _on_code_sent(self, username, email, password):
-        self.action_btn.text = "Зарегистрироваться"
+        self.action_btn.text = get_text("register", "Зарегистрироваться")
         self.action_btn.disabled = False
-        self._show_error("")
+        self._clear_error()
 
         self.code_field = MDTextField(
             hint_text="Код из письма (4 цифры)",
@@ -392,9 +402,8 @@ class AuthModal(ModalView):
             font_size=sp(20),
             halign="center",
             input_filter="int",
-            max_text_length=4
+            max_text_length=4,
         )
-
         self.code_dialog = MDDialog(
             title="Проверьте почту",
             text=f"Мы отправили код на {email}.",
@@ -403,12 +412,12 @@ class AuthModal(ModalView):
             buttons=[
                 MDFlatButton(
                     text="Отмена",
-                    on_release=lambda x: self.code_dialog.dismiss()
+                    on_release=lambda x: self.code_dialog.dismiss(),
                 ),
                 MDRaisedButton(
                     text="Подтвердить",
                     md_bg_color=theme.PRIMARY,
-                    on_release=lambda x: self._verify_and_register(username, email, password)
+                    on_release=lambda x: self._verify_and_register(username, email, password),
                 ),
             ],
         )
@@ -419,25 +428,22 @@ class AuthModal(ModalView):
         if len(code) != 4:
             notify.warning("Введите 4-значный код")
             return
-
         self.code_dialog.dismiss()
         self.action_btn.text = "Создание аккаунта..."
         self.action_btn.disabled = True
-
         api.register_with_code(
             username=username,
             email=email,
             password=password,
             code=code,
             on_success=self._on_register_success,
-            on_failure=self._on_register_failure
+            on_failure=self._on_register_failure,
         )
 
     def _on_register_success(self, result):
-        self.action_btn.text = "Зарегистрироваться"
+        self.action_btn.text = get_text("register", "Зарегистрироваться")
         self.action_btn.disabled = False
-
-        api.get_current_user(on_success=lambda user: setattr(api, 'user_data', user))
+        api.get_current_user(on_success=lambda user: setattr(api, "user_data", user))
 
         success_label = MDLabel(
             text="Ваш аккаунт успешно создан!\nДобро пожаловать в GuitarFuns.",
@@ -445,9 +451,8 @@ class AuthModal(ModalView):
             theme_text_color="Custom",
             text_color=[1, 1, 1, 0.9],
             size_hint_y=None,
-            height=dp(60)
+            height=dp(60),
         )
-
         self.success_dialog = MDDialog(
             title="Успешная регистрация! 🎸",
             type="custom",
@@ -456,7 +461,7 @@ class AuthModal(ModalView):
                 MDRaisedButton(
                     text="Поехали!",
                     md_bg_color=theme.PRIMARY,
-                    on_release=self._close_on_success
+                    on_release=self._close_on_success,
                 ),
             ],
         )
@@ -471,28 +476,26 @@ class AuthModal(ModalView):
             self.on_close_callback()
 
     def _on_register_failure(self, req, error):
-        self.action_btn.text = "Зарегистрироваться"
+        self.action_btn.text = get_text("register", "Зарегистрироваться")
         self.action_btn.disabled = False
-
-        if "Email already exists" in error:
+        if "Email already exists" in str(error):
             self._show_error("Эта почта уже зарегистрирована")
-        elif "Username already exists" in error:
+        elif "Username already exists" in str(error):
             self._show_error("Этот логин уже занят")
         else:
-            self._show_error(error)
+            self._show_error(str(error))
 
     def _on_code_send_failure(self, req, error):
-        self.action_btn.text = "Зарегистрироваться"
+        self.action_btn.text = get_text("register", "Зарегистрироваться")
         self.action_btn.disabled = False
-
-        if "Email already exists" in error:
+        if "Email already exists" in str(error):
             self._show_error("Эта почта уже зарегистрирована")
         else:
-            self._show_error(error)
+            self._show_error(str(error))
 
     # ============ ВОССТАНОВЛЕНИЕ ПАРОЛЯ ============
+
     def _show_forgot_password(self, instance):
-        """Шаг 1: Проверка пользователя и отправка кода"""
         if not self._is_login_mode:
             return
 
@@ -500,7 +503,7 @@ class AuthModal(ModalView):
             hint_text="Email или Логин",
             mode="fill",
             size_hint_y=None,
-            height=dp(56)
+            height=dp(56),
         )
 
         def send_reset_code(btn):
@@ -508,28 +511,22 @@ class AuthModal(ModalView):
             if not identifier:
                 notify.warning("Введите Email или Логин")
                 return
-
             dialog.dismiss()
 
-            # 1. Сначала проверяем, есть ли такой пользователь
             def on_check_success(res):
-                # Пользователь найден! Берем его реальный email из ответа сервера
                 real_email = res.get("email")
                 if not real_email:
                     notify.error("У пользователя не указан Email")
                     return
-
-                # 2. Теперь отправляем код на этот реальный email
                 api.send_verification_code(
                     email=real_email,
                     on_success=lambda r: self._on_reset_code_sent(real_email),
-                    on_failure=lambda req, err: notify.error(f"Ошибка отправки: {err}")
+                    on_failure=lambda req, err: notify.error(f"Ошибка отправки: {err}"),
                 )
 
             def on_check_failure(req, err):
-                notify.error(err)
+                notify.error(str(err))
 
-            # Вызываем проверку
             api.check_user_exists(identifier, on_success=on_check_success, on_failure=on_check_failure)
 
         dialog = MDDialog(
@@ -542,46 +539,41 @@ class AuthModal(ModalView):
                 MDRaisedButton(
                     text="Продолжить",
                     md_bg_color=theme.PRIMARY,
-                    on_release=send_reset_code
-                )
-            ]
+                    on_release=send_reset_code,
+                ),
+            ],
         )
         dialog.open()
 
     def _on_reset_code_sent(self, email):
-        """Пользователь получил код, просим ввести его и новый пароль"""
         content = MDBoxLayout(
-            orientation='vertical',
+            orientation="vertical",
             spacing=dp(12),
             size_hint_y=None,
-            height=dp(180)  # Увеличили высоту под 3 поля
+            height=dp(180),
         )
-
         code_input = MDTextField(
             hint_text="Код из письма (4 цифры)",
             mode="fill",
             size_hint_y=None,
             height=dp(50),
             input_filter="int",
-            max_text_length=4
+            max_text_length=4,
         )
-
         new_password_input = MDTextField(
             hint_text="Новый пароль",
             mode="fill",
             password=True,
             size_hint_y=None,
-            height=dp(50)
+            height=dp(50),
         )
-
         confirm_password_input = MDTextField(
             hint_text="Подтвердите новый пароль",
             mode="fill",
             password=True,
             size_hint_y=None,
-            height=dp(50)
+            height=dp(50),
         )
-
         content.add_widget(code_input)
         content.add_widget(new_password_input)
         content.add_widget(confirm_password_input)
@@ -608,8 +600,13 @@ class AuthModal(ModalView):
             def on_failure(req, err):
                 notify.error(f"Ошибка: {err}")
 
-            api.reset_password(email=email, code=code, new_password=new_pass,
-                               on_success=on_success, on_failure=on_failure)
+            api.reset_password(
+                email=email,
+                code=code,
+                new_password=new_pass,
+                on_success=on_success,
+                on_failure=on_failure,
+            )
 
         dialog = MDDialog(
             title="Новый пароль",
@@ -619,15 +616,13 @@ class AuthModal(ModalView):
             buttons=[
                 MDFlatButton(text="Отмена", on_release=lambda x: dialog.dismiss()),
                 MDRaisedButton(
-                    text="Изменить пароль",  # Переименовали кнопку
+                    text="Изменить пароль",
                     md_bg_color=theme.PRIMARY,
-                    on_release=reset_password
-                )
-            ]
+                    on_release=reset_password,
+                ),
+            ],
         )
         dialog.open()
-
-
 
     def on_dismiss(self):
         pass

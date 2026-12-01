@@ -76,6 +76,7 @@ class HomeScreen(BaseScreen):
         for section_id, card in self._cards.items():
             new_title = get_text(section_id, section_id.capitalize())
             card.update_language(new_title)
+        self._reset_top_nav_to_home()
 
     def _force_set_home_title(self, dt):
         try:
