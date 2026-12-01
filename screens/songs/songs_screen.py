@@ -663,6 +663,9 @@ class PageCardsContainer(MDBoxLayout):
 
     def _ensure_pool(self, count, card_class, on_click):
         if self._pool_class is not card_class:
+            for old_card in list(self._card_pool):
+                if old_card.parent:
+                    old_card.parent.remove_widget(old_card)
             self.clear_widgets()
             self._card_pool = []
             self._pool_class = card_class
@@ -675,29 +678,29 @@ class PageCardsContainer(MDBoxLayout):
     def _apply_pool(self, items, card_class, on_click, update_fn):
         self._ensure_pool(self.max_cards, card_class, on_click)
 
-        for i in range(self.max_cards):
-            card = self._card_pool[i]
-            if i < len(items):
+        for i, card in enumerate(self._card_pool):
+            if i < len(items) and i < self.max_cards:
                 update_fn(card, items[i], on_click)
                 card.height = card_class.CARD_HEIGHT
                 card.opacity = 1
                 card.disabled = False
                 card.update_theme_colors()
             else:
-                card.height = card_class.CARD_HEIGHT
+                card.height = 0
                 card.opacity = 0
                 card.disabled = True
 
-        self.cards = self._card_pool[:len(items)]
+        visible_count = min(len(items), self.max_cards)
+        self.cards = self._card_pool[:visible_count]
 
         self.height = (
-            self.max_cards * card_class.CARD_HEIGHT
-            + (self.max_cards - 1) * self.spacing
-        ) if self.max_cards > 0 else 0
+                visible_count * card_class.CARD_HEIGHT
+                + max(0, visible_count - 1) * self.spacing
+        ) if visible_count > 0 else 0
 
         if self.parent and hasattr(self.parent, '_update_cards_layout'):
             Clock.schedule_once(
-                lambda dt: self.parent._update_cards_layout(len(items)), 0
+                lambda dt: self.parent._update_cards_layout(visible_count), 0
             )
 
     def set_artists(self, artists, on_click):
@@ -733,9 +736,10 @@ class PageCardsContainer(MDBoxLayout):
             card.opacity = 0
             card.disabled = True
         self.cards = []
+        card_h = self._pool_class.CARD_HEIGHT if self._pool_class else StaticArtistCard.CARD_HEIGHT
         self.height = (
-            self.max_cards * StaticArtistCard.CARD_HEIGHT
-            + (self.max_cards - 1) * self.spacing
+                self.max_cards * card_h
+                + (self.max_cards - 1) * self.spacing
         ) if self.max_cards > 0 else 0
         if self.parent and hasattr(self.parent, '_update_cards_layout'):
             Clock.schedule_once(
@@ -778,6 +782,8 @@ class SongsScreen(BaseScreen):
         self._search_page = 0
         self._search_token = ""
         self._search_in_progress = False
+        self._search_request_id = 0
+
 
         self._load_token = 0
         self._last_display_key = None
@@ -1008,29 +1014,44 @@ class SongsScreen(BaseScreen):
         if self._cards_wrapper.height <= 1:
             return
 
-        self.cards_container.max_cards = self._page_size
         h_card = self._current_card_height()
+        spacing = dp(5)
+        avail_h = self._cards_wrapper.height - self._cards_top_offset * 2
+        max_fit = max(1, int((avail_h + spacing) / (h_card + spacing)))
+        effective_max = min(self._page_size, max_fit)
 
+        self.cards_container.max_cards = effective_max
         self.cards_container.x = self._cards_wrapper.x + self._cards_left_pad
         self.cards_container.width = max(
             dp(50),
             self._cards_wrapper.width - self._cards_left_pad - self._cards_right_pad
         )
 
-        n_total = self.cards_container.max_cards
-        self.cards_container.spacing = dp(5)
-        self.cards_container.height = (
-                n_total * h_card + (n_total - 1) * self.cards_container.spacing
-        )
+        visible_count = 0
+        for idx, card in enumerate(self.cards_container._card_pool):
+            if idx < effective_max and card.opacity > 0.5:
+                card.height = h_card
+                visible_count += 1
+            else:
+                card.height = 0
+                card.opacity = 0
+                card.disabled = True
 
+        self.cards_container.spacing = spacing
+        self.cards_container.height = (
+                visible_count * h_card + max(0, visible_count - 1) * spacing
+        ) if visible_count > 0 else 0
+
+        max_top = self._cards_wrapper.top - self._cards_top_offset
         free_space = self._cards_wrapper.height - self.cards_container.height
         if free_space >= self._cards_top_offset * 2:
             self.cards_container.center_y = self._cards_wrapper.center_y
+            if self.cards_container.top > max_top:
+                self.cards_container.top = max_top
         else:
-            self.cards_container.top = self._cards_wrapper.top - self._cards_top_offset
+            self.cards_container.top = max_top
 
         self.cards_container.do_layout()
-
 
     def _toggle_language(self):
         pass
@@ -1211,6 +1232,13 @@ class SongsScreen(BaseScreen):
                 'query': self.search_bar.current_query if self.search_bar else "",
                 'search_page': self._search_page,
             })
+
+            Clock.schedule_once(
+                lambda dt: self._update_cards_layout(len(page_slice)), 0
+            )
+            Clock.schedule_once(
+                lambda dt: self._update_cards_layout(len(page_slice)), 0.15
+            )
 
     def _update_search_result_label(self):
         if not getattr(self, 'counter_bar', None):
@@ -1537,11 +1565,15 @@ class SongsScreen(BaseScreen):
     # ---------- ПОИСК ----------
 
     def do_search(self, query):
-        with perf('songs.action.do_search', log_every=False):
-            query = query.strip()
-            if len(query) < 2:
-                self._show_temporary_hint(get_text('min_chars'), 1.5)
+        with perf('songs.action.do_search'):
+            if not query or not query.strip():
+                self.clear_search()
                 return
+            query = query.strip()
+
+            self._search_request_id += 1
+            req_id = self._search_request_id
+
             self.is_search_mode = True
             self.current_letter = None
             self.current_artist = None
@@ -1551,75 +1583,81 @@ class SongsScreen(BaseScreen):
             self._hide_pagination()
             self._hide_search_pagination()
             self._hide_result_label()
+            if self.cards_container:
+                self.cards_container.clear()
+
             self._recalc_page_size(force=True)
-
-            self._search_token = str(time.time())
-            token = self._search_token
-            self._search_in_progress = True
             self._last_search_display_key = None
-            songs_state.save_search({'query': query, 'search_page': 0})
-
             self._show_loading_spinner()
+
+            songs_state.save_search({
+                'query': query,
+                'search_page': 0,
+            })
 
             t_net = time.perf_counter()
 
-            def _on_success(res):
+            def _on_success(data):
+                if req_id != self._search_request_id:
+                    return
                 dt_net = (time.perf_counter() - t_net) * 1000.0
-                n = len(res.get('results', []) if isinstance(res, dict) else res) if res else 0
-                _perf_log.info(f"🌐 GET search '{query}' OK {dt_net:.1f} ms  results={n}")
+                logger.info(f"🌐 SEARCH '{query}' OK {dt_net:.1f} ms")
                 perf_registry.add('songs.net.search', dt_net)
-                Clock.schedule_once(
-                    lambda dt: self._on_search_success(res, token), 0
-                )
+                self._on_search_success(data, query)
 
-            def _on_failure(req, err):
+            def _on_error(req, err):
+                if req_id != self._search_request_id:
+                    return
                 dt_net = (time.perf_counter() - t_net) * 1000.0
-                _perf_log.warning(f"🌐 GET search '{query}' FAIL {dt_net:.1f} ms err={err}")
-                Clock.schedule_once(
-                    lambda dt: self._on_search_failed(req, err, token), 0
-                )
+                logger.warning(f"🌐 SEARCH '{query}' FAIL {dt_net:.1f} ms err={err}")
+                self._on_search_error(err)
 
             api.search_songs(
-                query=query, limit=100,
+                query=query,
+                limit=100,
                 on_success=_on_success,
-                on_failure=_on_failure
+                on_failure=_on_error
             )
 
-    def _on_search_success(self, results, token):
+    def _on_search_success(self, data, query):
         with perf('songs._on_search_success', log_every=False):
-            if token != self._search_token:
-                return
-            self._search_in_progress = False
             self._hide_loading_spinner()
 
-            if isinstance(results, dict) and results.get('error'):
+            if data is None or not isinstance(data, dict):
+                data = {"results": []}
+
+            if data.get('error'):
                 self._all_search_results = []
-                self.cards_container.clear()
+                if self.cards_container:
+                    self.cards_container.clear()
                 self._hide_search_pagination()
-                self._show_result_label("Нет ответа от сервера. Проверьте интернет.", is_error=True)
+                self._show_result_label(get_text('search_error'), is_error=True)
                 return
 
-            raw = results.get('results', []) if isinstance(results, dict) else (
-                results if isinstance(results, list) else []
-            )
+            raw = data.get('results', [])
+            if not isinstance(raw, list):
+                raw = []
+
             self._all_search_results = [
-                {'song_id': r.get('song_id', 0),
-                 'artist': r.get('artist', ''),
-                 'title': r.get('title', ''),
-                 'tabs_count': r.get('tabs_count', 1)}
+                {
+                    'song_id': r.get('song_id', 0),
+                    'artist': r.get('artist', ''),
+                    'title': r.get('title', ''),
+                    'tabs_count': r.get('tabs_count', 1),
+                }
                 for r in raw if isinstance(r, dict)
             ]
-            self._search_results = self._all_search_results
-            self._search_page = 0
-            self._last_search_display_key = None
 
             if not self._all_search_results:
-                self.cards_container.clear()
-                self._hide_result_label()
-                self._show_result_label(get_text('nothing_found', 'Ничего не найдено'))
+                if self.cards_container:
+                    self.cards_container.clear()
                 self._hide_search_pagination()
-            else:
-                self._show_search_page(0)
+                self._show_result_label(get_text('no_songs_found', 'Песни не найдены'))
+                return
+
+            self._recalc_page_size(force=True)
+            self._last_search_display_key = None
+            self._show_search_page(0)
 
     def _on_search_failed(self, req, error, token):
         if token != self._search_token:
@@ -1633,6 +1671,18 @@ class SongsScreen(BaseScreen):
         self._hide_search_pagination()
         self._show_result_label("Нет ответа от сервера. Проверьте интернет.", is_error=True)
         logger.error(f"Ошибка поиска: {error}")
+
+    def _on_search_error(self, error):
+        self._search_in_progress = False
+        self._hide_loading_spinner()
+        self._all_search_results = []
+        self._search_results = []
+        if self.cards_container:
+            self.cards_container.clear()
+        self._hide_search_pagination()
+        self._show_result_label("Нет ответа от сервера. Проверьте интернет.", is_error=True)
+        logger.error(f"Ошибка поиска: {error}")
+
 
     def clear_search(self):
         with perf('songs.action.clear_search', log_every=False):
@@ -1767,47 +1817,79 @@ class SongsScreen(BaseScreen):
 
     def restore_search_state(self):
         with perf('songs.restore_search_state', log_every=False):
-            saved = songs_state.get_search()
+            saved = songs_state.get_search(allow_stale=True)
             if not saved:
-                return
-            query = saved.get('query', '')
+                return False
+            query = (saved.get('query') or '').strip()
             if not query:
-                return
-            self.search_bar.set_text(query)
+                return False
+
+            if self.search_bar:
+                self.search_bar.set_text(query)
+
             self.is_search_mode = True
             self.current_letter = None
             self.current_artist = None
             if self.songs_menu:
                 self.songs_menu.set_current_letter(None)
-            self._search_page = saved.get('search_page', 0)
-            if self._all_search_results:
-                self._show_search_page(self._search_page)
-            else:
-                self._show_loading_spinner()
-                token = str(time.time())
-                self._search_token = token
 
-                t_net = time.perf_counter()
+            self._recalc_page_size(force=True)
+            target_page = saved.get('search_page', 0)
+            self._search_page = target_page
 
-                def _on_success(res):
-                    dt_net = (time.perf_counter() - t_net) * 1000.0
-                    _perf_log.info(f"🌐 GET search (restore) '{query}' OK {dt_net:.1f} ms")
-                    perf_registry.add('songs.net.search_restore', dt_net)
-                    self._on_search_success(res, token)
+            self._hide_pagination()
+            self._hide_search_pagination()
+            self._hide_result_label()
+            if self.cards_container:
+                self.cards_container.clear()
 
-                def _on_failure(req, err):
-                    dt_net = (time.perf_counter() - t_net) * 1000.0
-                    _perf_log.warning(f"🌐 GET search (restore) FAIL {dt_net:.1f} ms err={err}")
-                    self._on_search_failed(req, err, token)
+            self._search_request_id += 1
+            req_id = self._search_request_id
+            self._last_search_display_key = None
+            self._show_loading_spinner()
 
-                api.search_songs(
-                    query=query, limit=100,
-                    on_success=_on_success,
-                    on_failure=_on_failure
-                )
+            def _on_success(data):
+                if req_id != self._search_request_id:
+                    return
+                self._hide_loading_spinner()
+                if not isinstance(data, dict) or data.get('error'):
+                    self._all_search_results = []
+                    self._show_result_label(get_text('search_error'), is_error=True)
+                    return
+                raw = data.get('results', [])
+                self._all_search_results = [
+                    {
+                        'song_id': r.get('song_id', 0),
+                        'artist': r.get('artist', ''),
+                        'title': r.get('title', ''),
+                        'tabs_count': r.get('tabs_count', 1),
+                    }
+                    for r in raw if isinstance(r, dict)
+                ]
+                if not self._all_search_results:
+                    self._show_result_label(get_text('no_songs_found', 'Песни не найдены'))
+                    return
+                self._recalc_page_size(force=True)
+                max_page = (len(self._all_search_results) - 1) // self._page_size
+                self._show_search_page(min(target_page, max_page))
+
+            def _on_error(req, err):
+                if req_id != self._search_request_id:
+                    return
+                self._on_search_error(err)
+
+            api.search_songs(
+                query=query,
+                limit=100,
+                on_success=_on_success,
+                on_failure=_on_error
+            )
+            return True
 
     def restore_state(self):
         with perf('songs.restore_state', log_every=False):
+            if self.is_search_mode:
+                return False
             if self.manager and self.manager.current != 'songs':
                 return False
             saved = songs_state.get_alphabet(allow_stale=True)
@@ -1892,3 +1974,4 @@ class SongsScreen(BaseScreen):
         if self._hint_timer:
             Clock.unschedule(self._hint_timer)
             self._hint_timer = None
+        self._hide_loading_spinner()
