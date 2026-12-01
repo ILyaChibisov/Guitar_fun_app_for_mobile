@@ -1,592 +1,72 @@
-# screens/dictionary_screen.py
+# screens/dictionary/dictionary_screen.py
 import time
-from kivy.metrics import dp, sp
+from io import BytesIO
+
 from kivy.clock import Clock
-from kivy.graphics import Color, Rectangle
 from kivy.core.image import Image as CoreImage
 from kivy.core.window import Window
-from kivy.uix.image import Image
-from kivy.uix.widget import Widget
-from io import BytesIO
+from kivy.graphics import Color, Rectangle
+from kivy.metrics import dp
 from kivy.uix.floatlayout import FloatLayout
-from kivy.uix.anchorlayout import AnchorLayout
-from kivy.uix.scrollview import ScrollView
-from kivy.uix.textinput import TextInput
-from kivy.animation import Animation
+from kivy.uix.widget import Widget
 
-from kivymd.uix.label import MDLabel, MDIcon
-from kivymd.uix.card import MDCard
-from kivymd.uix.button import MDIconButton, MDRaisedButton
-from kivymd.uix.boxlayout import MDBoxLayout
 from kivymd.app import MDApp
+from kivymd.uix.boxlayout import MDBoxLayout
 
-from config.logger_config import screen_logger
-from config.layout_config import layout_config
-from screens.base_screen import BaseScreen
 from api.client import api
-from utils.notifications import notify
-from state.previous_screen import previous_screen_state  # ✅ Прямой импорт
+from config.layout_config import layout_config
+from config.logger_config import screen_logger
+from dictionary_utils.card_widget import (
+    StudioDictionaryHeaderBlock,
+    StudioDictionaryTermCard as StaticTermCard,
+    DictionaryPaginationBar as PaginationBar,
+    DictionaryCounterBar as CounterBar,
+)
+from screens.base_screen import BaseScreen
+from screens.components.loading_spinner import LoadingSpinner
 from state.dictionary_state import dictionary_state
+from state.previous_screen import previous_screen_state
 from state.settings_state import settings_state as settings_manager
 from utils.localization import get_text
-from screens.components.loading_spinner import LoadingSpinner
 from utils.perf import perf
 
 logger = screen_logger('Dictionary')
 
 try:
     from data import load_asset_as_bytes
-
     HAS_ASSETS = True
 except ImportError:
     HAS_ASSETS = False
-
 
     def load_asset_as_bytes(name):
         return None
 
 
-# ============================================================
-# ЦВЕТА (1-в-1 как в SONGS_SCREEN)
-# ============================================================
-
-class DictionaryColors:
-    @staticmethod
-    def get_accent(theme_id):
-        if theme_id == 'light':
-            return [0.1, 0.55, 0.3, 1]
-        elif theme_id == 'dark':
-            return [1.0, 0.5, 0.0, 1]
-        return [0.10, 0.42, 0.25, 1]
-
-    @staticmethod
-    def get_text_primary(theme_id):
-        if theme_id == 'light': return [0.1, 0.1, 0.1, 1]
-        return [1, 1, 1, 1]
-
-    @staticmethod
-    def get_text_secondary(theme_id):
-        if theme_id == 'light': return [0.4, 0.4, 0.4, 1]
-        return [1, 1, 1, 0.7]
-
-    @staticmethod
-    def get_card_bg(theme_id):
-        if theme_id == 'light':
-            return [1, 1, 1, 1]
-        elif theme_id == 'dark':
-            return [1, 1, 1, 0.1]
-        return [0, 0, 0, 0.10]
-
-    @staticmethod
-    def get_card_line(theme_id):
-        if theme_id == 'light':
-            return [0.1, 0.55, 0.3, 0.5]
-        elif theme_id == 'dark':
-            return [1.0, 0.5, 0.0, 0.5]
-        return [1, 1, 1, 0.25]
-
-    @staticmethod
-    def get_card_line_width(theme_id):
-        return 2.0
-
-    @staticmethod
-    def get_hint_color(theme_id):
-        if theme_id == 'light': return [0.1, 0.1, 0.1, 1]
-        return [1, 1, 1, 1]
-
-    @staticmethod
-    def get_arrow_color(theme_id):
-        if theme_id == 'light': return [0, 0, 0, 1]
-        return [1, 1, 1, 1]
-
-
-# ============ ГЛОБАЛЬНЫЕ ИКОНКИ ============
 _shared_rus_flag_texture = None
 _shared_eng_flag_texture = None
 
 
 def load_shared_icons_sync():
     global _shared_rus_flag_texture, _shared_eng_flag_texture
-    if _shared_rus_flag_texture is not None: return
+    if _shared_rus_flag_texture is not None:
+        return
     if HAS_ASSETS:
         try:
             rus_data = load_asset_as_bytes('rus_png')
-            if rus_data: _shared_rus_flag_texture = CoreImage(BytesIO(rus_data), ext="png").texture
+            if rus_data:
+                _shared_rus_flag_texture = CoreImage(BytesIO(rus_data), ext="png").texture
             eng_data = load_asset_as_bytes('eng_png')
-            if eng_data: _shared_eng_flag_texture = CoreImage(BytesIO(eng_data), ext="png").texture
+            if eng_data:
+                _shared_eng_flag_texture = CoreImage(BytesIO(eng_data), ext="png").texture
         except Exception as e:
             logger.error(f"Ошибка иконок: {e}")
-
-
-# ============ ПОИСКОВАЯ СТРОКА ============
-class SearchBar(MDCard):
-    def __init__(self, on_search=None, on_clear=None, **kwargs):
-        super().__init__(**kwargs)
-        self.on_search = on_search
-        self.on_clear = on_clear
-        self.current_query = ""
-        self.orientation = 'horizontal'
-        self.size_hint = (1, None)
-        self.height = dp(48)
-        self.radius = [dp(16)] * 4
-        self.elevation = 0
-        self.padding = [dp(12), dp(4), dp(6), dp(4)]
-        self.spacing = dp(6)
-
-        self.search_field = TextInput(
-            multiline=False, size_hint_x=1, height=dp(40), font_size=sp(16),
-            background_color=[1, 1, 1, 0], background_normal="", background_active="",
-            padding=[0, dp(10), 0, dp(4)], on_text_validate=self._on_search_pressed)
-        self.search_field.bind(text=self._on_text_change)
-        self.search_field.bind(focus=self._on_focus)
-
-        self.clear_wrapper = MDCard(
-            size_hint=(None, None), size=(dp(30), dp(30)), radius=[dp(15)] * 4,
-            md_bg_color=[0, 0, 0, 0], elevation=0, pos_hint={'center_y': 0.5},
-            opacity=0, disabled=True)
-        self.clear_btn = MDIconButton(
-            icon="close-circle-outline", size_hint=(1, 1), theme_icon_color="Custom",
-            md_bg_color=[0, 0, 0, 0], on_release=self._on_clear_pressed, ripple_scale=0)
-        self.clear_wrapper.add_widget(self.clear_btn)
-
-        self.search_btn = MDRaisedButton(
-            text="", size_hint=(None, None), size=(dp(64), dp(36)),
-            text_color=[1, 1, 1, 1], font_size=sp(13), elevation=0,
-            pos_hint={'center_y': 0.5})
-        try:
-            self.search_btn._radius = dp(10)
-            self.search_btn.ripple_scale = 0
-            self.search_btn.elevation = 0
-        except Exception:
-            pass
-        self.search_btn.bind(on_release=self._on_search_pressed)
-
-        self.add_widget(self.search_field)
-        self.add_widget(self.clear_wrapper)
-        self.add_widget(self.search_btn)
-        self.update_language()
-        self.update_theme_colors()
-
-    def update_language(self):
-        self.search_field.hint_text = get_text('search', 'Поиск')
-        self.search_btn.text = get_text('find', 'Найти')
-
-    def update_theme_colors(self):
-        theme_id = settings_manager.theme
-        accent = DictionaryColors.get_accent(theme_id)
-        text_p = DictionaryColors.get_text_primary(theme_id)
-        text_s = DictionaryColors.get_text_secondary(theme_id)
-        line = DictionaryColors.get_card_line(theme_id)
-
-        if theme_id == 'light':
-            self.md_bg_color = [1, 1, 1, 1]
-            self.line_color = line
-            self.line_width = 4.0
-            self.search_field.foreground_color = text_p
-            self.search_field.hint_text_color = text_s
-            self.search_field.cursor_color = accent
-            self.clear_btn.icon_color = accent
-            self.search_btn.md_bg_color = accent
-            self.search_btn.text_color = [0, 0, 0, 1]
-        elif theme_id == 'dark':
-            self.md_bg_color = [0.15, 0.15, 0.15, 1]
-            self.line_color = line
-            self.line_width = 4.0
-            self.search_field.foreground_color = text_p
-            self.search_field.hint_text_color = text_s
-            self.search_field.cursor_color = accent
-            self.clear_btn.icon_color = accent
-            self.search_btn.md_bg_color = accent
-            self.search_btn.text_color = [1, 1, 1, 1]
-        else:
-            self.md_bg_color = [1, 1, 1, 1]
-            self.line_color = line
-            self.line_width = 4.0
-            self.search_field.foreground_color = [0.1, 0.1, 0.1, 1]
-            self.search_field.hint_text_color = [0.55, 0.55, 0.55, 1]
-            self.search_field.cursor_color = [0.1, 0.1, 0.1, 1]
-            self.clear_btn.icon_color = [0.4, 0.4, 0.4, 0.8]
-            self.search_btn.md_bg_color = accent
-            self.search_btn.text_color = [1, 1, 1, 1]
-
-    def _on_text_change(self, instance, text):
-        self.current_query = text
-        self.clear_wrapper.opacity = 1 if text.strip() else 0
-        self.clear_wrapper.disabled = not bool(text.strip())
-
-    def _on_search_pressed(self, *args):
-        if self.on_search:
-            t = self.search_field.text.strip()
-            if t: self.on_search(t)
-
-    def _on_clear_pressed(self, instance):
-        self.search_field.text = ""
-        self.clear_wrapper.opacity = 0
-        self.clear_wrapper.disabled = True
-        self.current_query = ""
-        if self.on_clear: self.on_clear()
-        self.search_field.focus = False
-
-    def _on_focus(self, instance, value):
-        self.line_width = 5.0 if value else 4.0
-
-    def set_text(self, text):
-        self.search_field.text = text or ""
-        self._on_text_change(None, self.search_field.text)
-
-    def clear(self):
-        self.search_field.text = ""
-        self.clear_wrapper.opacity = 0
-        self.clear_wrapper.disabled = True
-        self.current_query = ""
-
-
-# ============ АЛФАВИТ ============
-class LetterButton(MDBoxLayout):
-    def __init__(self, text, on_press=None, **kwargs):
-        super().__init__(**kwargs)
-        self.btn_text = text
-        self.on_press_callback = on_press
-        self.is_selected = False
-        self.size_hint = (None, 1)
-        self.width = dp(32)
-        self.padding = [dp(2)] * 4
-        self.md_bg_color = [0, 0, 0, 0]
-        self.label = MDLabel(text=text.upper(), font_size=sp(15),
-                             halign="center", valign="middle",
-                             theme_text_color="Custom", bold=True, size_hint=(1, 1))
-        self.add_widget(self.label)
-        self.bind(on_touch_down=self._on_touch_down)
-        self._update_style()
-
-    def _on_touch_down(self, instance, touch):
-        if self.collide_point(*touch.pos):
-            if self.on_press_callback: self.on_press_callback(self.btn_text)
-            return True
-        return False
-
-    def set_selected(self, selected):
-        if self.is_selected == selected: return
-        self.is_selected = selected
-        self._update_style()
-
-    def _update_style(self):
-        theme_id = settings_manager.theme
-        if self.is_selected:
-            self.md_bg_color = DictionaryColors.get_accent(theme_id)
-            self.label.text_color = [1, 1, 1, 1]
-            self.radius = [dp(8)]
-        else:
-            self.md_bg_color = [0, 0, 0, 0]
-            self.label.text_color = DictionaryColors.get_text_secondary(theme_id)
-            self.radius = [0]
-
-
-class FlagLabel(MDBoxLayout):
-    def __init__(self, flag_type='ru', **kwargs):
-        super().__init__(**kwargs)
-        self.size_hint = (None, 1)
-        self.width = dp(38)
-        self.padding = [dp(2)] * 4
-        self.md_bg_color = [0, 0, 0, 0]
-        texture = (_shared_rus_flag_texture if flag_type == 'ru'
-                   else _shared_eng_flag_texture if flag_type == 'en' else None)
-        container = AnchorLayout(anchor_x='center', anchor_y='center', size_hint=(1, 1))
-        if texture:
-            container.add_widget(Image(texture=texture, size_hint=(None, None),
-                                       size=(dp(22), dp(22)), allow_stretch=True, keep_ratio=True))
-        else:
-            container.add_widget(MDLabel(text="RU" if flag_type == 'ru' else "EN",
-                                         font_size=sp(10), halign="center", valign="middle",
-                                         theme_text_color="Custom", text_color=[1, 1, 1, 0.6], bold=True))
-        self.add_widget(container)
-
-
-class AlphabetMenu(MDBoxLayout):
-    RU_LETTERS = list('абвгдеёжзийклмнопрстуфхцчшщыэюя')
-    EN_LETTERS = list('abcdefghijklmnopqrstuvwxyz')
-
-    def __init__(self, on_letter_press=None, current_language='ru', **kwargs):
-        super().__init__(**kwargs)
-        self.on_letter_press = on_letter_press
-        self.current_language = current_language
-        self.current_selection = None
-        self.orientation = 'horizontal'
-        self.size_hint = (1, 1)
-        self.spacing = dp(2)
-        self.padding = [dp(4)] * 4
-        self.md_bg_color = [0, 0, 0, 0]
-        self._built_language = None
-
-        self.left_arrow = MDIconButton(icon="chevron-left", size_hint=(None, 1), width=dp(28),
-                                       theme_icon_color="Custom", md_bg_color=[0, 0, 0, 0],
-                                       on_release=lambda x: self.scroll(-1), ripple_scale=0)
-        self.right_arrow = MDIconButton(icon="chevron-right", size_hint=(None, 1), width=dp(28),
-                                        theme_icon_color="Custom", md_bg_color=[0, 0, 0, 0],
-                                        on_release=lambda x: self.scroll(1), ripple_scale=0)
-        self.add_widget(self.left_arrow)
-
-        self.scroll_view = ScrollView(size_hint=(1, 1), do_scroll_x=True, do_scroll_y=False,
-                                      bar_width=0, bar_color=[0, 0, 0, 0],
-                                      bar_inactive_color=[0, 0, 0, 0], bar_margin=0)
-        self.container = MDBoxLayout(orientation='horizontal', size_hint_x=None,
-                                     spacing=dp(2), padding=[dp(4)] * 4)
-        self.container.bind(minimum_width=self.container.setter('width'))
-        self.scroll_view.add_widget(self.container)
-        self.add_widget(self.scroll_view)
-        self.add_widget(self.right_arrow)
-
-        self.buttons = []
-        self._flag_widgets = []
-        self._populate_items()
-        self.update_theme_colors()
-
-    def _populate_items(self, force=False):
-        if not force and self._built_language == self.current_language and self.buttons: return
-        self.container.clear_widgets()
-        self.buttons = []
-        self._flag_widgets = []
-
-        groups = [('ru', self.RU_LETTERS, True)] if self.current_language == 'ru' else [('en', self.EN_LETTERS, True)]
-
-        total_width = dp(8)
-        for group_type, letters, show_flag in groups:
-            if show_flag:
-                flag = FlagLabel(flag_type=group_type)
-                self.container.add_widget(flag)
-                self._flag_widgets.append(flag)
-                total_width += flag.width + dp(2)
-            for letter in letters:
-                btn = LetterButton(text=letter, on_press=self._on_letter_press)
-                if letter == self.current_selection: btn.set_selected(True)
-                self.buttons.append(btn)
-                self.container.add_widget(btn)
-                total_width += btn.width + dp(2)
-        self.container.width = total_width + dp(8)
-        self._built_language = self.current_language
-
-    def scroll(self, direction):
-        new_scroll = max(0, min(1, self.scroll_view.scroll_x + direction * 0.2))
-        Animation(scroll_x=new_scroll, duration=0.2, t='out_quad').start(self.scroll_view)
-
-    def _on_letter_press(self, letter):
-        self.current_selection = letter
-        for btn in self.buttons:
-            btn.set_selected(btn.btn_text == letter)
-        if self.on_letter_press: self.on_letter_press(letter)
-
-    def set_language(self, language):
-        if self.current_language == language and self._built_language == language: return
-        self.current_language = language
-        self.current_selection = None
-        self._populate_items(force=True)
-
-    def set_current(self, letter):
-        self.current_selection = letter
-        for btn in self.buttons:
-            btn.set_selected(btn.btn_text == letter)
-
-    def update_theme_colors(self):
-        arrow_color = DictionaryColors.get_arrow_color(settings_manager.theme)
-        self.left_arrow.icon_color = arrow_color
-        self.right_arrow.icon_color = arrow_color
-        for btn in self.buttons: btn._update_style()
-
-
-class DictionaryMenu(MDBoxLayout):
-    def __init__(self, on_letter_press=None, **kwargs):
-        super().__init__(**kwargs)
-        self.orientation = 'horizontal'
-        self.size_hint = (1, None)
-        self.height = dp(56)
-        self.md_bg_color = [0, 0, 0, 0]
-        self.alphabet_menu = AlphabetMenu(on_letter_press=on_letter_press,
-                                          current_language=settings_manager.language)
-        self.add_widget(self.alphabet_menu)
-
-    def update_theme_colors(self):
-        if self.alphabet_menu: self.alphabet_menu.update_theme_colors()
-
-    def set_language(self, language):
-        self.alphabet_menu.set_language(language)
-
-    def set_current_letter(self, letter):
-        self.alphabet_menu.set_current(letter)
-
-
-# ============ КАРТОЧКИ ============
-class LongPressCardMixin:
-    TAP_THRESHOLD = dp(15)
-    LONG_PRESS_TIME = 0.5
-    LONG_PRESS_MOVE_TOLERANCE = dp(10)
-
-    def __init__(self, **kwargs):
-        super().__init__(**kwargs)
-        self._touch_down_pos = None
-        self._long_press_event = None
-        self._long_press_triggered = False
-
-    def on_touch_down(self, touch):
-        if getattr(self, 'disabled', False) or self.opacity < 0.1: return False
-        if not self.collide_point(*touch.pos): return super().on_touch_down(touch)
-        self._touch_down_pos = touch.pos
-        self._long_press_triggered = False
-        self._long_press_event = Clock.schedule_once(self._trigger_long_press, self.LONG_PRESS_TIME)
-        touch.grab(self)
-        return True
-
-    def on_touch_move(self, touch):
-        if touch.grab_current is not self or getattr(self, 'disabled', False) or self.opacity < 0.1:
-            return False
-        if self._touch_down_pos is None: return False
-        dx, dy = touch.x - self._touch_down_pos[0], touch.y - self._touch_down_pos[1]
-        if abs(dx) > self.LONG_PRESS_MOVE_TOLERANCE or abs(dy) > self.LONG_PRESS_MOVE_TOLERANCE:
-            self._cancel_long_press()
-            touch.ungrab(self)
-            return False
-        return False
-
-    def on_touch_up(self, touch):
-        if touch.grab_current is not self: return False
-        touch.ungrab(self)
-        if getattr(self, 'disabled', False) or self.opacity < 0.1 or self._touch_down_pos is None:
-            return False
-        self._cancel_long_press()
-        dx, dy = touch.x - self._touch_down_pos[0], touch.y - self._touch_down_pos[1]
-        was_long = self._long_press_triggered
-        self._touch_down_pos = None
-        self._long_press_triggered = False
-        if was_long: return True
-        if abs(dx) < self.TAP_THRESHOLD and abs(dy) < self.TAP_THRESHOLD: self._handle_normal_click()
-        return True
-
-    def _trigger_long_press(self, dt):
-        self._long_press_event = None
-        if self._touch_down_pos is None: return
-        self._long_press_triggered = True
-        self._handle_long_press()
-
-    def _cancel_long_press(self):
-        if self._long_press_event:
-            self._long_press_event.cancel()
-            self._long_press_event = None
-
-    def _flash_feedback(self):
-        if not hasattr(self, 'md_bg_color'): return
-        accent = DictionaryColors.get_accent(settings_manager.theme)
-        bright = [min(1.0, c * 1.4 + 0.15) for c in accent[:3]] + [0.7]
-        original = list(self.md_bg_color)
-        anim = Animation(md_bg_color=bright, duration=0.1, t='out_quad') + \
-               Animation(md_bg_color=original, duration=0.3, t='in_quad')
-        anim.start(self)
-
-    def _handle_normal_click(self):
-        pass
-
-    def _handle_long_press(self):
-        pass
-
-
-class StaticTermCard(LongPressCardMixin, MDCard):
-    CARD_HEIGHT = dp(48)
-
-    def __init__(self, term_id=0, name='', on_click=None, **kwargs):
-        super().__init__(**kwargs)
-        self.term_id = term_id
-        self.name = name
-        self.on_click_callback = on_click
-
-        self.size_hint_y = None
-        self.height = self.CARD_HEIGHT
-        self.radius = [dp(10)] * 4
-        self.elevation = 0
-        self.ripple_behavior = False
-        self.clip = True
-        self.theme_line_color = "Custom"
-        self.theme_bg_color = "Custom"
-        self.padding = [0, 0, 0, 0]
-        self.spacing = dp(8)
-
-        content = MDBoxLayout(
-            orientation='horizontal',
-            padding=[dp(12), 0, dp(12), 0],
-            spacing=dp(8),
-            md_bg_color=[0, 0, 0, 0]
-        )
-
-        self.icon = MDIcon(
-            icon="book-open-variant",
-            size_hint=(None, 1),
-            width=dp(24),
-            theme_text_color="Custom",
-            font_size=sp(20)
-        )
-
-        self.name_label = MDLabel(
-            font_size=sp(15),
-            theme_text_color="Custom",
-            bold=True,
-            shorten=True,
-            shorten_from="right",
-            valign="middle",
-            size_hint_x=1
-        )
-
-        self.arrow = MDLabel(
-            text="›",
-            font_size=sp(20),
-            size_hint_x=None,
-            width=dp(20),
-            halign="center",
-            valign="middle",
-            theme_text_color="Custom"
-        )
-
-        content.add_widget(self.icon)
-        content.add_widget(self.name_label)
-        content.add_widget(self.arrow)
-        self.add_widget(content)
-
-        self.name_label.text = name
-        self.update_theme_colors()
-
-    def _handle_normal_click(self):
-        if self.on_click_callback: self.on_click_callback(self.term_id, self.name)
-
-    def _handle_long_press(self):
-        self._flash_feedback()
-        if self.on_click_callback:
-            Clock.schedule_once(lambda dt: self.on_click_callback(self.term_id, self.name), 0.15)
-
-    def update_data(self, term_id, name, on_click):
-        self.term_id = term_id
-        self.name = name
-        self.on_click_callback = on_click
-        self.name_label.text = name
-
-    def update_theme_colors(self):
-        theme_id = settings_manager.theme
-        accent = DictionaryColors.get_accent(theme_id)
-
-        self.md_bg_color = DictionaryColors.get_card_bg(theme_id)
-        self.line_color = DictionaryColors.get_card_line(theme_id)
-        self.line_width = DictionaryColors.get_card_line_width(theme_id)
-
-        # Иконка термина: синяя в зелёной теме, акцентная в остальных
-        if theme_id == 'green':
-            self.icon.text_color = [0.2, 0.6, 1.0, 1]
-        else:
-            self.icon.text_color = accent
-
-        self.name_label.text_color = DictionaryColors.get_text_primary(theme_id)
-        self.arrow.text_color = [0, 0, 0, 0.6] if theme_id == 'light' else [1, 1, 1, 0.3]
 
 
 class PageCardsContainer(MDBoxLayout):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.orientation = 'vertical'
-        self.spacing = dp(4)
+        self.spacing = dp(5)
         self.md_bg_color = [0, 0, 0, 0]
         self.cards = []
         self.padding = [0, 0, 0, 0]
@@ -594,7 +74,7 @@ class PageCardsContainer(MDBoxLayout):
         self.size_hint = (None, None)
         self.height = 0
         self.width = 0
-        self.max_cards = 8
+        self.max_cards = 7
 
     def _ensure_pool(self, count, on_click):
         while len(self._card_pool) < count:
@@ -604,24 +84,27 @@ class PageCardsContainer(MDBoxLayout):
 
     def _apply_pool(self, items, on_click):
         self._ensure_pool(self.max_cards, on_click)
-        for i in range(self.max_cards):
-            card = self._card_pool[i]
-            if i < len(items):
+        for i, card in enumerate(self._card_pool):
+            if i < len(items) and i < self.max_cards:
                 card.update_data(items[i].get('id', 0), items[i].get('name', ''), on_click)
                 card.height = StaticTermCard.CARD_HEIGHT
                 card.opacity = 1
                 card.disabled = False
+                card.update_theme_colors()
             else:
-                card.height = StaticTermCard.CARD_HEIGHT
+                card.height = 0
                 card.opacity = 0
                 card.disabled = True
 
-        self.cards = self._card_pool[:len(items)]
-        self.height = (self.max_cards * StaticTermCard.CARD_HEIGHT + (
-                    self.max_cards - 1) * self.spacing) if self.max_cards > 0 else 0
+        visible_count = min(len(items), self.max_cards)
+        self.cards = self._card_pool[:visible_count]
+        self.height = (
+            visible_count * StaticTermCard.CARD_HEIGHT
+            + max(0, visible_count - 1) * self.spacing
+        ) if visible_count > 0 else 0
 
         if self.parent and hasattr(self.parent, '_update_cards_layout'):
-            Clock.schedule_once(lambda dt: self.parent._update_cards_layout(len(items)), 0)
+            Clock.schedule_once(lambda dt: self.parent._update_cards_layout(visible_count), 0)
 
     def set_terms(self, terms, on_click):
         self._apply_pool(terms, on_click)
@@ -631,13 +114,16 @@ class PageCardsContainer(MDBoxLayout):
             card.opacity = 0
             card.disabled = True
         self.cards = []
-        self.height = (self.max_cards * StaticTermCard.CARD_HEIGHT + (
-                    self.max_cards - 1) * self.spacing) if self.max_cards > 0 else 0
+        self.height = (
+            self.max_cards * StaticTermCard.CARD_HEIGHT
+            + max(0, self.max_cards - 1) * self.spacing
+        ) if self.max_cards > 0 else 0
         if self.parent and hasattr(self.parent, '_update_cards_layout'):
             Clock.schedule_once(lambda dt: self.parent._update_cards_layout(0), 0)
 
     def update_theme_colors(self):
-        for c in self._card_pool: c.update_theme_colors()
+        for c in self._card_pool:
+            c.update_theme_colors()
 
 
 class SwipeableCardsWrapper(FloatLayout):
@@ -651,7 +137,8 @@ class SwipeableCardsWrapper(FloatLayout):
         self._swipe_handled = False
 
     def on_touch_down(self, touch):
-        if not self.collide_point(*touch.pos): return super().on_touch_down(touch)
+        if not self.collide_point(*touch.pos):
+            return super().on_touch_down(touch)
         self._touch_start = touch.pos
         self._swipe_handled = False
         return super().on_touch_down(touch)
@@ -670,175 +157,28 @@ class SwipeableCardsWrapper(FloatLayout):
         return super().on_touch_move(touch)
 
     def on_touch_up(self, touch):
-        if self._touch_start is None: return super().on_touch_up(touch)
+        if self._touch_start is None:
+            return super().on_touch_up(touch)
         self._touch_start = None
         self._swipe_handled = False
         return super().on_touch_up(touch)
 
 
-class PaginationArrow(MDBoxLayout):
-    def __init__(self, icon_name, on_press=None, icon_color=None, width=None, **kwargs):
-        super().__init__(**kwargs)
-        self.orientation = 'vertical'
-        self.size_hint = (None, 1)
-        self.width = width if width else dp(40)
-        self.padding = [dp(2)] * 4
-        self.md_bg_color = [0, 0, 0, 0]
-        self._on_press = on_press
-        self._enabled = True
-        self._pressed = False
-
-        container = AnchorLayout(anchor_x='center', anchor_y='center', size_hint=(1, 1))
-        self.icon_widget = MDIcon(icon=icon_name, font_size=sp(22), theme_text_color="Custom",
-                                  text_color=icon_color if icon_color else [1, 1, 1, 1],
-                                  size_hint=(None, None), size=(dp(24), dp(24)))
-        container.add_widget(self.icon_widget)
-        self.add_widget(container)
-
-    def set_enabled(self, enabled):
-        self._enabled = enabled
-        self.opacity = 1.0 if enabled else 0.3
-
-    def set_color(self, color):
-        self.icon_widget.text_color = color
-
-    def on_touch_down(self, touch):
-        if not self.collide_point(*touch.pos): return super().on_touch_down(touch)
-        if not self._enabled: return True
-        self._pressed = True
-        touch.grab(self)
-        return True
-
-    def on_touch_up(self, touch):
-        if touch.grab_current is not self: return super().on_touch_up(touch)
-        touch.ungrab(self)
-        if self._pressed:
-            self._pressed = False
-            if self._enabled and self.collide_point(*touch.pos) and self._on_press: self._on_press()
-        return True
-
-
-class PaginationBar(MDBoxLayout):
-    def __init__(self, on_page_select=None, **kwargs):
-        super().__init__(**kwargs)
-        self.on_page_select = on_page_select
-        self.current_page_index = 0
-        self.total_pages = 1
-        self._last_total = None
-        self._last_per_page = None
-        self.orientation = 'horizontal'
-        self.size_hint = (None, None)
-        self.height = dp(48)
-        self.padding = [dp(4), 0, dp(4), 0]
-        self.spacing = dp(4)
-        self.md_bg_color = [0, 0, 0, 0]
-
-        self.jump_back_arrow = PaginationArrow("chevron-double-left", on_press=self._go_back_10, width=dp(36))
-        self.prev_arrow = PaginationArrow("chevron-left", on_press=self._go_prev_page, width=dp(36))
-        self.page_label = MDLabel(text="1", font_size=sp(16), halign="center", valign="middle",
-                                  theme_text_color="Custom", text_color=[1, 1, 1, 1], bold=True,
-                                  size_hint=(None, 1), width=dp(40))
-        self.next_arrow = PaginationArrow("chevron-right", on_press=self._go_next_page, width=dp(36))
-        self.jump_forward_arrow = PaginationArrow("chevron-double-right", on_press=self._go_forward_10, width=dp(36))
-
-        self.add_widget(self.jump_back_arrow)
-        self.add_widget(self.prev_arrow)
-        self.add_widget(self.page_label)
-        self.add_widget(self.next_arrow)
-        self.add_widget(self.jump_forward_arrow)
-
-        self._update_width()
-        self.update_theme_colors()
-
-    def on_touch_down(self, touch):
-        if self.parent is not None and self.parent.height < dp(10): return False
-        return super().on_touch_down(touch)
-
-    def _update_width(self):
-        self.width = (dp(4) + dp(4) + self.jump_back_arrow.width + self.spacing +
-                      self.prev_arrow.width + self.spacing + self.page_label.width +
-                      self.spacing + self.next_arrow.width + self.spacing + self.jump_forward_arrow.width)
-
-    def set_total(self, total_items, per_page, current_page=0, on_click=None):
-        if on_click: self.on_page_select = on_click
-        new_total_pages = max(1, (total_items + per_page - 1) // per_page)
-        if self._last_total == total_items and self._last_per_page == per_page and self.total_pages == new_total_pages:
-            self.set_current_page(current_page)
-            return
-        self._last_total = total_items
-        self._last_per_page = per_page
-        self.total_pages = new_total_pages
-        self.current_page_index = max(0, min(current_page, self.total_pages - 1))
-        self._apply_page()
-        self.update_theme_colors()
-
-    def set_current_page(self, page):
-        self.current_page_index = max(0, min(page, self.total_pages - 1))
-        self._apply_page()
-
-    def _apply_page(self):
-        self.page_label.text = str(self.current_page_index + 1)
-        digits = len(str(self.total_pages))
-        self.page_label.width = dp(12) * max(2, digits) + dp(4)
-        at_first = self.current_page_index == 0
-        at_last = self.current_page_index >= self.total_pages - 1
-        self.jump_back_arrow.set_enabled(not at_first)
-        self.prev_arrow.set_enabled(not at_first)
-        self.next_arrow.set_enabled(not at_last)
-        self.jump_forward_arrow.set_enabled(not at_last)
-        self._update_width()
-
-    def _go_back_10(self):
-        if self.current_page_index > 0:
-            self.current_page_index = max(0, self.current_page_index - 10)
-            self._apply_page()
-            if self.on_page_select: self.on_page_select(self.current_page_index)
-
-    def _go_prev_page(self):
-        if self.current_page_index > 0:
-            self.current_page_index -= 1
-            self._apply_page()
-            if self.on_page_select: self.on_page_select(self.current_page_index)
-
-    def _go_next_page(self):
-        if self.current_page_index < self.total_pages - 1:
-            self.current_page_index += 1
-            self._apply_page()
-            if self.on_page_select: self.on_page_select(self.current_page_index)
-
-    def _go_forward_10(self):
-        if self.current_page_index < self.total_pages - 1:
-            self.current_page_index = min(self.total_pages - 1, self.current_page_index + 10)
-            self._apply_page()
-            if self.on_page_select: self.on_page_select(self.current_page_index)
-
-    def update_theme_colors(self):
-        theme_id = settings_manager.theme
-        arrow_color = DictionaryColors.get_arrow_color(theme_id)
-        self.jump_back_arrow.set_color(arrow_color)
-        self.jump_forward_arrow.set_color(arrow_color)
-        self.prev_arrow.set_color(arrow_color)
-        self.next_arrow.set_color(arrow_color)
-        self.page_label.text_color = DictionaryColors.get_text_primary(theme_id)
-
-
-# ============ ОСНОВНОЙ ЭКРАН ============
 class DictionaryScreen(BaseScreen):
     MIN_PAGE_SIZE = 3
     MAX_PAGE_SIZE = 12
-    PAGINATION_HEIGHT = dp(48) + dp(1) + dp(2)
+    PAGINATION_HEIGHT = dp(40) + dp(2)
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.name = 'dictionary'
         self.current_letter = None
         self.is_search_mode = False
-
         self.current_language = self._get_dict_lang()
 
         self._all_terms = []
         self._page = 0
-        self._page_size = 6
+        self._page_size = 7
         self._page_size_locked = False
         self._last_window_size = None
         self._batch_size = 200
@@ -856,9 +196,11 @@ class DictionaryScreen(BaseScreen):
         self._last_display_key = None
         self._last_search_display_key = None
 
+        self.header_block = None
         self.search_bar = None
-        self._result_label = None
         self.dictionary_menu = None
+        self._counter_anchor = None
+        self.counter_bar = None
         self._hint_timer = None
         self.cards_container = None
         self._cards_wrapper = None
@@ -869,6 +211,8 @@ class DictionaryScreen(BaseScreen):
         self._search_pagination_bar = None
         self._pagination_container = None
         self._search_pagination_container = None
+        self._pagination_anchor = None
+        self._search_pagination_anchor = None
         self._loading_spinner = None
         self._loading_spinner_widget = None
         self._spinner_pending = False
@@ -876,10 +220,9 @@ class DictionaryScreen(BaseScreen):
         load_shared_icons_sync()
         self.init_ui()
         self.load_background()
-        logger.info('Экран словаря создан')
+        logger.info('Экран словаря создан (StudioDictionaryTermCard + StudioDictionaryHeaderBlock)')
 
     def _get_dict_lang(self):
-        """Маппинг: русский -> ru, все остальные -> en"""
         return 'ru' if settings_manager.language == 'ru' else 'en'
 
     def load_background(self):
@@ -891,7 +234,8 @@ class DictionaryScreen(BaseScreen):
         try:
             if HAS_ASSETS:
                 bg_data = load_asset_as_bytes("background_jpg")
-                if bg_data: self.texture = CoreImage(BytesIO(bg_data), ext="jpg").texture
+                if bg_data:
+                    self.texture = CoreImage(BytesIO(bg_data), ext="jpg").texture
         except Exception as e:
             logger.error(f'Ошибка фона: {e}')
         self.update_screen_background()
@@ -902,7 +246,8 @@ class DictionaryScreen(BaseScreen):
             self.bg_rect.size = self.size
 
     def update_screen_background(self):
-        if not hasattr(self, 'bg_color_inst'): return
+        if not hasattr(self, 'bg_color_inst'):
+            return
         theme_id = settings_manager.theme
         if theme_id == 'green':
             if self.texture:
@@ -920,15 +265,20 @@ class DictionaryScreen(BaseScreen):
 
     def update_theme_colors(self):
         self.update_screen_background()
-        if self.search_bar: self.search_bar.update_theme_colors()
-        if self.dictionary_menu: self.dictionary_menu.update_theme_colors()
-        if self._pagination_bar: self._pagination_bar.update_theme_colors()
-        if self._search_pagination_bar: self._search_pagination_bar.update_theme_colors()
-        if self._result_label: self._result_label.text_color = DictionaryColors.get_hint_color(settings_manager.theme)
-        if self.cards_container: self.cards_container.update_theme_colors()
+        if getattr(self, 'header_block', None):
+            self.header_block.update_theme_colors()
+        if self._pagination_bar:
+            self._pagination_bar.update_theme_colors()
+        if self._search_pagination_bar:
+            self._search_pagination_bar.update_theme_colors()
+        if getattr(self, 'counter_bar', None):
+            self.counter_bar.update_theme_colors()
+        if self.cards_container:
+            self.cards_container.update_theme_colors()
 
     def update_language(self):
-        if self.search_bar: self.search_bar.update_language()
+        if getattr(self, 'header_block', None):
+            self.header_block.update_language()
         new_lang = self._get_dict_lang()
         if self.current_language != new_lang:
             self.current_language = new_lang
@@ -942,8 +292,7 @@ class DictionaryScreen(BaseScreen):
                 self.cards_container.clear()
             self._hide_pagination()
             self._hide_result_label()
-
-        if self._result_label and self._result_label.opacity > 0:
+        if getattr(self, 'counter_bar', None) and self.counter_bar.opacity > 0:
             if self.is_search_mode:
                 self._update_search_result_label()
             elif self.current_letter and self._all_terms:
@@ -952,36 +301,50 @@ class DictionaryScreen(BaseScreen):
     def init_ui(self):
         main_layout = MDBoxLayout(orientation='vertical', spacing=0, size_hint=(1, 1))
         main_layout.add_widget(Widget(size_hint_y=None, height=layout_config.get_top_padding()))
-        padding = layout_config.get_content_padding()
+        pad_val = layout_config.get_content_padding()
+        padding = [pad_val, 0, pad_val, 0] if isinstance(pad_val, (int, float)) else list(pad_val)
 
-        # 1. АЛФАВИТ
-        menu_container = MDBoxLayout(orientation='vertical', size_hint=(1, None), height=dp(48),
-                                     md_bg_color=[0, 0, 0, 0], padding=[padding[0], 0, padding[2], dp(8)])
-        self.dictionary_menu = DictionaryMenu(on_letter_press=self.on_letter_press)
-        self.dictionary_menu.height = dp(40)
-        menu_container.add_widget(self.dictionary_menu)
-        main_layout.add_widget(menu_container)
+        # === ОБЪЕДИНЁННЫЙ СТУДИЙНЫЙ БЛОК: АЛФАВИТ + ПОИСК (идентично SongsScreen) ===
+        header_container = MDBoxLayout(
+            orientation='vertical',
+            size_hint=(1, None),
+            height=dp(114),
+            padding=[padding[0], dp(8), padding[2], dp(2)],
+        )
 
-        # 2. ПОИСК
-        search_container = MDBoxLayout(orientation='vertical', size_hint=(1, None), height=dp(48),
-                                       padding=[padding[0], 0, padding[2], 0])
-        self.search_bar = SearchBar(on_search=self.do_search, on_clear=self.clear_search)
-        search_container.add_widget(self.search_bar)
-        main_layout.add_widget(search_container)
-        main_layout.add_widget(Widget(size_hint_y=None, height=dp(4)))
+        self.header_block = StudioDictionaryHeaderBlock(
+            on_letter_press=self.on_letter_press,
+            on_search=self.do_search,
+            on_clear=self.clear_search,
+            current_language=self.current_language,
+            rus_tex=_shared_rus_flag_texture,
+            eng_tex=_shared_eng_flag_texture,
+        )
+        self.dictionary_menu = self.header_block
+        self.search_bar = self.header_block
+        header_container.add_widget(self.header_block)
+        main_layout.add_widget(header_container)
 
-        # 3. RESULT LABEL
-        self._result_label = MDLabel(text="", font_size=sp(12), halign="center", valign="middle",
-                                     size_hint_y=None, height=dp(24), theme_text_color="Custom",
-                                     text_color=DictionaryColors.get_hint_color(settings_manager.theme),
-                                     opacity=0, bold=True)
-        self._result_label.text_size = (Window.width, dp(24))
-        self._result_label.bind(width=lambda inst, val: setattr(inst, 'text_size', (val, dp(24))))
-        main_layout.add_widget(self._result_label)
+        # === ВЕРХНЯЯ LED-ПЛАШКА СЧЁТЧИКА "X | Y" ===
+        self._counter_anchor = FloatLayout(
+            size_hint=(1, None),
+            height=dp(32),
+        )
+        self.counter_bar = CounterBar(opacity=0)
+        self.counter_bar.pos_hint = {'center_x': 0.5, 'center_y': 0.5}
+        self._counter_anchor.add_widget(self.counter_bar)
+        self._counter_anchor.bind(
+            pos=lambda *a: self.counter_bar._redraw(),
+            size=lambda *a: self.counter_bar._redraw(),
+        )
+        main_layout.add_widget(self._counter_anchor)
 
-        # 4. КАРТОЧКИ
-        self._cards_wrapper = SwipeableCardsWrapper(on_swipe_up=self._on_swipe_up,
-                                                    on_swipe_down=self._on_swipe_down, size_hint=(1, 1))
+        # === КАРТОЧКИ ТЕРМИНОВ ===
+        self._cards_wrapper = SwipeableCardsWrapper(
+            on_swipe_up=self._on_swipe_up,
+            on_swipe_down=self._on_swipe_down,
+            size_hint=(1, 1),
+        )
         self._cards_wrapper.clip = True
         self._cards_top_offset = dp(6)
         self._cards_left_pad = padding[0]
@@ -990,14 +353,21 @@ class DictionaryScreen(BaseScreen):
         self.cards_container = PageCardsContainer()
         self.cards_container.max_cards = self._page_size
         self._cards_wrapper.add_widget(self.cards_container)
-        self._cards_wrapper.bind(size=lambda *a: self._update_cards_layout(len(self.cards_container.cards)),
-                                 pos=lambda *a: self._update_cards_layout(len(self.cards_container.cards)))
+        self._cards_wrapper.bind(
+            size=lambda *a: self._update_cards_layout(len(self.cards_container.cards)),
+            pos=lambda *a: self._update_cards_layout(len(self.cards_container.cards)),
+        )
         main_layout.add_widget(self._cards_wrapper)
 
-        # 5. ПАГИНАЦИЯ
-        self._pagination_container = MDBoxLayout(orientation='vertical', size_hint=(1, None), height=0,
-                                                 md_bg_color=[0, 0, 0, 0],
-                                                 padding=[padding[0], dp(0), padding[2], dp(0)])
+        # === СТУДИЙНАЯ КОНСОЛЬ ПАГИНАЦИИ (АЛФАВИТ) ===
+        self._pagination_container = MDBoxLayout(
+            orientation='vertical',
+            size_hint=(1, None),
+            height=0,
+            md_bg_color=[0, 0, 0, 0],
+            padding=[padding[0], dp(0), padding[2], dp(0)],
+        )
+        self._pagination_container.clip = True
         self._pagination_anchor = FloatLayout(size_hint=(1, 1))
         self._pagination_bar = PaginationBar(on_page_select=self._on_page_selected_from_bar)
         self._pagination_bar.pos_hint = {'center_x': 0.5, 'center_y': 0.5}
@@ -1005,10 +375,15 @@ class DictionaryScreen(BaseScreen):
         self._pagination_container.add_widget(self._pagination_anchor)
         main_layout.add_widget(self._pagination_container)
 
-        # 6. ПАГИНАЦИЯ ПОИСКА
-        self._search_pagination_container = MDBoxLayout(orientation='vertical', size_hint=(1, None), height=0,
-                                                        md_bg_color=[0, 0, 0, 0],
-                                                        padding=[padding[0], dp(0), padding[2], dp(0)])
+        # === СТУДИЙНАЯ КОНСОЛЬ ПАГИНАЦИИ (ПОИСК) ===
+        self._search_pagination_container = MDBoxLayout(
+            orientation='vertical',
+            size_hint=(1, None),
+            height=0,
+            md_bg_color=[0, 0, 0, 0],
+            padding=[padding[0], dp(0), padding[2], dp(0)],
+        )
+        self._search_pagination_container.clip = True
         self._search_pagination_anchor = FloatLayout(size_hint=(1, 1))
         self._search_pagination_bar = PaginationBar(on_page_select=self._on_search_page_selected)
         self._search_pagination_bar.pos_hint = {'center_x': 0.5, 'center_y': 0.5}
@@ -1016,43 +391,86 @@ class DictionaryScreen(BaseScreen):
         self._search_pagination_container.add_widget(self._search_pagination_anchor)
         main_layout.add_widget(self._search_pagination_container)
 
-        main_layout.add_widget(Widget(size_hint_y=None, height=layout_config.get_pagination_bottom_padding()))
+        bottom_padding = layout_config.get_bottom_nav_total_height() + dp(10)
+        main_layout.add_widget(Widget(size_hint_y=None, height=bottom_padding))
+
         self.clear_widgets()
         self.add_widget(main_layout)
         self.update_theme_colors()
+
         Clock.schedule_once(lambda dt: self._update_cards_layout(0), 0)
         Clock.schedule_once(lambda dt: self._recalc_page_size(force=True), 0.3)
 
     def _update_cards_layout(self, count):
-        if not self.cards_container or not self._cards_wrapper or self._cards_wrapper.height <= 1: return
-        self.cards_container.max_cards = self._page_size
+        if not self.cards_container or not self._cards_wrapper or self._cards_wrapper.height <= 1:
+            return
+
+        h_card = StaticTermCard.CARD_HEIGHT
+        spacing = dp(5)
+        avail_h = self._cards_wrapper.height - self._cards_top_offset * 2
+        max_fit = max(1, int((avail_h + spacing) / (h_card + spacing)))
+        effective_max = min(self._page_size, max_fit)
+        self.cards_container.max_cards = effective_max
+
         self.cards_container.x = self._cards_wrapper.x + self._cards_left_pad
-        self.cards_container.width = max(dp(50),
-                                         self._cards_wrapper.width - self._cards_left_pad - self._cards_right_pad)
-        n_total = self.cards_container.max_cards
-        self.cards_container.spacing = dp(4)
+        self.cards_container.width = max(
+            dp(50),
+            self._cards_wrapper.width - self._cards_left_pad - self._cards_right_pad,
+        )
+
+        visible_count = 0
+        for idx, card in enumerate(self.cards_container._card_pool):
+            if idx < effective_max and card.opacity > 0.5:
+                card.height = h_card
+                visible_count += 1
+            else:
+                card.height = 0
+                card.opacity = 0
+                card.disabled = True
+
+        self.cards_container.spacing = spacing
         self.cards_container.height = (
-                    n_total * StaticTermCard.CARD_HEIGHT + (n_total - 1) * self.cards_container.spacing)
-        try:
-            label_bottom = self._result_label.to_window(self._result_label.x, self._result_label.y, initial=False)[1]
-            wrapper_top = self._cards_wrapper.to_window(self._cards_wrapper.x, self._cards_wrapper.y, initial=False)[
-                              1] + self._cards_wrapper.height
-            self.cards_container.top = min(label_bottom - self._cards_top_offset, wrapper_top - self._cards_top_offset)
-        except Exception:
-            self.cards_container.top = self._cards_wrapper.top - self._cards_top_offset
+            visible_count * h_card + max(0, visible_count - 1) * spacing
+        ) if visible_count > 0 else 0
+
+        max_top = self._cards_wrapper.top - self._cards_top_offset
+        free_space = self._cards_wrapper.height - self.cards_container.height
+        if free_space >= self._cards_top_offset * 2:
+            self.cards_container.center_y = self._cards_wrapper.center_y
+            if self.cards_container.top > max_top:
+                self.cards_container.top = max_top
+        else:
+            self.cards_container.top = max_top
+
+        self.cards_container.do_layout()
 
     def _calc_page_size(self):
-        fixed_h = (layout_config.get_top_padding() + dp(48) + dp(48) + dp(4) + dp(24) +
-                   self._cards_top_offset + self.PAGINATION_HEIGHT + layout_config.get_pagination_bottom_padding())
+        bottom_pad = layout_config.get_bottom_nav_total_height() + dp(10)
+        min_edge_gap = self._cards_top_offset
+        fixed_h = (
+            layout_config.get_top_padding()
+            + dp(114)
+            + dp(32)
+            + min_edge_gap * 2
+            + self.PAGINATION_HEIGHT
+            + bottom_pad
+        )
         available_h = Window.height - fixed_h
-        if available_h <= 0: return self.MIN_PAGE_SIZE
-        return max(self.MIN_PAGE_SIZE, min(self.MAX_PAGE_SIZE, int(available_h / (StaticTermCard.CARD_HEIGHT + dp(4)))))
+        if available_h <= 0:
+            return self.MIN_PAGE_SIZE
+
+        spacing = dp(5)
+        card_step = StaticTermCard.CARD_HEIGHT + spacing
+        n = int((available_h + spacing) / card_step)
+        return max(self.MIN_PAGE_SIZE, min(self.MAX_PAGE_SIZE, n))
 
     def _recalc_page_size(self, force=False):
-        if self._page_size_locked and not force: return
+        if self._page_size_locked and not force:
+            return
         new_size = self._calc_page_size()
         if new_size == self._page_size:
-            if not self._page_size_locked: self._page_size_locked = True
+            if not self._page_size_locked:
+                self._page_size_locked = True
             return
         self._page_size = new_size
         self._page_size_locked = True
@@ -1064,9 +482,11 @@ class DictionaryScreen(BaseScreen):
         current_size = (Window.width, Window.height)
         if self._last_window_size is not None:
             old_w, old_h = self._last_window_size
-            if abs(old_w - current_size[0]) < dp(50) and abs(old_h - current_size[1]) < dp(50): return
+            if abs(old_w - current_size[0]) < dp(50) and abs(old_h - current_size[1]) < dp(50):
+                return
         self._last_window_size = current_size
-        if self._page_size_locked: Clock.schedule_once(lambda dt: self._recalc_on_rotation(), 0.3)
+        if self._page_size_locked:
+            Clock.schedule_once(lambda dt: self._recalc_on_rotation(), 0.3)
 
     def _recalc_on_rotation(self):
         new_size = self._calc_page_size()
@@ -1077,18 +497,24 @@ class DictionaryScreen(BaseScreen):
                 self._display_current_page()
 
     def _ensure_valid_page(self):
-        if self._total_terms <= 0: self._page = 0; return
+        if self._total_terms <= 0:
+            self._page = 0
+            return
         max_page = (self._total_terms - 1) // self._page_size
-        if self._page > max_page: self._page = max_page
+        if self._page > max_page:
+            self._page = max_page
 
     def _show_loading_spinner(self):
-        if self._loading_spinner or self._spinner_pending: return
+        if self._loading_spinner or self._spinner_pending:
+            return
         self._spinner_pending = True
 
         def _actually_show(dt):
-            if not self._spinner_pending: return
+            if not self._spinner_pending:
+                return
             self._spinner_pending = False
-            if self._loading_spinner: return
+            if self._loading_spinner:
+                return
             overlay = FloatLayout(size_hint=(1, 1))
             spinner = LoadingSpinner(text=get_text('loading', 'Загрузка'))
             spinner.pos_hint = {'center_x': 0.5, 'center_y': 0.5}
@@ -1096,8 +522,10 @@ class DictionaryScreen(BaseScreen):
             with overlay.canvas.before:
                 Color(*overlay_color)
                 rect = Rectangle(pos=overlay.pos, size=overlay.size)
-            overlay.bind(pos=lambda inst, val: setattr(rect, 'pos', val),
-                         size=lambda inst, val: setattr(rect, 'size', val))
+            overlay.bind(
+                pos=lambda inst, val: setattr(rect, 'pos', val),
+                size=lambda inst, val: setattr(rect, 'size', val),
+            )
             overlay.add_widget(spinner)
             spinner.start_animation()
             self._loading_spinner = overlay
@@ -1107,31 +535,42 @@ class DictionaryScreen(BaseScreen):
         Clock.schedule_once(_actually_show, 0.25)
 
     def _hide_loading_spinner(self):
-        if self._spinner_pending: self._spinner_pending = False
-        if not self._loading_spinner: return
+        if self._spinner_pending:
+            self._spinner_pending = False
+        if not self._loading_spinner:
+            return
         if self._loading_spinner_widget:
             self._loading_spinner_widget.stop_animation()
             self._loading_spinner_widget = None
-        if self._loading_spinner.parent: self._loading_spinner.parent.remove_widget(self._loading_spinner)
+        if self._loading_spinner.parent:
+            self._loading_spinner.parent.remove_widget(self._loading_spinner)
         self._loading_spinner = None
 
     def _on_swipe_up(self):
         if self.is_search_mode:
-            if not self._all_search_results: return
+            if not self._all_search_results:
+                return
             total_pages = (len(self._all_search_results) + self._page_size - 1) // self._page_size
-            if self._search_page < total_pages - 1: self._show_search_page(self._search_page + 1)
+            if self._search_page < total_pages - 1:
+                self._show_search_page(self._search_page + 1)
         else:
-            if self._total_terms <= 0: return
+            if self._total_terms <= 0:
+                return
             max_page = (self._total_terms - 1) // self._page_size
-            if self._page < max_page: self._load_page(self._page + 1)
+            if self._page < max_page:
+                self._load_page(self._page + 1)
 
     def _on_swipe_down(self):
         if self.is_search_mode:
-            if not self._all_search_results: return
-            if self._search_page > 0: self._show_search_page(self._search_page - 1)
+            if not self._all_search_results:
+                return
+            if self._search_page > 0:
+                self._show_search_page(self._search_page - 1)
         else:
-            if self._total_terms <= 0: return
-            if self._page > 0: self._load_page(self._page - 1)
+            if self._total_terms <= 0:
+                return
+            if self._page > 0:
+                self._load_page(self._page - 1)
 
     def _show_search_page(self, page_idx):
         if not self._all_search_results:
@@ -1145,8 +584,12 @@ class DictionaryScreen(BaseScreen):
         self._search_pagination_container.height = self.PAGINATION_HEIGHT
         self._search_pagination_container.opacity = 1
         self._search_pagination_container.disabled = False
-        self._search_pagination_bar.set_total(len(self._all_search_results), self._page_size, self._search_page,
-                                              on_click=self._on_search_page_selected)
+        self._search_pagination_bar.set_total(
+            len(self._all_search_results),
+            self._page_size,
+            self._search_page,
+            on_click=self._on_search_page_selected,
+        )
 
         first_term = page_slice[0]['id'] if page_slice else 0
         display_key = (self._search_page, len(page_slice), first_term, self._page_size)
@@ -1155,42 +598,58 @@ class DictionaryScreen(BaseScreen):
             self._last_search_display_key = display_key
 
         self._update_search_result_label()
-        dictionary_state.save(
-            {'is_search_mode': True, 'query': self.search_bar.current_query, 'search_page': self._search_page})
+        dictionary_state.save({
+            'is_search_mode': True,
+            'query': self.search_bar.current_query if self.search_bar else "",
+            'search_page': self._search_page,
+        })
+
+        Clock.schedule_once(lambda dt: self._update_cards_layout(len(page_slice)), 0)
+        Clock.schedule_once(lambda dt: self._update_cards_layout(len(page_slice)), 0.15)
 
     def _update_search_result_label(self):
+        if not getattr(self, 'counter_bar', None):
+            return
         if not self._all_search_results:
             self._hide_result_label()
             return
         end = min((self._search_page + 1) * self._page_size, len(self._all_search_results))
-        self._show_result_label(
-            f"{get_text('found_terms', 'Найдено')}: {end} {get_text('of', 'из')} {len(self._all_search_results)}")
+        self.counter_bar.set_counts(end, len(self._all_search_results))
+        self.counter_bar.opacity = 1
+        if getattr(self, '_counter_anchor', None):
+            self._counter_anchor.do_layout()
+            self.counter_bar._redraw()
 
     def _hide_search_pagination(self):
-        if not self._search_pagination_container: return
+        if not self._search_pagination_container:
+            return
         self._search_pagination_container.height = 0
         self._search_pagination_container.opacity = 0
         self._search_pagination_container.disabled = True
 
     def _on_search_page_selected(self, page_index):
-        if page_index == self._search_page: return
+        if page_index == self._search_page:
+            return
         self._show_search_page(page_index)
 
     def _hide_pagination(self):
-        if not self._pagination_container: return
+        if not self._pagination_container:
+            return
         self._pagination_container.height = 0
         self._pagination_container.opacity = 0
         self._pagination_container.disabled = True
 
     def _show_pagination_bar(self):
-        if not self._pagination_bar: return
+        if not self._pagination_bar:
+            return
         self._pagination_container.height = self.PAGINATION_HEIGHT
         self._pagination_container.opacity = 1
         self._pagination_container.disabled = False
         self._pagination_bar.set_total(max(self._total_terms, 1), self._page_size, self._page)
 
     def _on_page_selected_from_bar(self, page_index):
-        if page_index == self._page: return
+        if page_index == self._page:
+            return
         self._load_page(page_index)
 
     def _is_page_cached(self, cache, page):
@@ -1198,20 +657,24 @@ class DictionaryScreen(BaseScreen):
         total = cache['total']
         end = min(start + self._page_size, total) if total else start + self._page_size
         for idx in range(start, end):
-            if idx not in cache['items']: return False
+            if idx not in cache['items']:
+                return False
         return True
 
     def _build_page_slice(self, cache, page):
         start = page * self._page_size
         end = start + self._page_size
         total = cache['total']
-        if total: end = min(end, total)
+        if total:
+            end = min(end, total)
         return [cache['items'][i] for i in range(start, end) if i in cache['items']]
 
     def _load_page(self, page):
-        if not self.current_letter: return
+        if not self.current_letter:
+            return
         cache = self._terms_cache.get(self.current_letter)
-        if cache is None: return
+        if cache is None:
+            return
         if cache.get('failed'):
             self._load_batch(letter=self.current_letter, batch_offset=0, target_page=page)
             return
@@ -1247,7 +710,8 @@ class DictionaryScreen(BaseScreen):
         self._show_loading_spinner()
 
         def _on_success(data):
-            if my_token != self._load_token: return
+            if my_token != self._load_token:
+                return
             if isinstance(data, dict) and data.get('error'):
                 self._batch_loading = False
                 self._hide_loading_spinner()
@@ -1255,10 +719,12 @@ class DictionaryScreen(BaseScreen):
                 self.cards_container.clear()
                 self._show_result_label("Нет ответа от сервера. Проверьте интернет.", is_error=True)
                 return
+
             try:
                 self._batch_loading = False
                 cache['failed'] = False
-                if not isinstance(data, dict): data = {"terms": [], "total": 0}
+                if not isinstance(data, dict):
+                    data = {"terms": [], "total": 0}
                 terms = data.get('terms', []) or []
                 total = data.get('total', 0) or 0
 
@@ -1271,14 +737,19 @@ class DictionaryScreen(BaseScreen):
 
                 for i, a in enumerate(terms):
                     if isinstance(a, dict):
-                        cache['items'][batch_offset + i] = {'id': a.get('id', 0), 'name': a.get('name', '')}
-                if total > 0: cache['total'] = total
+                        cache['items'][batch_offset + i] = {
+                            'id': a.get('id', 0),
+                            'name': a.get('name', ''),
+                        }
+                if total > 0:
+                    cache['total'] = total
                 cache['batches'].add(batch_offset)
                 self._total_terms = cache['total']
 
                 show_page = self._pending_page
                 self._pending_page = None
-                if show_page is None: show_page = target_page
+                if show_page is None:
+                    show_page = target_page
                 self._page = show_page
                 self._ensure_valid_page()
 
@@ -1291,6 +762,7 @@ class DictionaryScreen(BaseScreen):
                     batch_offset2 = (self._page * self._page_size) // self._batch_size * self._batch_size
                     self._load_batch(letter=letter, batch_offset=batch_offset2, target_page=self._page)
                     return
+
                 self._hide_loading_spinner()
                 self._all_terms = self._build_page_slice(cache, self._page)
                 Clock.schedule_once(lambda dt: self._display_current_page(), 0)
@@ -1302,15 +774,22 @@ class DictionaryScreen(BaseScreen):
                 self._show_result_label("Ошибка загрузки", is_error=True)
 
         def _on_error(req, err):
-            if my_token != self._load_token: return
+            if my_token != self._load_token:
+                return
             self._batch_loading = False
             self._pending_page = None
             self._hide_loading_spinner()
             cache['failed'] = True
             self._show_retry_error(letter)
 
-        api.get_terms_by_letter(letter=letter, lang=self.current_language, limit=self._batch_size,
-                                offset=batch_offset, on_success=_on_success, on_failure=_on_error)
+        api.get_terms_by_letter(
+            letter=letter,
+            lang=self.current_language,
+            limit=self._batch_size,
+            offset=batch_offset,
+            on_success=_on_success,
+            on_failure=_on_error,
+        )
 
     def _show_retry_error(self, letter):
         self.cards_container.clear()
@@ -1353,33 +832,45 @@ class DictionaryScreen(BaseScreen):
 
     def on_letter_press(self, letter):
         self._load_token += 1
-        if self.dictionary_menu: self.dictionary_menu.set_current_letter(letter)
+        self._search_token = str(time.time())
+        if self.dictionary_menu:
+            self.dictionary_menu.set_current_letter(letter)
         self.is_search_mode = False
-        if self.search_bar and self.search_bar.search_field.text: self.search_bar.clear()
+        if self.search_bar and self.search_bar.search_field.text:
+            self.search_bar.clear()
+        self._hide_search_pagination()
+        self._recalc_page_size(force=True)
         self._last_display_key = None
+        if self.cards_container:
+            self.cards_container.clear()
         self._load_terms(letter)
 
     # ---------- ПОИСК ----------
+
     def do_search(self, query):
         query = query.strip()
         if len(query) < 2:
             self._show_temporary_hint(get_text('min_chars'), 1.5)
             return
-
         self.current_language = self._get_dict_lang()
-
         self.is_search_mode = True
         self.current_letter = None
-        if self.dictionary_menu: self.dictionary_menu.set_current_letter(None)
+        if self.dictionary_menu:
+            self.dictionary_menu.set_current_letter(None)
+
         self._hide_pagination()
         self._hide_search_pagination()
         self._hide_result_label()
+        if self.cards_container:
+            self.cards_container.clear()
+        self._recalc_page_size(force=True)
 
         self._search_token = str(time.time())
         token = self._search_token
         self._search_in_progress = True
         self._last_search_display_key = None
         dictionary_state.save({'is_search_mode': True, 'query': query, 'search_page': 0})
+
         self._show_loading_spinner()
 
         def _on_success(res):
@@ -1388,11 +879,17 @@ class DictionaryScreen(BaseScreen):
         def _on_failure(req, err):
             Clock.schedule_once(lambda dt: self._on_search_failed(req, err, token), 0)
 
-        api.search_terms(query=query, lang=self.current_language, limit=100, on_success=_on_success,
-                         on_failure=_on_failure)
+        api.search_terms(
+            query=query,
+            lang=self.current_language,
+            limit=100,
+            on_success=_on_success,
+            on_failure=_on_failure,
+        )
 
     def _on_search_success(self, results, token):
-        if token != self._search_token: return
+        if token != self._search_token:
+            return
         self._search_in_progress = False
         self._hide_loading_spinner()
 
@@ -1404,22 +901,26 @@ class DictionaryScreen(BaseScreen):
             return
 
         raw = results.get('results', []) if isinstance(results, dict) else (
-            results if isinstance(results, list) else [])
-        self._all_search_results = [{'id': r.get('id', 0), 'name': r.get('name', '')} for r in raw if
-                                    isinstance(r, dict)]
+            results if isinstance(results, list) else []
+        )
+        self._all_search_results = [
+            {'id': r.get('id', 0), 'name': r.get('name', '')}
+            for r in raw if isinstance(r, dict)
+        ]
         self._search_page = 0
         self._last_search_display_key = None
 
         if not self._all_search_results:
             self.cards_container.clear()
-            self._hide_result_label()
-            self._show_result_label(get_text('nothing_found', 'Ничего не найдено'))
             self._hide_search_pagination()
+            self._show_result_label(get_text('nothing_found', 'Ничего не найдено'))
         else:
+            self._recalc_page_size(force=True)
             self._show_search_page(0)
 
     def _on_search_failed(self, req, error, token):
-        if token != self._search_token: return
+        if token != self._search_token:
+            return
         self._search_in_progress = False
         self._hide_loading_spinner()
         self._all_search_results = []
@@ -1439,8 +940,10 @@ class DictionaryScreen(BaseScreen):
         self._hide_pagination()
         self._hide_search_pagination()
         self.current_letter = None
-        if self.dictionary_menu: self.dictionary_menu.set_current_letter(None)
+        if self.dictionary_menu:
+            self.dictionary_menu.set_current_letter(None)
         self.cards_container.clear()
+        self._recalc_page_size(force=True)
 
     def _display_current_page(self):
         self._hide_loading_spinner()
@@ -1451,24 +954,27 @@ class DictionaryScreen(BaseScreen):
             self._hide_pagination()
             return
         self._hide_empty()
+
         self._show_pagination_bar()
 
         terms_to_show = self._all_terms[:self._page_size]
+
         first_term = terms_to_show[0].get('id', '') if terms_to_show else ''
         display_key = (self.current_letter, self._page, len(terms_to_show), first_term, self._page_size)
         if self._last_display_key != display_key:
             self.cards_container.set_terms(terms_to_show, self.on_term_selected)
             self._last_display_key = display_key
 
-        current_count = min((self._page + 1) * self._page_size, self._total_terms)
-        self._show_result_label(
-            f"{get_text('terms_by_letter', 'Термины')}: {current_count} {get_text('of', 'из')} {self._total_terms}")
+        self._update_result_label_for_letter()
         self.save_current_state()
+
         Clock.schedule_once(lambda dt: self._update_cards_layout(len(terms_to_show)), 0)
+        Clock.schedule_once(lambda dt: self._update_cards_layout(len(terms_to_show)), 0.15)
 
     def _show_temporary_hint(self, text, duration=1.5):
         self._show_result_label(text)
-        if self._hint_timer: Clock.unschedule(self._hint_timer)
+        if self._hint_timer:
+            Clock.unschedule(self._hint_timer)
         self._hint_timer = Clock.schedule_once(lambda dt: self._restore_hint(), duration)
 
     def _restore_hint(self):
@@ -1477,20 +983,20 @@ class DictionaryScreen(BaseScreen):
             self._update_result_label_for_letter()
         elif self._all_search_results:
             self._update_search_result_label()
-        elif self._result_label:
+        elif getattr(self, 'counter_bar', None):
             self._hide_result_label()
 
     def _show_result_label(self, text, is_error=False):
-        if self._result_label:
-            self._result_label.text = text
-            self._result_label.opacity = 1
-            self._result_label.text_color = [0.8, 0.3, 0.3, 1] if is_error else DictionaryColors.get_hint_color(
-                settings_manager.theme)
+        if getattr(self, 'counter_bar', None):
+            self.counter_bar.set_status(text, is_error=is_error)
+            self.counter_bar.opacity = 1
+            if getattr(self, '_counter_anchor', None):
+                self._counter_anchor.do_layout()
+                self.counter_bar._redraw()
 
     def _hide_result_label(self):
-        if self._result_label:
-            self._result_label.text = ""
-            self._result_label.opacity = 0
+        if getattr(self, 'counter_bar', None):
+            self.counter_bar.opacity = 0
 
     def _show_empty(self, text=None):
         self._show_result_label(text or get_text('no_terms_for_letter', 'Нет терминов на эту букву'))
@@ -1511,7 +1017,8 @@ class DictionaryScreen(BaseScreen):
 
     def restore_state(self):
         saved = dictionary_state.get(allow_stale=True)
-        if not saved: return False
+        if not saved:
+            return False
         try:
             self.current_letter = saved.get('current_letter')
             self.is_search_mode = saved.get('is_search_mode', False)
@@ -1527,12 +1034,12 @@ class DictionaryScreen(BaseScreen):
                 query = saved.get('query', '')
                 if query:
                     self.search_bar.set_text(query)
-                    if self._all_search_results:
-                        self._show_search_page(self._search_page)
-                        return True
-                    else:
-                        self.do_search(query)
-                        return True
+                if self._all_search_results:
+                    self._show_search_page(self._search_page)
+                    return True
+                else:
+                    self.do_search(query)
+                    return True
 
             if self.current_letter and self.current_letter in self._terms_cache:
                 cache = self._terms_cache[self.current_letter]
@@ -1556,10 +1063,15 @@ class DictionaryScreen(BaseScreen):
             return False
 
     def _update_result_label_for_letter(self):
+        if not getattr(self, 'counter_bar', None):
+            return
         if self.current_letter and self._all_terms:
             current_count = min((self._page + 1) * self._page_size, self._total_terms)
-            self._show_result_label(
-                f"{get_text('terms_by_letter', 'Термины')}: {current_count} {get_text('of', 'из')} {self._total_terms}")
+            self.counter_bar.set_counts(current_count, self._total_terms)
+            self.counter_bar.opacity = 1
+            if getattr(self, '_counter_anchor', None):
+                self._counter_anchor.do_layout()
+                self.counter_bar._redraw()
 
     def on_pre_leave(self):
         self.save_current_state()
@@ -1594,6 +1106,7 @@ class DictionaryScreen(BaseScreen):
                 pass
 
             if self._last_search_display_key is not None and self.is_search_mode:
+                self._show_search_page(self._search_page)
                 return
 
             restored = self.restore_state()
@@ -1609,3 +1122,4 @@ class DictionaryScreen(BaseScreen):
         if hasattr(self, '_hint_timer') and self._hint_timer:
             Clock.unschedule(self._hint_timer)
             self._hint_timer = None
+        self._hide_loading_spinner()
