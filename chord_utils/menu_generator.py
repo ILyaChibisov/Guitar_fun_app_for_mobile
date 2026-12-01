@@ -242,15 +242,42 @@ def generate_chord_icon_png(icon_name):
             fill=W,
         )
 
-    elif icon_name == "rotate_land":
-        # Поворот в ландшафт
-        d.rounded_rectangle([cx - 166, cy - 98, cx + 166, cy + 98], radius=26, outline=W, width=22)
-        d.ellipse([cx + 128, cy - 14, cx + 152, cy + 14], fill=W)
 
-    elif icon_name == "rotate_port":
-        # Поворот в портрет
-        d.rounded_rectangle([cx - 98, cy - 166, cx + 98, cy + 166], radius=26, outline=W, width=22)
-        d.ellipse([cx - 14, cy + 128, cx + 14, cy + 152], fill=W)
+    elif icon_name in ("rotate_land", "rotate_port"):
+        # Двухтелефонная иконка поворота экрана (вертикальный + горизонтальный смартфон и дуговая стрелка)
+        stroke = 24
+        rad = 26
+        # 1. Задний вертикальный смартфон (слева сверху)
+        vx1, vy1 = cx - 180, cy - 180
+        vx2, vy2 = cx - 8, cy + 124
+        d.rounded_rectangle([vx1, vy1, vx2, vy2], radius=rad, outline=W, width=stroke)
+        # Верхний динамик вертикального телефона
+        d.line([(vx1 + 64, vy1 + 36), (vx2 - 64, vy1 + 36)], fill=W, width=18)
+        # 2. Передний горизонтальный смартфон (справа снизу) с очисткой фона под ним
+        hx1, hy1 = cx - 128, cy + 8
+        hx2, hy2 = cx + 180, cy + 180
+        pad_cut = 16
+        d.rounded_rectangle(
+            [hx1 - pad_cut, hy1 - pad_cut, hx2 + pad_cut, hy2 + pad_cut],
+            radius=rad + 10,
+            fill=T,
+        )
+
+        d.rounded_rectangle([hx1, hy1, hx2, hy2], radius=rad, outline=W, width=stroke)
+        # Правый динамик горизонтального телефона
+        d.line([(hx2 - 36, hy1 + 64), (hx2 - 36, hy2 - 64)], fill=W, width=18)
+        # 3. Дуговая двусторонняя стрелка в правом верхнем углу
+        arc_box = [cx - 48, cy - 156, cx + 156, cy + 48]
+        d.arc(arc_box, start=282, end=348, fill=W, width=22)
+        # Верхний левый наконечник стрелки (указывает влево-вверх)
+        # Верхний левый наконечник стрелки (указывает влево-вверх)
+        tip1 = (cx + 34, cy - 154)
+        d.line([tip1, (tip1[0] + 34, tip1[1] - 24)], fill=W, width=20)
+        d.line([tip1, (tip1[0] + 28, tip1[1] + 32)], fill=W, width=20)
+        # Нижний правый наконечник стрелки (указывает вниз-вправо)
+        tip2 = (cx + 154, cy - 34)
+        d.line([tip2, (tip2[0] - 32, tip2[1] - 28)], fill=W, width=20)
+        d.line([tip2, (tip2[0] + 24, tip2[1] - 34)], fill=W, width=20)
 
     return img.resize((OUT, OUT), Image.LANCZOS)
 
