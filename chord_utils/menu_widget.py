@@ -845,7 +845,7 @@ class StudioGriffCard(MDBoxLayout):
         self.orientation = "vertical"
         self.size_hint = (1, 1)
         # Верхний отступ dp(18) полностью помещает верхний LED-шильдик внутрь ниши симметрично нижнему
-        self.padding = [dp(22), dp(22), dp(22), dp(14)]
+        self.padding = [dp(22), dp(18), dp(22), dp(16)]
         self.spacing = dp(0)
 
         if StudioGriffCard._bg_dark_tex is None:

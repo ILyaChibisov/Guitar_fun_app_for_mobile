@@ -283,19 +283,18 @@ class SwipeContainer(MDBoxLayout):
         self._alt_fade_anim = None
 
         self.orientation = 'vertical'
-        self.size_hint = (1, None)
-        self.height = dp(460)
+        self.size_hint = (1, 1)
         self.md_bg_color = [0, 0, 0, 0]
-        self.spacing = 0
+        self.spacing = dp(2)
 
         if self.show_name:
             self.chord_name_card = AnchorLayout(
                 anchor_x='center',
-                anchor_y='bottom',
+                anchor_y='center',
                 size_hint=(1, None),
-                height=dp(40),
-                padding=[0, dp(4), 0, dp(2)],
+                height=dp(36),
             )
+
             self.chord_name_badge = StudioChordNameBadge(
                 badge_height=dp(34),
                 font_size=sp(18),
@@ -2167,18 +2166,16 @@ class BaseChordsScreen(BaseScreen):
 
     def _update_griff_size(self, *args):
         with perf('chords.update_griff_size', log_every=False):
-            if hasattr(self, 'swipe_container') and self.swipe_container:
+            if hasattr(self, 'griff_card_wrapper') and self.griff_card_wrapper:
                 window_width = Window.width
                 available_width = window_width - dp(76)
                 griff_height = available_width * 0.48
                 min_height = dp(195)
                 max_height = window_width * 0.6
                 griff_height = max(min_height, min(griff_height, max_height))
-                new_height = int(griff_height) + dp(120)
                 self._griff_height = int(griff_height)
-                if abs(self.swipe_container.height - new_height) > 0.5:
-                    self.swipe_container.height = new_height
-                if hasattr(self, 'griff_card_wrapper') and self.griff_card_wrapper:
+                new_height = int(griff_height) + dp(124)
+                if abs(self.griff_card_wrapper.height - new_height) > 0.5:
                     self.griff_card_wrapper.height = new_height
 
     def _variants_equal(self, a, b):
