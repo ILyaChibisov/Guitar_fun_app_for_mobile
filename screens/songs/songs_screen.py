@@ -1528,20 +1528,28 @@ class SongsScreen(BaseScreen):
                     self.manager.current = 'song_detail'
 
     def on_letter_press(self, letter):
-        with perf('songs.action.on_letter_press', log_every=False):
-            self._load_token += 1
-
-            if self.songs_menu:
-                self.songs_menu.set_current_letter(letter)
-
+        with perf('songs.action.on_letter_press'):
+            self._search_request_id += 1
             self.is_search_mode = False
             self.current_artist = None
 
-            if self.search_bar and self.search_bar.search_field.text:
+            if self.search_bar:
                 self.search_bar.clear()
+            songs_state.invalidate_search()
 
-            self._last_display_key = None
+            self._hide_search_pagination()
             self._recalc_page_size(force=True)
+
+            self.current_letter = letter
+            if self.songs_menu:
+                self.songs_menu.set_current_letter(letter)
+
+            self._page = 0
+            self._last_display_key = None
+
+            if self.cards_container:
+                self.cards_container.clear()
+
             self._load_artists(letter)
 
     def on_artist_selected(self, artist, songs_count):
