@@ -163,11 +163,10 @@ class StudioGearGuitarLoader(Widget):
                     size=(guitar_s, guitar_s),
                 )
                 PopMatrix()
-class StudioLoadingBadge(Widget):
-    """3D-гранёная надпись ЗАГРУЗКА / LOADING в стиле StudioFuturisticLogo с неоном и бликом."""
 
-    shine_pos = NumericProperty(-0.3)
-    glow_pulse = NumericProperty(0.65)
+class StudioLoadingBadge(Widget):
+    """Статичная 3D-гранёная надпись ЗАГРУЗКА / LOADING без бликов и чёрных рамок."""
+
     accent_color = ListProperty([0.22, 0.96, 0.52, 1.0])
 
     _loaded = False
@@ -177,7 +176,6 @@ class StudioLoadingBadge(Widget):
         super().__init__(**kwargs)
         self.size_hint = (0.64, None)
         self.height = dp(38)
-        self._pulse_anim = None
 
         if not StudioLoadingBadge._loaded:
             def _load(b64_str):
@@ -193,39 +191,12 @@ class StudioLoadingBadge(Widget):
             }
             StudioLoadingBadge._loaded = True
 
-        self.bind(
-            pos=self._redraw,
-            size=self._redraw,
-            shine_pos=self._redraw,
-            glow_pulse=self._redraw,
-            accent_color=self._redraw,
-        )
+        self.bind(pos=self._redraw, size=self._redraw, accent_color=self._redraw)
         self.update_theme_colors()
 
     def update_theme_colors(self):
         self.accent_color = StudioGearGuitarLoader._get_theme_accent(settings_manager.theme)
         self._redraw()
-
-    def start_animation(self):
-        self.stop_animation()
-        self._pulse_anim = (
-            Animation(glow_pulse=1.0, duration=1.1, t="in_out_sine")
-            + Animation(glow_pulse=0.45, duration=1.1, t="in_out_sine")
-        )
-        self._pulse_anim.repeat = True
-        self._pulse_anim.start(self)
-        self.trigger_shine()
-
-    def stop_animation(self):
-        if self._pulse_anim is not None:
-            self._pulse_anim.cancel(self)
-            self._pulse_anim = None
-        Animation.cancel_all(self, "shine_pos")
-
-    def trigger_shine(self):
-        Animation.cancel_all(self, "shine_pos")
-        self.shine_pos = -0.25
-        Animation(shine_pos=1.25, duration=0.85, t="in_out_cubic").start(self)
 
     def _redraw(self, *args):
         self.canvas.clear()
@@ -248,34 +219,15 @@ class StudioLoadingBadge(Widget):
 
         x = self.center_x - draw_w * 0.5
         y = self.center_y - draw_h * 0.5
-
         r, g, b, _ = self.accent_color
-        gp = float(self.glow_pulse)
 
         with self.canvas:
-            # 1. Неоновый ореол вокруг букв в цвет темы
-            Color(r, g, b, (0.28 if is_light else 0.42) * gp)
-            for dx, dy in ((-dp(1.5), 0), (dp(1.5), 0), (0, -dp(1.5)), (0, dp(1.5))):
+            # Мягкий статичный неоновый контур в цвет темы
+            Color(r, g, b, 0.24 if is_light else 0.34)
+            for dx, dy in ((-dp(1.2), 0), (dp(1.2), 0), (0, -dp(1.2)), (0, dp(1.2))):
                 Rectangle(texture=mask_tex, pos=(x + dx, y + dy), size=(draw_w, draw_h))
 
-            # 2. 3D-гранёный металлический текст
+            # Объёмный 3D-текст без трафарета и бликов
             Color(1, 1, 1, 1)
             Rectangle(texture=face_tex, pos=(x, y), size=(draw_w, draw_h))
 
-            # 3. Световой блик, бегущий по буквам через трафарет маски
-            sp_val = float(self.shine_pos)
-            if -0.2 <= sp_val <= 1.2:
-                StencilPush()
-                Color(1, 1, 1, 1)
-                Rectangle(texture=mask_tex, pos=(x, y), size=(draw_w, draw_h))
-                StencilUse()
-
-                beam_w = draw_w * 0.16
-                beam_x = x + sp_val * draw_w - beam_w * 0.5
-                Color(1, 1, 1, 0.48)
-                Rectangle(pos=(beam_x, y), size=(beam_w, draw_h))
-
-                StencilUnUse()
-                Color(1, 1, 1, 0)
-                Rectangle(texture=mask_tex, pos=(x, y), size=(draw_w, draw_h))
-                StencilPop()
