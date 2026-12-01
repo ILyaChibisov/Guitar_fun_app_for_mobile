@@ -1,0 +1,297 @@
+# splash_utils/splash_generator.py
+import base64
+import io
+import math
+import os
+import random
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUTPUT_DIR = os.path.join(BASE_DIR, "data", "splash")
+
+
+def _add_brushed_metal_grain(img, strength=5):
+    """Горизонтальная шлифовка металла."""
+    w, h = img.size
+    rng = random.Random(2026)
+    grain = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    g_draw = ImageDraw.Draw(grain)
+    for y in range(h):
+        delta = rng.randint(-strength, strength)
+        if delta > 0:
+            g_draw.line([(0, y), (w - 1, y)], fill=(255, 255, 255, delta))
+        elif delta < 0:
+            g_draw.line([(0, y), (w - 1, y)], fill=(0, 0, 0, -delta))
+    return Image.alpha_composite(img, grain)
+
+
+def _stylize_metallic_sprite(alpha_mask, light_theme=False):
+    """Окрашивает маску в объёмный шлифованный металл с верхней световой фаской."""
+    W, H = alpha_mask.size
+    metal = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    m_draw = ImageDraw.Draw(metal)
+
+    for y in range(H):
+        t = y / max(1, H - 1)
+        if light_theme:
+            if t < 0.36:
+                v = int(128 - 44 * (t / 0.36))
+            elif t < 0.64:
+                v = int(84 - 38 * ((t - 0.36) / 0.28))
+            else:
+                v = int(46 + 44 * ((t - 0.64) / 0.36))
+        else:
+            if t < 0.34:
+                v = int(252 - 36 * (t / 0.34))
+            elif t < 0.54:
+                v = int(216 - 82 * ((t - 0.34) / 0.20))
+            elif t < 0.78:
+                v = int(134 + 68 * ((t - 0.54) / 0.24))
+            else:
+                v = int(202 - 42 * ((t - 0.78) / 0.22))
+        m_draw.line([(0, y), (W - 1, y)], fill=(v, v + 2, v + 5, 255))
+
+    metal = _add_brushed_metal_grain(metal, strength=5)
+    out = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    out.paste(metal, (0, 0), alpha_mask)
+
+    shifted_down = Image.new("L", (W, H), 0)
+    shifted_down.paste(alpha_mask, (0, 8))
+    top_rim = ImageChops.subtract(alpha_mask, shifted_down)
+
+    rim_layer = Image.new("RGBA", (W, H), (255, 255, 255, 215 if not light_theme else 175))
+    rim_comp = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    rim_comp.paste(rim_layer, (0, 0), top_rim)
+    return Image.alpha_composite(out, rim_comp)
+
+
+def generate_inner_guitar_png():
+    """Генерирует 4x SSAA металлическую акустическую гитару для центра шкалы."""
+    OUT = 220
+    SS = 4
+    S = OUT * SS
+    cx, cy = S // 2, S // 2
+    W = 255
+    T = 0
+
+    g = Image.new("L", (S, S), 0)
+    gd = ImageDraw.Draw(g)
+
+    gd.ellipse([cx - 175, cy + 16, cx + 175, cy + 334], fill=W)
+    gd.ellipse([cx - 134, cy - 128, cx + 134, cy + 124], fill=W)
+    gd.rectangle([cx - 118, cy - 14, cx + 118, cy + 144], fill=W)
+    gd.ellipse([cx - 224, cy - 34, cx - 106, cy + 90], fill=T)
+    gd.ellipse([cx + 106, cy - 34, cx + 224, cy + 90], fill=T)
+
+    gd.rectangle([cx - 26, cy - 356, cx + 26, cy - 108], fill=W)
+    gd.rounded_rectangle([cx - 42, cy - 448, cx + 42, cy - 340], radius=16, fill=W)
+    for peg_y in (cy - 424, cy - 392, cy - 358):
+        gd.rounded_rectangle([cx - 66, peg_y - 8, cx - 38, peg_y + 8], radius=5, fill=W)
+        gd.rounded_rectangle([cx + 38, peg_y - 8, cx + 66, peg_y + 8], radius=5, fill=W)
+
+    gd.ellipse([cx - 54, cy - 48, cx + 54, cy + 56], fill=T)
+    gd.ellipse([cx - 38, cy - 32, cx + 38, cy + 40], fill=W)
+    gd.ellipse([cx - 26, cy - 20, cx + 26, cy + 28], fill=T)
+    gd.rounded_rectangle([cx - 80, cy + 178, cx + 80, cy + 210], radius=10, fill=T)
+
+    rotated_mask = g.rotate(-38, resample=Image.BICUBIC, center=(cx, cy))
+
+    guitar_dark = _stylize_metallic_sprite(rotated_mask, light_theme=False).resize((OUT, OUT), Image.LANCZOS)
+    guitar_light = _stylize_metallic_sprite(rotated_mask, light_theme=True).resize((OUT, OUT), Image.LANCZOS)
+    return guitar_dark, guitar_light
+
+
+def _draw_angled_block_text(draw, word, x0, y0, cw, ch, t, cut, fill=255):
+    """Рисует гранёные техно-буквы для ЗАГРУЗКА и LOADING в том же стиле, что и GUITARFANS."""
+    step = cw + int(cw * 0.24)
+    mid_y = y0 + ch // 2
+    mid_x = x0 + cw // 2
+
+    def bar_h(x1, y1, x2, y2, c_tl=0, c_tr=0, c_bl=0, c_br=0):
+        pts = [
+            (x1 + c_tl, y1),
+            (x2 - c_tr, y1),
+            (x2, y1 + c_tr),
+            (x2, y2 - c_br),
+            (x2 - c_br, y2),
+            (x1 + c_bl, y2),
+            (x1, y2 - c_bl),
+            (x1, y1 + c_tl),
+        ]
+        draw.polygon(pts, fill=fill)
+
+    for idx, ch_let in enumerate(word):
+        x = x0 + idx * step
+        rx = x + cw
+        by = y0 + ch
+        ht = max(4, t // 2)
+
+        if ch_let == "З":
+            bar_h(x, y0, rx, y0 + t, c_tl=cut, c_tr=cut)
+            bar_h(rx - t, y0, rx, mid_y + ht, c_tr=cut, c_br=cut)
+            bar_h(x + int(cw * 0.28), mid_y - ht, rx, mid_y + ht, c_tl=cut // 2)
+            bar_h(rx - t, mid_y - ht, rx, by, c_tr=cut, c_br=cut)
+            bar_h(x, by - t, rx, by, c_bl=cut, c_br=cut)
+        elif ch_let == "А" or ch_let == "A":
+            bar_h(x, y0, rx, y0 + t, c_tl=cut, c_tr=cut)
+            bar_h(x, y0, x + t, by, c_tl=cut)
+            bar_h(rx - t, y0, rx, by, c_tr=cut)
+            bar_h(x, mid_y - ht, rx, mid_y + ht)
+        elif ch_let == "Г":
+            bar_h(x, y0, rx, y0 + t, c_tl=cut, c_tr=cut)
+            bar_h(x, y0, x + t, by, c_tl=cut)
+        elif ch_let == "Р":
+            bar_h(x, y0, x + t, by, c_tl=cut)
+            bar_h(x, y0, rx, y0 + t, c_tl=cut, c_tr=cut)
+            bar_h(rx - t, y0, rx, mid_y + ht, c_tr=cut, c_br=cut)
+            bar_h(x, mid_y - ht, rx, mid_y + ht, c_br=cut)
+        elif ch_let == "У":
+            bar_h(x, y0, x + t, mid_y + ht, c_tl=cut, c_bl=cut)
+            bar_h(rx - t, y0, rx, by, c_tr=cut, c_br=cut)
+            bar_h(x, mid_y - ht, rx, mid_y + ht, c_bl=cut)
+            bar_h(x, by - t, rx, by, c_bl=cut, c_br=cut)
+        elif ch_let == "К":
+            bar_h(x, y0, x + t, by, c_tl=cut)
+            bar_h(x, mid_y - ht, mid_x + ht, mid_y + ht)
+            diag_top = [(mid_x - ht, mid_y), (rx - t, y0), (rx, y0), (mid_x + ht, mid_y)]
+            diag_bot = [(mid_x - ht, mid_y), (mid_x + ht, mid_y), (rx, by), (rx - t, by)]
+            draw.polygon(diag_top, fill=fill)
+            draw.polygon(diag_bot, fill=fill)
+        elif ch_let == "L":
+            bar_h(x, y0, x + t, by, c_tl=cut, c_bl=cut)
+            bar_h(x, by - t, rx, by, c_bl=cut, c_br=cut)
+        elif ch_let == "O":
+            bar_h(x, y0, rx, y0 + t, c_tl=cut, c_tr=cut)
+            bar_h(x, by - t, rx, by, c_bl=cut, c_br=cut)
+            bar_h(x, y0, x + t, by, c_tl=cut, c_bl=cut)
+            bar_h(rx - t, y0, rx, by, c_tr=cut, c_br=cut)
+        elif ch_let == "D":
+            bar_h(x, y0, x + t, by, c_tl=cut, c_bl=cut)
+            bar_h(x, y0, rx, y0 + t, c_tl=cut, c_tr=cut)
+            bar_h(x, by - t, rx, by, c_bl=cut, c_br=cut)
+            bar_h(rx - t, y0, rx, by, c_tr=cut, c_br=cut)
+        elif ch_let == "I":
+            bar_h(mid_x - ht, y0, mid_x + ht, by, c_tl=cut // 2, c_tr=cut // 2, c_bl=cut // 2, c_br=cut // 2)
+        elif ch_let == "N":
+            bar_h(x, y0, x + t, by, c_tl=cut)
+            bar_h(rx - t, y0, rx, by, c_br=cut)
+            diag = [(x, y0), (x + t, y0), (rx, by), (rx - t, by)]
+            draw.polygon(diag, fill=fill)
+        elif ch_let == "G":
+            bar_h(x, y0, rx, y0 + t, c_tl=cut, c_tr=cut)
+            bar_h(x, y0, x + t, by, c_tl=cut, c_bl=cut)
+            bar_h(x, by - t, rx, by, c_bl=cut, c_br=cut)
+            bar_h(rx - t, mid_y, rx, by, c_tr=cut, c_br=cut)
+            bar_h(mid_x, mid_y - ht, rx, mid_y + ht, c_tl=cut // 2)
+
+
+def generate_3d_status_word_png(word, theme="green"):
+    """Генерирует 3D-гранёную надпись ЗАГРУЗКА / LOADING в стиле StudioFuturisticLogo (меньше по высоте)."""
+    OUT_W, OUT_H = 720, 128
+    SS = 2
+    W, H = OUT_W * SS, OUT_H * SS
+    light_theme = theme == "light"
+
+    n_letters = len(word)
+    cw = 94 if n_letters >= 8 else 104
+    ch = 132
+    t = 24
+    cut = 18
+    step = cw + int(cw * 0.24)
+    total_w = n_letters * cw + (n_letters - 1) * int(cw * 0.24)
+
+    x0 = (W - total_w) // 2
+    y0 = (H - ch) // 2 - 4
+
+    mask = Image.new("L", (W, H), 0)
+    m_draw = ImageDraw.Draw(mask)
+    _draw_angled_block_text(m_draw, word, x0, y0, cw, ch, t, cut, fill=255)
+
+    canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+
+    # 1. Глубокая тень
+    shadow_alpha = mask.filter(ImageFilter.GaussianBlur(radius=14))
+    shadow_layer = Image.new("RGBA", (W, H), (0, 0, 0, 110 if light_theme else 210))
+    canvas.paste(shadow_layer, (0, 16), shadow_alpha)
+
+    # 2. Тёмная 3D-экструзия
+    extrude_col = (68, 76, 82, 245) if light_theme else (12, 16, 20, 255)
+    for depth in range(12, 0, -1):
+        dy = depth
+        dx = depth // 4
+        layer = Image.new("RGBA", (W, H), extrude_col)
+        canvas.paste(layer, (dx, dy), mask)
+
+    # 3. Металлическая лицевая поверхность
+    face = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    f_draw = ImageDraw.Draw(face)
+    for y in range(y0, y0 + ch + 1):
+        k = (y - y0) / max(1, ch)
+        if light_theme:
+            if k < 0.45:
+                v = int(115 - 35 * (k / 0.45))
+            else:
+                v = int(80 + 30 * ((k - 0.45) / 0.55))
+            col = (v, v + 4, v + 6, 255)
+        else:
+            if k < 0.35:
+                v = int(252 - 32 * (k / 0.35))
+            elif k < 0.52:
+                v = int(220 - 80 * ((k - 0.35) / 0.17))
+            elif k < 0.80:
+                v = int(140 + 55 * ((k - 0.52) / 0.28))
+            else:
+                v = int(195 - 35 * ((k - 0.80) / 0.20))
+            col = (v, v + 2, v + 5, 255)
+        f_draw.line([(x0 - 10, y), (x0 + total_w + 10, y)], fill=col)
+
+    face = _add_brushed_metal_grain(face, strength=4)
+    canvas.paste(face, (0, 0), mask)
+
+    # 4. Световая верхняя кромка
+    shifted_down = Image.new("L", (W, H), 0)
+    shifted_down.paste(mask, (0, 5))
+    top_bevel = ImageChops.subtract(mask, shifted_down)
+    bevel_layer = Image.new("RGBA", (W, H), (255, 255, 255, 220 if not light_theme else 170))
+    canvas.paste(bevel_layer, (0, 0), top_bevel)
+
+    final_img = canvas.resize((OUT_W, OUT_H), Image.LANCZOS)
+    final_mask = mask.resize((OUT_W, OUT_H), Image.LANCZOS)
+    return final_img, final_mask
+
+
+def save_splash_assets():
+    os.makedirs(OUTPUT_DIR, exist_ok=True)
+
+    guitar_dark, guitar_light = generate_inner_guitar_png()
+    ru_dark, ru_mask = generate_3d_status_word_png("ЗАГРУЗКА", theme="dark")
+    ru_light, _ = generate_3d_status_word_png("ЗАГРУЗКА", theme="light")
+    en_dark, en_mask = generate_3d_status_word_png("LOADING", theme="dark")
+    en_light, _ = generate_3d_status_word_png("LOADING", theme="light")
+
+    def to_b64(img):
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        return base64.b64encode(buf.getvalue()).decode("utf-8")
+
+    out_path = os.path.join(OUTPUT_DIR, "splash_assets.py")
+    with open(out_path, "w", encoding="utf-8") as f:
+        f.write('"""HD-спрайты гитары и 3D-надписи ЗАГРУЗКА / LOADING для SplashScreen."""\n\n')
+        f.write(f'GUITAR_DARK_B64 = "{to_b64(guitar_dark)}"\n')
+        f.write(f'GUITAR_LIGHT_B64 = "{to_b64(guitar_light)}"\n\n')
+        f.write(f'LOADING_RU_DARK_B64 = "{to_b64(ru_dark)}"\n')
+        f.write(f'LOADING_RU_LIGHT_B64 = "{to_b64(ru_light)}"\n')
+        f.write(f'LOADING_RU_MASK_B64 = "{to_b64(ru_mask)}"\n\n')
+        f.write(f'LOADING_EN_DARK_B64 = "{to_b64(en_dark)}"\n')
+        f.write(f'LOADING_EN_LIGHT_B64 = "{to_b64(en_light)}"\n')
+        f.write(f'LOADING_EN_MASK_B64 = "{to_b64(en_mask)}"\n')
+
+    init_path = os.path.join(OUTPUT_DIR, "init.py")
+    with open(init_path, "w", encoding="utf-8") as f:
+        f.write("from . import splash_assets\n")
+
+    print(f"[OK] Сгенерированы ассеты экрана загрузки: {out_path}")
+
+
+if __name__ == "__main__":
+    save_splash_assets()
