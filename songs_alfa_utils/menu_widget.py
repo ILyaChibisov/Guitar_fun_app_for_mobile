@@ -323,7 +323,7 @@ class StudioAlphabetRow(MDBoxLayout):
         self.orientation = "horizontal"
         self.size_hint = (None, None)
         self.spacing = dp(4)
-        self.padding = [dp(4), dp(3.5), dp(4), dp(3.5)]
+        self.padding = [dp(4), dp(3.0), dp(4), dp(4.0)]
 
         self.left_arrow = AlfaArrowPad(direction="left", on_release=lambda: self.scroll(-1))
         self.right_arrow = AlfaArrowPad(direction="right", on_release=lambda: self.scroll(1))
@@ -429,7 +429,7 @@ class StudioFindButton(ButtonBehavior, Widget):
         self.text = text
         self._callback = on_release
         self.size_hint = (None, 1)
-        self.width = dp(82)
+        self.width = dp(76)
 
         self.bind(
             pos=self.update_canvas,
@@ -513,7 +513,7 @@ class StudioSongsHeaderBlock(FloatLayout):
         self.on_clear = on_clear
         self.current_query = ""
         self.size_hint = (1, None)
-        self.height = dp(104)
+        self.height = dp(98)
 
         if StudioSongsHeaderBlock._bg_dark_tex is None:
             StudioSongsHeaderBlock._bg_dark_tex = CoreImage(
@@ -547,7 +547,7 @@ class StudioSongsHeaderBlock(FloatLayout):
         self.search_box = MDBoxLayout(
             orientation="horizontal",
             size_hint=(None, None),
-            padding=[dp(10), dp(3.5), dp(4), dp(3.5)],
+            padding=[dp(10), dp(3.0), dp(4), dp(4.0)],
             spacing=dp(4),
         )
         self.search_field = TextInput(
@@ -608,18 +608,18 @@ class StudioSongsHeaderBlock(FloatLayout):
         self._bg_rect.pos = self.pos
         self._bg_rect.size = self.size
 
-        # Обе ниши строго одинаковы: x = 40..920 (ширина 880), высота = 80/216
-        bay_x = self.x + self.width * (40.0 / 960.0)
-        bay_w = self.width * (880.0 / 960.0)
-        bay_h = self.height * (80.0 / 216.0)
+        # Обе ниши строго одинаковы: x = 42..918 (ширина 876), высота = 74/206
+        bay_x = self.x + self.width * (42.0 / 960.0)
+        bay_w = self.width * (876.0 / 960.0)
+        bay_h = self.height * (74.0 / 206.0)
 
-        # Верхняя ниша (алфавит): y = 116..196 (отступ сверху 20/216)
-        top_y = self.y + self.height * (116.0 / 216.0)
+        # Верхняя ниша (алфавит): y = 110..184 (отступ сверху 22/206)
+        top_y = self.y + self.height * (110.0 / 206.0)
         self.alphabet_row.pos = (bay_x, top_y)
         self.alphabet_row.size = (max(dp(40), bay_w), max(dp(20), bay_h))
 
-        # Нижняя ниша (поиск): y = 20..100 (отступ снизу 20/216)
-        bot_y = self.y + self.height * (20.0 / 216.0)
+        # Нижняя ниша (поиск): y = 22..96 (отступ снизу 22/206)
+        bot_y = self.y + self.height * (22.0 / 206.0)
         self.search_box.pos = (bay_x, bot_y)
         self.search_box.size = (max(dp(40), bay_w), max(dp(20), bay_h))
 

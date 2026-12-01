@@ -15,8 +15,8 @@ OUTPUT_DIR = os.path.join(BASE_DIR, "data", "songs_alfa")
 
 
 def generate_songs_header_png(theme="dark"):
-    """Генерирует строго симметричную двухъярусную рэковую консоль 960x216."""
-    W, H = 960, 216
+    """Генерирует строго симметричную двухъярусную рэковую консоль 960x206."""
+    W, H = 960, 206
     light_theme = theme == "light"
     canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
 
@@ -62,15 +62,15 @@ def generate_songs_header_png(theme="dark"):
 
     draw = ImageDraw.Draw(canvas)
 
-    # 3. Строго симметричные ниши и перекладины:
-    # Верхняя перекладина: 16px (4..20), верхняя ниша: 80px (20..100),
-    # Средняя перемычка: 16px (100..116), нижняя ниша: 80px (116..196),
-    # Нижняя перекладина: 16px (196..212). Вертикальные стойки: по 36px (4..40 и 920..956).
+    # 3. Симметричные ниши и одинаковые перекладины:
+    # Верхняя перекладина: 18px (4..22), верхняя ниша: 74px (22..96),
+    # Средняя перемычка: 14px (96..110), нижняя ниша: 74px (110..184),
+    # Нижняя перекладина: 18px (184..202). Боковые стойки: 38px (4..42 и 918..956).
     bays = [
-        (40, 20, 920, 100, (186, 192, 198, 255) if light_theme else (13, 15, 18, 255)),
-        (40, 116, 920, 196, (232, 236, 238, 255) if light_theme else (13, 15, 18, 255)),
+        (42, 22, 918, 96, (186, 192, 198, 255) if light_theme else (13, 15, 18, 255)),
+        (42, 110, 918, 184, (232, 236, 238, 255) if light_theme else (13, 15, 18, 255)),
     ]
-    bay_r = 16
+    bay_r = 15
 
     for bx1, by1, bx2, by2, bay_fill in bays:
         draw.rounded_rectangle(
@@ -95,13 +95,13 @@ def generate_songs_header_png(theme="dark"):
         ImageDraw.Draw(bay_mask).rounded_rectangle([bx1, by1, bx2, by2], radius=bay_r, fill=255)
         canvas.paste(bay, (0, 0), bay_mask)
 
-    # 4. Четыре симметричных винта ровно по центру вертикальных стоек (x = 22 и x = 938)
+    # 4. Четыре винта ровно по центру боковых стоек (x = 23 и x = 937)
     screw_r = 8
     screws = [
-        (22, 26),
-        (938, 26),
-        (22, 190),
-        (938, 190),
+        (23, 28),
+        (937, 28),
+        (23, 178),
+        (937, 178),
     ]
     for sx, sy in screws:
         draw.ellipse(
@@ -119,7 +119,6 @@ def generate_songs_header_png(theme="dark"):
         draw.line([(sx, sy - 4), (sx, sy + 4)], fill=slot_col, width=2)
 
     return canvas
-
 
 
 
