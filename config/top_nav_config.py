@@ -277,6 +277,18 @@ class TopNavConfig:
         },
 
         # ============ ЭКРАНЫ ПАРСЕРОВ ============
+
+        'parser_song_detail': {
+            'title': '',
+            'title_type': TITLE_TYPE_CUSTOM,
+            'left_button': LEFT_BUTTON_BACK,
+            'right_button': RIGHT_BUTTON_HOME,
+            'show_back_button': True,
+            'custom_back_callback': 'go_back',
+            'custom_title_widget': 'vertical',
+        },
+
+
         'amdm_parser': {
             'title': 'AMDM Парсер',
             'title_type': TITLE_TYPE_STATIC,

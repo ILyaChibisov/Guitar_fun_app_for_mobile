@@ -2,12 +2,15 @@
 """
 Экран управления парсером AMDM в едином студийном рэковом стиле GuitarFans.
 """
+import re
+
 from kivy.clock import Clock
 from kivy.metrics import dp, sp
 from kivymd.uix.boxlayout import MDBoxLayout
 from kivymd.uix.label import MDLabel
 
 from api import parser_client
+from api.client import api
 from config.layout_config import layout_config
 from config.logger_config import screen_logger
 from parser_utils.parser_widget import (
@@ -95,8 +98,8 @@ class AMDMParserScreen(BaseParserScreen):
 
         # 2. Отдельная консоль управления: ЗАПУСТИТЬ / ОСТАНОВИТЬ
         self.ctrl_panel = ParserRackPanel(kind="ctrl")
-        self.ctrl_panel.height = dp(68)
-        self.ctrl_panel.padding = [dp(22), dp(10), dp(22), dp(10)]
+        self.ctrl_panel.height = dp(74)
+        self.ctrl_panel.padding = [dp(22), dp(9), dp(22), dp(9)]
 
         btn_row = MDBoxLayout(orientation='horizontal', spacing=dp(10), size_hint=(1, 1))
         self.start_btn = ParserActionPad(
@@ -120,8 +123,8 @@ class AMDMParserScreen(BaseParserScreen):
         self.stats_box = StudioParserStatsBox()
         content.add_widget(self.stats_box)
 
-        # 4. Карточка последней загруженной песни со сгенерированным смайлом
-        self.recent_card = StudioRecentSongCard()
+        # 4. Кликабельная карточка последней загруженной песни со смайлами статуса
+        self.recent_card = StudioRecentSongCard(on_click=self._on_recent_song_click)
         self.recent_card.opacity = 0
         self.recent_card.height = 0
         content.add_widget(self.recent_card)
@@ -219,15 +222,57 @@ class AMDMParserScreen(BaseParserScreen):
                 last_song = data.get('last_song', {})
                 if last_song and last_song.get('filename'):
                     self.recent_card.opacity = 1
-                    self.recent_card.height = dp(68)
-                    if self.last_song != last_song.get('filename'):
-                        self.last_song = last_song.get('filename')
+                    self.recent_card.height = dp(66)
+                    song_key = (
+                        last_song.get('song_id'),
+                        last_song.get('filename'),
+                        last_song.get('status'),
+                    )
+                    if self.last_song != song_key:
+                        self.last_song = song_key
                         self.recent_card.update_song(last_song)
                 elif self.recent_card.height != 0:
                     self.recent_card.opacity = 0
                     self.recent_card.height = 0
         except Exception as e:
             logger.debug(f"Error in _fetch_status: {e}")
+
+    def _on_recent_song_click(self, song_data):
+        if not song_data:
+            return
+
+        raw_name = song_data.get("filename", "").replace(".txt", "")
+        clean_name = re.sub(r"\s*\(подбор\d+\)\s*$", "", raw_name, flags=re.IGNORECASE).strip()
+        if " - " in clean_name:
+            artist, title = [p.strip() for p in clean_name.split(" - ", 1)]
+        else:
+            artist, title = "", clean_name
+
+        song_id = song_data.get("song_id")
+        if not song_id and clean_name:
+            res = api.search_songs_sync(clean_name, limit=10)
+            results = res.get("results", []) if isinstance(res, dict) else []
+            for r in results:
+                if r.get("artist", "").lower() == artist.lower() and r.get("title", "").lower() == title.lower():
+                    song_id = r.get("song_id")
+                    break
+            if not song_id and results:
+                song_id = results[0].get("song_id")
+
+        if not song_id:
+            if song_data.get("status") == "error":
+                notify.warning("Песня загрузилась с ошибкой и отсутствует в базе")
+            else:
+                notify.warning("Песня пока не найдена в базе")
+            return
+
+        if self.manager and self.manager.has_screen("parser_song_detail"):
+            scr = self.manager.get_screen("parser_song_detail")
+            scr.set_return_screen(self.name)
+            if hasattr(scr, "prepare_clean_screen"):
+                scr.prepare_clean_screen(song_id, artist, title)
+            scr.set_song(song_id, artist, title)
+            self.manager.current = "parser_song_detail"
 
     def start_parser(self, *args):
         try:

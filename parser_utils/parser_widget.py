@@ -711,14 +711,16 @@ class StudioParserStatsBox(ParserRackPanel):
                 cell.update_theme_colors()
 
 
-class StudioRecentSongCard(ParserRackPanel):
-    """Студийная карточка последней обработанной песни со смайлами статуса (галочка / ! / крестик)."""
+class StudioRecentSongCard(ButtonBehavior, ParserRackPanel):
+    """Кликабельная студийная карточка последней обработанной песни со смайлами статуса."""
 
     _smile_tex = None
     _badge_textures = {}
 
-    def __init__(self, **kwargs):
+    def __init__(self, on_click=None, **kwargs):
         super().__init__(kind="song", **kwargs)
+        self.on_click_callback = on_click
+        self.song_data = None
         self.height = dp(66)
         self.orientation = "horizontal"
         self.padding = [dp(22), dp(8), dp(22), dp(8)]
@@ -773,14 +775,21 @@ class StudioRecentSongCard(ParserRackPanel):
         self.add_widget(badge_holder)
         self.update_theme_colors()
 
+    def on_release(self):
+        if self.song_data and self.on_click_callback:
+            self.on_click_callback(self.song_data)
+
     def update_song(self, song_data):
+        self.song_data = song_data or None
         if not song_data or not song_data.get("filename"):
             self.name_label.text = "Нет загруженных песен"
             self.status_smile_img.texture = self._badge_textures["new"]
             return
+
         name = song_data.get("filename", "").replace(".txt", "")
         self.name_label.text = name
         status = song_data.get("status", "new")
+
         if status in self._badge_textures:
             self.status_smile_img.texture = self._badge_textures[status]
         else:

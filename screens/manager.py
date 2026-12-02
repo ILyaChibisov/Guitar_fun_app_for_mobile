@@ -50,6 +50,9 @@ from .parsers_screens.fivelad_parser_screen import FiveLadParserScreen
 from .parsers_screens.akkordbard_parser_screen import AkkordBardParserScreen
 from .parsers_screens.domhve_parser_screen import DomhveParserScreen
 from .parsers_screens.rushsound_parser_screen import RushSoundParserScreen
+from screens.parsers_screens.parser_song_detail_screen import ParserSongDetailScreen
+
+
 
 logger = get_logger('ScreenManager')
 
@@ -116,6 +119,7 @@ def setup_screen_manager():
     sm.add_widget(AkkordBardParserScreen(name='akkordbard_parser'))
     sm.add_widget(DomhveParserScreen(name='domhve_parser'))
     sm.add_widget(RushSoundParserScreen(name='rushsound_parser'))
+    sm.add_widget(ParserSongDetailScreen(name='parser_song_detail'))
 
     logger.info('=' * 60)
     logger.info('✅ ScreenManager настроен с NoTransition')

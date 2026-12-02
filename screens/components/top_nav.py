@@ -50,7 +50,9 @@ SONG_DETAIL_SCREENS = (
     'song_detail',
     'search_detail',
     'search_screen_detail',
+    'parser_song_detail',
 )
+
 
 
 class TopNavColors:
