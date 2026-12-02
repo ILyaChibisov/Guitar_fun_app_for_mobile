@@ -107,7 +107,6 @@ class PageCardsContainer(MDBoxLayout):
             c.update_theme_colors()
 
 
-
 # ============ ОБЁРТКА СО СВАЙПОМ ============
 
 class SwipeableCardsWrapper(FloatLayout):
@@ -153,6 +152,7 @@ class SearchScreen(BaseScreen):
     MIN_PAGE_SIZE = 3
     MAX_PAGE_SIZE = 12
     PAGINATION_HEIGHT = dp(40) + dp(2)
+    SONGS_BATCH_SIZE = 200
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
@@ -165,10 +165,14 @@ class SearchScreen(BaseScreen):
         self.current_query = ""
         self._state_restored = False
         self._block_transition = False
+        self._search_req_id = 0
 
         self._all_chords = []
         self._all_songs = []
         self._all_terms = []
+        self._songs_cache = {'items': {}, 'total': 0, 'batches': set()}
+        self._songs_batch_loading = False
+        self._pending_songs_page = None
         self._active_tab = 'songs'
 
         self._page = 0
@@ -261,7 +265,7 @@ class SearchScreen(BaseScreen):
         pad_val = layout_config.get_content_padding()
         padding = [pad_val, 0, pad_val, 0] if isinstance(pad_val, (int, float)) else list(pad_val)
 
-        # === ЕДИНЫЙ СТУДИЙНЫЙ БЛОК: ВКЛАДКИ КАТЕГОРИЙ + СТРОКА ПОИСКА (как в SongsScreen) ===
+        # === ЕДИНЫЙ СТУДИЙНЫЙ БЛОК: ВКЛАДКИ КАТЕГОРИЙ + СТРОКА ПОИСКА ===
         header_container = MDBoxLayout(
             orientation='vertical',
             size_hint=(1, None),
@@ -301,7 +305,6 @@ class SearchScreen(BaseScreen):
         self._cards_top_offset = dp(6)
         self._cards_left_pad = padding[0]
         self._cards_right_pad = padding[2]
-
         self.cards_container = PageCardsContainer()
         self.cards_container.max_cards = self._page_size
         self._cards_wrapper.add_widget(self.cards_container)
@@ -336,7 +339,6 @@ class SearchScreen(BaseScreen):
         self.add_widget(main_layout)
         self.update_theme_colors()
         self.header_block.set_active_tab('songs')
-
         Clock.schedule_once(lambda dt: self._update_cards_layout(0), 0)
         Clock.schedule_once(lambda dt: self._recalc_page_size(force=True), 0.25)
 
@@ -383,38 +385,28 @@ class SearchScreen(BaseScreen):
             return
         if self._cards_wrapper.height <= 1:
             return
-
         h_card = ResultCard.CARD_HEIGHT
         spacing = dp(5)
         avail_h = self._cards_wrapper.height - self._cards_top_offset * 2
         max_fit = max(1, int((avail_h + spacing) / (h_card + spacing)))
         effective_max = min(self._page_size, max_fit)
-
         self.cards_container.max_cards = effective_max
         self.cards_container.x = self._cards_wrapper.x + self._cards_left_pad
         self.cards_container.width = max(
             dp(50),
             self._cards_wrapper.width - self._cards_left_pad - self._cards_right_pad,
         )
-
         visible_count = len(self.cards_container.cards)
         for card in self.cards_container.cards:
             card.height = h_card
-
         self.cards_container.spacing = spacing
         self.cards_container.height = (
-                visible_count * h_card + max(0, visible_count - 1) * spacing
+            visible_count * h_card + max(0, visible_count - 1) * spacing
         ) if visible_count > 0 else 0
-
+        full_h = effective_max * h_card + max(0, effective_max - 1) * spacing
         max_top = self._cards_wrapper.top - self._cards_top_offset
-        free_space = self._cards_wrapper.height - self.cards_container.height
-        if free_space >= self._cards_top_offset * 2:
-            self.cards_container.center_y = self._cards_wrapper.center_y
-            if self.cards_container.top > max_top:
-                self.cards_container.top = max_top
-        else:
-            self.cards_container.top = max_top
-
+        full_center_top = self._cards_wrapper.center_y + full_h * 0.5
+        self.cards_container.top = min(max_top, full_center_top)
         self.cards_container.do_layout()
         for card in self.cards_container.cards:
             card._sync_children()
@@ -456,9 +448,10 @@ class SearchScreen(BaseScreen):
 
     def _update_tabs_buttons(self):
         if getattr(self, 'header_block', None):
+            songs_total = self._songs_cache.get('total', 0) or len(self._all_songs)
             self.header_block.set_active_tab(self._active_tab)
             self.header_block.set_counts(
-                len(self._all_songs),
+                songs_total,
                 len(self._all_chords),
                 len(self._all_terms),
             )
@@ -487,12 +480,18 @@ class SearchScreen(BaseScreen):
         if getattr(self, 'counter_bar', None):
             self.counter_bar.opacity = 0
 
+    def _get_active_total(self):
+        if self._active_tab == 'songs':
+            return self._songs_cache.get('total', 0) or len(self._all_songs)
+        elif self._active_tab == 'chords':
+            return len(self._all_chords)
+        return len(self._all_terms)
+
     def _update_counter_display(self):
-        items = self._get_active_items()
-        if not items or not getattr(self, 'counter_bar', None):
+        total = self._get_active_total()
+        if total <= 0 or not getattr(self, 'counter_bar', None):
             self._hide_counter()
             return
-        total = len(items)
         end = min((self._page + 1) * self._page_size, total)
         self.counter_bar.set_counts(end, total)
         self.counter_bar.opacity = 1
@@ -500,12 +499,108 @@ class SearchScreen(BaseScreen):
             self._counter_anchor.do_layout()
             self.counter_bar._redraw()
 
-    def _get_active_items(self):
-        if self._active_tab == 'songs':
-            return self._all_songs
-        elif self._active_tab == 'chords':
-            return self._all_chords
-        return self._all_terms
+    # ---------- БАТЧИ ПО 200 ДЛЯ ПЕСЕН В ГЛОБАЛЬНОМ ПОИСКЕ ----------
+    def _get_missing_songs_batch_offset(self, page_idx):
+        start = page_idx * self._page_size
+        total = self._songs_cache.get('total', 0)
+        end = min(start + self._page_size, total) if total else start + self._page_size
+        for idx in range(start, end):
+            if idx not in self._songs_cache['items']:
+                b_off = (idx // self.SONGS_BATCH_SIZE) * self.SONGS_BATCH_SIZE
+                if b_off not in self._songs_cache['batches']:
+                    return b_off
+        return None
+
+    def _build_songs_page_slice(self, page_idx):
+        start = page_idx * self._page_size
+        end = start + self._page_size
+        total = self._songs_cache.get('total', 0)
+        if total:
+            end = min(end, total)
+        return [
+            self._songs_cache['items'][i]
+            for i in range(start, end)
+            if i in self._songs_cache['items']
+        ]
+
+    def _prefetch_next_songs_batch(self, page_idx):
+        total = self._songs_cache.get('total', 0)
+        if self._songs_batch_loading or total <= 0 or not self.current_query:
+            return
+        lookahead_idx = min(total - 1, (page_idx + 2) * self._page_size)
+        next_batch = (lookahead_idx // self.SONGS_BATCH_SIZE) * self.SONGS_BATCH_SIZE
+        if next_batch < total and next_batch not in self._songs_cache['batches']:
+            self._load_songs_batch(
+                query=self.current_query,
+                batch_offset=next_batch,
+                target_page=page_idx,
+                req_id=self._search_req_id,
+                silent=True,
+            )
+
+    def _load_songs_batch(self, query, batch_offset, target_page, req_id, silent=False):
+        if batch_offset in self._songs_cache['batches']:
+            self._songs_batch_loading = False
+            if not silent:
+                Clock.schedule_once(lambda dt: self._display_results(), 0)
+            return
+        self._songs_batch_loading = True
+        if not silent:
+            self._show_loading_spinner()
+
+        def _on_success(data):
+            if req_id != self._search_req_id:
+                return
+            self._songs_batch_loading = False
+            if not isinstance(data, dict):
+                data = {"results": [], "total": 0}
+            raw = data.get('results', []) or []
+            total = data.get('total', 0) or 0
+            if total == 0 and raw:
+                total = batch_offset + len(raw)
+            for i, r in enumerate(raw):
+                if isinstance(r, dict):
+                    self._songs_cache['items'][batch_offset + i] = r
+            if total > 0:
+                self._songs_cache['total'] = total
+            self._songs_cache['batches'].add(batch_offset)
+            show_page = self._pending_songs_page
+            self._pending_songs_page = None
+            if show_page is None:
+                if silent:
+                    return
+                show_page = target_page
+            self._page = show_page
+            next_missing = self._get_missing_songs_batch_offset(self._page)
+            if next_missing is not None:
+                self._load_songs_batch(
+                    query=query,
+                    batch_offset=next_missing,
+                    target_page=self._page,
+                    req_id=req_id,
+                    silent=False,
+                )
+                return
+            self._hide_loading_spinner()
+            self._update_tabs_buttons()
+            self._display_results()
+
+        def _on_error(req, err):
+            if req_id != self._search_req_id:
+                return
+            self._songs_batch_loading = False
+            self._pending_songs_page = None
+            if not silent:
+                self._hide_loading_spinner()
+                self._show_status_counter(get_text('search_error', 'Ошибка поиска'), is_error=True)
+
+        api.search_songs(
+            query=query,
+            limit=self.SONGS_BATCH_SIZE,
+            offset=batch_offset,
+            on_success=_on_success,
+            on_failure=_on_error,
+        )
 
     def _display_results(self):
         self.cards_container.clear()
@@ -514,22 +609,38 @@ class SearchScreen(BaseScreen):
             self._hide_pagination()
             self._hide_counter()
             return
-
-        items = self._get_active_items()
-        if not items:
-            self._hide_pagination()
-            not_found_map = {
-                'songs': get_text('no_songs_found', 'Песни не найдены'),
-                'chords': get_text('search_not_found', 'Ничего не найдено'),
-                'terms': get_text('search_not_found', 'Ничего не найдено'),
-            }
-            self._show_status_counter(not_found_map[self._active_tab])
-            return
-
-        total = len(items)
-        start = self._page * self._page_size
-        end = min(start + self._page_size, total)
-        page_slice = items[start:end]
+        if self._active_tab == 'songs':
+            total = self._songs_cache.get('total', 0)
+            if total <= 0:
+                self._hide_pagination()
+                self._show_status_counter(get_text('no_songs_found', 'Песни не найдены'))
+                return
+            missing_offset = self._get_missing_songs_batch_offset(self._page)
+            if missing_offset is not None:
+                if self._songs_batch_loading:
+                    self._pending_songs_page = self._page
+                    return
+                self._load_songs_batch(
+                    query=self.current_query,
+                    batch_offset=missing_offset,
+                    target_page=self._page,
+                    req_id=self._search_req_id,
+                    silent=False,
+                )
+                return
+            page_slice = self._build_songs_page_slice(self._page)
+            self._all_songs = page_slice
+            self._prefetch_next_songs_batch(self._page)
+        else:
+            items = self._all_chords if self._active_tab == 'chords' else self._all_terms
+            total = len(items)
+            if total <= 0:
+                self._hide_pagination()
+                self._show_status_counter(get_text('search_not_found', 'Ничего не найдено'))
+                return
+            start = self._page * self._page_size
+            end = min(start + self._page_size, total)
+            page_slice = items[start:end]
 
         cards_data = []
         for item in page_slice:
@@ -565,14 +676,14 @@ class SearchScreen(BaseScreen):
         Clock.schedule_once(lambda dt: self._update_cards_layout(len(page_slice)), 0.12)
 
     def _on_swipe_up(self):
-        total = len(self._get_active_items())
+        total = self._get_active_total()
         if total > 0:
             max_page = (total - 1) // self._page_size
             if self._page < max_page:
                 self._on_page_selected(self._page + 1)
 
     def _on_swipe_down(self):
-        if len(self._get_active_items()) > 0 and self._page > 0:
+        if self._get_active_total() > 0 and self._page > 0:
             self._on_page_selected(self._page - 1)
 
     def save_current_state(self):
@@ -581,6 +692,7 @@ class SearchScreen(BaseScreen):
         search_state.save({
             'query': self.current_query,
             'songs': self._all_songs,
+            'songs_cache': self._songs_cache,
             'chords': self._all_chords,
             'terms': self._all_terms,
             'active_tab': self._active_tab,
@@ -595,6 +707,7 @@ class SearchScreen(BaseScreen):
             return False
         try:
             self._all_songs = state.get('songs', [])
+            self._songs_cache = state.get('songs_cache') or {'items': {}, 'total': 0, 'batches': set()}
             self._all_chords = state.get('chords', [])
             self._all_terms = state.get('terms', [])
             self._active_tab = state.get('active_tab', 'songs')
@@ -603,7 +716,7 @@ class SearchScreen(BaseScreen):
                 self.current_query = state['query']
                 self.search_bar.set_text(self.current_query)
             self._update_tabs_buttons()
-            if self._all_songs or self._all_chords or self._all_terms:
+            if self._songs_cache.get('total', 0) or self._all_songs or self._all_chords or self._all_terms:
                 self._display_results()
             else:
                 self.cards_container.clear()
@@ -616,11 +729,15 @@ class SearchScreen(BaseScreen):
             return False
 
     def clear_search(self):
+        self._search_req_id += 1
         self._is_searching = False
+        self._songs_batch_loading = False
+        self._pending_songs_page = None
         self._hide_loading_spinner()
         self.cards_container.clear()
         self.current_query = ""
         self._all_songs = []
+        self._songs_cache = {'items': {}, 'total': 0, 'batches': set()}
         self._all_chords = []
         self._all_terms = []
         self._state_restored = False
@@ -639,28 +756,29 @@ class SearchScreen(BaseScreen):
         if not query:
             self.clear_search()
             return
-        if self._is_searching:
-            return
-
+        self._search_req_id += 1
+        req_id = self._search_req_id
         self._is_searching = True
+        self._songs_batch_loading = False
+        self._pending_songs_page = None
+        self._songs_cache = {'items': {}, 'total': 0, 'batches': set()}
+        self._all_songs = []
+        self._all_chords = []
+        self._all_terms = []
         self.cards_container.clear()
         self._hide_pagination()
         self._hide_counter()
         self._recalc_page_size(force=True)
         self._show_loading_spinner()
-
-        if self._search_thread and self._search_thread.is_alive():
-            self._search_thread = None
-
-        self._search_thread = Thread(target=self._search_worker, args=(query,), daemon=True)
+        self._search_thread = Thread(target=self._search_worker, args=(query, req_id), daemon=True)
         self._search_thread.start()
 
-    def _search_worker(self, query):
+    def _search_worker(self, query, req_id):
         try:
             chords = self._search_chords(query)
-            songs = self._search_songs(query)
+            songs_res = self._search_songs_batch_sync(query, limit=self.SONGS_BATCH_SIZE, offset=0)
             terms = self._search_terms(query)
-            Clock.schedule_once(lambda dt: self._on_search_complete(songs, chords, terms), 0)
+            Clock.schedule_once(lambda dt: self._on_search_complete(songs_res, chords, terms, req_id), 0)
         except Exception as e:
             logger.error(f"Ошибка поиска: {e}")
             Clock.schedule_once(lambda dt: self.clear_search(), 0)
@@ -669,9 +787,8 @@ class SearchScreen(BaseScreen):
         try:
             import urllib.parse
             from config.app_config import config
-            norm_query = query.replace('/', '\\')
-            q_enc = urllib.parse.quote(norm_query, safe="")
-            url = f"{config.API_BASE_URL}/chords/search?query={q_enc}"
+            q_enc = urllib.parse.quote(query.strip(), safe="")
+            url = f"{config.API_BASE_URL}/chords/search?query={q_enc}&limit=50"
             res = api._request_sync(url, method="GET", include_auth=False)
             if isinstance(res, dict):
                 return res.get('results', [])
@@ -679,16 +796,18 @@ class SearchScreen(BaseScreen):
             logger.error(f"Ошибка поиска аккордов: {e}")
         return []
 
-    def _search_songs(self, query):
-        if len(query) < 2:
-            return []
+    def _search_songs_batch_sync(self, query, limit=200, offset=0):
         try:
-            res = api.search_songs_sync(query, limit=50)
+            import urllib.parse
+            from config.app_config import config
+            q_enc = urllib.parse.quote(query, safe="")
+            url = f"{config.API_BASE_URL}/songs/search?q={q_enc}&limit={limit}&offset={offset}"
+            res = api._request_sync(url, method="GET", include_auth=False)
             if isinstance(res, dict):
-                return res.get('results', [])
-        except Exception:
-            pass
-        return []
+                return res
+        except Exception as e:
+            logger.error(f"Ошибка поиска песен: {e}")
+        return {"results": [], "total": 0}
 
     def _search_terms(self, query):
         if len(query) < 2:
@@ -703,20 +822,26 @@ class SearchScreen(BaseScreen):
             pass
         return []
 
-    def _on_search_complete(self, songs, chords, terms):
+    def _on_search_complete(self, songs_res, chords, terms, req_id):
+        if req_id != self._search_req_id:
+            return
         self._is_searching = False
         self._hide_loading_spinner()
-        self._all_songs = songs
+        raw_songs = songs_res.get('results', []) if isinstance(songs_res, dict) else []
+        songs_total = (songs_res.get('total', 0) if isinstance(songs_res, dict) else 0) or len(raw_songs)
+        self._songs_cache = {'items': {}, 'total': songs_total, 'batches': {0}}
+        for i, r in enumerate(raw_songs):
+            if isinstance(r, dict):
+                self._songs_cache['items'][i] = r
+        self._all_songs = raw_songs
         self._all_chords = chords
         self._all_terms = terms
-
-        if self._all_songs:
+        if songs_total > 0:
             self._active_tab = 'songs'
         elif self._all_chords:
             self._active_tab = 'chords'
         elif self._all_terms:
             self._active_tab = 'terms'
-
         self._page = 0
         self._update_tabs_buttons()
         self._display_results()

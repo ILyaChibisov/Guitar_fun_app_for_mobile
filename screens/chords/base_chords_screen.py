@@ -2620,77 +2620,60 @@ class BaseChordsScreen(BaseScreen):
 
     def do_search(self, query):
         with perf('chords.action.do_search'):
-            query_original = query.strip()
-            query_lower = query_original.lower()
-            if not query_lower:
-                if self.is_search_mode:
-                    self.clear_search()
+            if not query or not query.strip():
+                self.clear_search()
                 return
+
+            import re
+            query_original = query.strip()
+
+            # Энгармоническая нормализация (Cbm7 -> Bm7, Fbm -> Em, E# -> F, B# -> C)
+            m_enh = re.match(r"^(Cb|Fb|E#|B#)(.*)$", query_original, flags=re.IGNORECASE)
+            if m_enh:
+                enh_map = {"cb": "B", "fb": "E", "e#": "F", "b#": "C"}
+                query_original = enh_map[m_enh.group(1).lower()] + m_enh.group(2)
+
+            query_lower = query_original.lower()
+
+            if self.is_loading_positions:
+                self.is_loading_positions = False
+                self._hide_loading_spinner()
+
+            self._pending_search_query = query_original
             self.is_search_mode = True
             self.search_results = []
-            import string
-            query_for_desc = query_lower
-            for punct in string.punctuation:
-                query_for_desc = query_for_desc.replace(punct, ' ')
-            query_for_desc = ' '.join(query_for_desc.split())
-            alt_map = {'bb': 'a#', 'a#': 'bb', 'db': 'c#', 'c#': 'db', 'eb': 'd#', 'd#': 'eb',
-                       'gb': 'f#', 'f#': 'gb', 'ab': 'g#', 'g#': 'ab'}
-            alt_query = alt_map.get(query_lower, None)
+            self._hide_not_found()
+
+            alt_query = None
+            if query_lower.startswith('h') and (len(query_lower) == 1 or query_lower[1] not in ('#', 'b')):
+                alt_query = 'b' + query_lower[1:]
+            elif query_lower.startswith('b') and (len(query_lower) == 1 or query_lower[1] not in ('#', 'b')):
+                alt_query = 'h' + query_lower[1:]
 
             with perf('chords.action.do_search.local_lookup', log_every=False):
-                # Приводим запрос к формату базы
                 query_norm = query_lower.replace('/', '\\')
+                alt_norm = alt_query.replace('/', '\\') if alt_query else None
 
                 for chord in self.all_chords:
                     short_name_lower = chord['short_name'].lower().replace('/', '\\')
-                    if short_name_lower == query_norm or (
-                            alt_query and short_name_lower == alt_query.replace('/', '\\')):
+                    syn_list = [s.strip().lower().replace('/', '\\') for s in chord['name'].split('|')]
+                    if (
+                            short_name_lower == query_norm
+                            or query_norm in syn_list
+                            or (alt_norm and (short_name_lower == alt_norm or alt_norm in syn_list))
+                    ):
                         if chord not in self.search_results:
                             self.search_results.append(chord)
-                if not self.search_results:
-                    for chord in self.all_chords:
-                        description = chord.get('description', '')
-                        if description:
-                            desc_clean = description.lower()
-                            for punct in string.punctuation:
-                                desc_clean = desc_clean.replace(punct, ' ')
-                            desc_clean = ' '.join(desc_clean.split())
-                            if desc_clean == query_for_desc:
-                                if chord not in self.search_results:
-                                    self.search_results.append(chord)
-                unique_results = []
-                seen_names = set()
-                for chord in self.search_results:
-                    if chord['short_name'] not in seen_names:
-                        seen_names.add(chord['short_name'])
-                        unique_results.append(chord)
-                self.search_results = unique_results
 
             if self.search_results:
-                self._set_search_status('found')
-                selected_chord = self.search_results[0]
-                self.current_chord_name = selected_chord['short_name']
-                self.unified_menu.update_chord(len(self.available_chords))
-                variants = [
-                    c for c in self.all_chords
-                    if c['short_name'] == self.current_chord_name
-                    and self.extract_tonality(c['name']) == self.current_tonality
-                ]
-                if variants:
-                    variants.sort(key=lambda x: x['variant'])
-                    self.current_variants = variants
-                    self.current_variant_index = 0
-                    self.current_position = 1
-                    self.unified_menu.update_variants(len(variants))
-                    with perf('chords.action.do_search.rebuild_local_slides'):
-                        self._rebuild_slides_for_current_chord()
-                    with perf('chords.action.do_search.update_display'):
-                        self._update_display()
-                else:
-                    self._load_variants_for_chord(self.current_chord_name)
+                logger.info(f"⚡ Найдено локально {len(self.search_results)} по '{query_original}'")
+                self.search_results.sort(
+                    key=lambda x: 0 if x['short_name'].lower().replace('/', '\\') == query_norm else 1
+                )
+                self._show_chord_by_info(self.search_results[0])
             else:
-                with perf('chords.action.do_search.to_server'):
-                    self._search_server(query_original)
+                logger.info(f"🌐 Ищем на сервере '{query_original}'")
+                self._search_server(query_original)
 
     def _search_server(self, query: str):
         t_net = time.perf_counter()
