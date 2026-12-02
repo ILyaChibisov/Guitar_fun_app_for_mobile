@@ -815,7 +815,7 @@ class SearchScreen(BaseScreen):
         try:
             user_lang = settings_manager.language
             lang = 'ru' if user_lang == 'ru' else 'en'
-            res = api.search_terms_sync(query, lang=lang, limit=50)
+            res = api.search_terms_sync(query, lang=lang, limit=200)
             if isinstance(res, dict):
                 return res.get('results', [])
         except Exception:

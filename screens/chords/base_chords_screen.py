@@ -2624,7 +2624,6 @@ class BaseChordsScreen(BaseScreen):
                 self.clear_search()
                 return
 
-            import re
             query_original = query.strip()
 
             # Энгармоническая нормализация (Cbm7 -> Bm7, Fbm -> Em, E# -> F, B# -> C)
@@ -2635,14 +2634,10 @@ class BaseChordsScreen(BaseScreen):
 
             query_lower = query_original.lower()
 
-            if self.is_loading_positions:
-                self.is_loading_positions = False
-                self._hide_loading_spinner()
-
             self._pending_search_query = query_original
             self.is_search_mode = True
             self.search_results = []
-            self._hide_not_found()
+            self._set_search_status(None)
 
             alt_query = None
             if query_lower.startswith('h') and (len(query_lower) == 1 or query_lower[1] not in ('#', 'b')):
@@ -2670,7 +2665,15 @@ class BaseChordsScreen(BaseScreen):
                 self.search_results.sort(
                     key=lambda x: 0 if x['short_name'].lower().replace('/', '\\') == query_norm else 1
                 )
-                self._show_chord_by_info(self.search_results[0])
+                target = self.search_results[0]
+                self.current_tonality = self._local_tonality
+                self.current_tonality_index = self.TONALITIES.index(self._local_tonality)
+                self.current_type = self._local_type
+                self.current_type_index = self.CHORD_TYPES.index(self._local_type)
+                self.is_search_mode = False
+                self._set_search_status('found')
+                self.current_chord_name = target['short_name']
+                self.update_available_chords()
             else:
                 logger.info(f"🌐 Ищем на сервере '{query_original}'")
                 self._search_server(query_original)

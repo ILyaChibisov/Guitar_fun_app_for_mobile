@@ -882,7 +882,7 @@ class DictionaryScreen(BaseScreen):
         api.search_terms(
             query=query,
             lang=self.current_language,
-            limit=100,
+            limit=200,
             on_success=_on_success,
             on_failure=_on_failure,
         )
