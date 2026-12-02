@@ -431,7 +431,7 @@ class StudioAvatarSection(MDBoxLayout):
             holder = AnchorLayout(anchor_x="center", anchor_y="center", size_hint=(1, 1))
             img = Image(
                 size_hint=(None, None),
-                size=(dp(62), dp(62)),
+                size=(dp(68), dp(68)),
                 allow_stretch=True,
                 keep_ratio=True,
             )
