@@ -34,6 +34,8 @@ from utils.localization import get_text
 from api.client import api
 from utils.notifications import notify
 from screens.components.loading_spinner import LoadingSpinner
+from term_utils.panel_widget import TermPanelButton, TermPanelFader
+
 
 logger = screen_logger('BaseTermDetail')
 
@@ -68,16 +70,17 @@ class TermDetailColors:
     @staticmethod
     def get_accent(theme_id):
         if theme_id == 'light':
-            return [0.1, 0.55, 0.3, 1]
+            return [0.08, 0.58, 0.34, 1]
         elif theme_id == 'dark':
-            return [1.0, 0.5, 0.0, 1]
-        return [0.46, 0.70, 0.71, 1]
+            return [1.0, 0.55, 0.08, 1]
+        return [0.22, 0.85, 0.48, 1]
 
     @staticmethod
     def get_text_primary(theme_id):
         if theme_id == 'light':
             return [0.1, 0.1, 0.1, 0.95]
         return [1, 1, 1, 0.95]
+
 
     @staticmethod
     def get_panel_bg(theme_id):
@@ -157,9 +160,11 @@ class FastPanelIcon(AnchorLayout):
 
 
 class TermFontPanel(MDCard):
-    """Выезжающая справа панель со шкалой масштаба текста и галочкой подтверждения."""
-    PANEL_WIDTH = dp(55)
-    FIXED_HEIGHT = dp(280)
+    """Выезжающая справа студийная металлическая консоль со шкалой масштаба и триггер-пэдом."""
+
+    PANEL_WIDTH = dp(68)
+    VISIBLE_MARGIN = 0
+    FIXED_HEIGHT = dp(332)
 
     def __init__(self, parent_screen=None, **kwargs):
         super().__init__(**kwargs)
@@ -175,15 +180,12 @@ class TermFontPanel(MDCard):
         self.padding = [0, 0, 0, 0]
 
         with self.canvas.before:
-            self.bg_color_inst = Color(*TermDetailColors.get_panel_bg(theme_id))
-            self.bg_rect = RoundedRectangle(
+            self.bg_color_inst = Color(1, 1, 1, 1)
+            self.bg_rect = Rectangle(
+                texture=TermPanelButton.get_chassis_texture(theme_id),
                 pos=(self.x, self.y),
                 size=(self.PANEL_WIDTH, self.height),
-                radius=[dp(16), 0, 0, dp(16)]
             )
-        with self.canvas.after:
-            self.line_color_inst = Color(*TermDetailColors.get_panel_line(theme_id))
-            self.outline_line = Line(points=[], width=1.5, cap='round', joint='round')
 
         self.bind(pos=self._update_bg, size=self._update_bg)
 
@@ -192,35 +194,32 @@ class TermFontPanel(MDCard):
         self.is_open = False
         self._anim = None
 
+        self.content = MDBoxLayout(
+            orientation='vertical',
+            size_hint=(None, None),
+            width=self.PANEL_WIDTH,
+            height=self.FIXED_HEIGHT,
+            pos=self.pos,
+            spacing=dp(4),
+            padding=[dp(8), dp(22), dp(6), dp(22)],
+        )
+        self.add_widget(self.content)
+
         self._build_ui()
         Clock.schedule_once(lambda dt: self._init_position(), 0.2)
-
-    def _build_open_border_points(self):
-        x, y = self.x, self.y
-        w, h = self.PANEL_WIDTH, self.height
-        r = min(dp(16), w / 2, h / 2)
-        segments = 12
-        pts = [x + w, y + h, x + r, y + h]
-        for i in range(1, segments + 1):
-            a = math.pi / 2 + (math.pi / 2) * (i / segments)
-            pts.extend([x + r + r * math.cos(a), y + h - r + r * math.sin(a)])
-        pts.extend([x, y + r])
-        for i in range(1, segments + 1):
-            a = math.pi + (math.pi / 2) * (i / segments)
-            pts.extend([x + r + r * math.cos(a), y + r + r * math.sin(a)])
-        pts.extend([x + w, y])
-        return pts
 
     def _update_bg(self, *args):
         self.bg_rect.pos = (self.x, self.y)
         self.bg_rect.size = (self.PANEL_WIDTH, self.height)
-        self.outline_line.points = self._build_open_border_points()
+        if hasattr(self, 'content'):
+            self.content.pos = (self.x, self.y)
+            self.content.size = (self.PANEL_WIDTH, self.height)
 
     def _init_position(self):
         self._hidden_x = Window.width + dp(4)
-        self._visible_x = Window.width - self.PANEL_WIDTH
+        self._visible_x = Window.width - self.PANEL_WIDTH - self.VISIBLE_MARGIN
         self.x = self._hidden_x
-        top_offset = layout_config.get_top_padding(include_top_nav=True)
+        top_offset = layout_config.get_top_nav_height()
         nav_bottom = layout_config.get_bottom_nav_total_height()
         work_h = Window.height - top_offset - nav_bottom
         self.y = nav_bottom + (work_h - self.height) / 2
@@ -241,7 +240,7 @@ class TermFontPanel(MDCard):
         self.is_open = True
         if self._anim:
             self._anim.cancel(self)
-        self._anim = Animation(x=self._visible_x, duration=0.22, t='out_quad')
+        self._anim = Animation(x=self._visible_x, duration=0.25, t='out_quad')
         self._anim.start(self)
 
     def hide(self):
@@ -250,29 +249,22 @@ class TermFontPanel(MDCard):
         self.is_open = False
         if self._anim:
             self._anim.cancel(self)
-        self._anim = Animation(x=self._hidden_x, duration=0.22, t='in_quad')
+        self._anim = Animation(x=self._hidden_x, duration=0.25, t='in_quad')
         self._anim.start(self)
 
     def _build_ui(self):
         parent = self.parent_screen
         theme_id = settings_manager.theme
         accent = TermDetailColors.get_accent(theme_id)
-
-        content = MDBoxLayout(
-            orientation='vertical',
-            size_hint=(None, None),
-            width=self.PANEL_WIDTH,
-            height=self.FIXED_HEIGHT,
-            pos_hint={'right': 1, 'center_y': 0.5},
-            spacing=0,
-            padding=[0, dp(8), 0, dp(8)]
-        )
+        slot_height = (self.FIXED_HEIGHT - dp(44) - dp(4) * 4) / 5
 
         header_box = MDBoxLayout(
             orientation='vertical',
             size_hint=(1, None),
-            height=dp(26),
-            padding=[0, dp(2), 0, 0]
+            height=dp(24),
+            spacing=0,
+            padding=[0, dp(2), 0, 0],
+            pos_hint={'center_x': 0.5},
         )
         self.val_label = MDLabel(
             text="1x",
@@ -282,16 +274,16 @@ class TermFontPanel(MDCard):
             text_color=accent,
             bold=True,
             size_hint=(1, 1),
-            font_size=sp(15)
+            font_size=sp(14),
         )
         header_box.add_widget(self.val_label)
-        content.add_widget(header_box)
+        self.content.add_widget(header_box)
 
         slider_wrap = AnchorLayout(
             anchor_x='center',
             anchor_y='center',
             size_hint=(1, 1),
-            padding=[0, dp(4), 0, dp(4)]
+            padding=[0, dp(2), 0, dp(2)],
         )
 
         std_size = getattr(parent, 'STANDARD_FONT_SIZE', 42 if platform == 'android' else 20)
@@ -299,9 +291,13 @@ class TermFontPanel(MDCard):
         self._font_sizes = [int(round(std_size * m)) for m in self._font_multipliers]
         total_steps = len(self._font_sizes) - 1
 
-        self.font_slider = SongsPanelFader(
-            min_value=0, max_value=total_steps, value=3, step=1,
-            size_hint=(None, 1), width=dp(46),
+        self.font_slider = TermPanelFader(
+            min_value=0,
+            max_value=total_steps,
+            value=3,
+            step=1,
+            size_hint=(None, 1),
+            width=dp(46),
         )
         self._style_slider(self.font_slider, accent)
 
@@ -317,29 +313,14 @@ class TermFontPanel(MDCard):
 
         self.font_slider.bind(value=on_font_change)
         slider_wrap.add_widget(self.font_slider)
-        content.add_widget(slider_wrap)
+        self.content.add_widget(slider_wrap)
 
-        div = MDBoxLayout(
-            orientation='horizontal',
-            size_hint=(1, None),
-            height=dp(1.2),
-            padding=[dp(8), 0, dp(8), 0]
-        )
-        self.divider = MDSeparator(color=TermDetailColors.get_divider(theme_id))
-        div.add_widget(self.divider)
-        content.add_widget(div)
-
-        menu_slot_height = (self.FIXED_HEIGHT - dp(16) - dp(1.2) * 4) / 5
-        back_btn = FastPanelIcon(
-            icon="check",
+        self.back_btn = TermPanelButton(
             on_click=self.hide,
-            asset_name=ASSET_OK_PNG,
             size_hint=(1, None),
-            height=menu_slot_height
+            height=slot_height,
         )
-        content.add_widget(back_btn)
-
-        self.add_widget(content)
+        self.content.add_widget(self.back_btn)
 
     def _style_slider(self, slider, accent):
         slider.accent_color = accent
@@ -353,16 +334,15 @@ class TermFontPanel(MDCard):
         mult = self._font_multipliers[idx]
         self.val_label.text = f"{int(mult)}x" if mult == int(mult) else f"{mult:.1f}x"
 
-
     def update_theme_colors(self):
         theme_id = settings_manager.theme
         accent = TermDetailColors.get_accent(theme_id)
-        self.bg_color_inst.rgba = TermDetailColors.get_panel_bg(theme_id)
-        self.line_color_inst.rgba = TermDetailColors.get_panel_line(theme_id)
-        self.divider.color = TermDetailColors.get_divider(theme_id)
+        self.bg_rect.texture = TermPanelButton.get_chassis_texture(theme_id)
+        self.bg_color_inst.rgba = (1, 1, 1, 1)
         self.val_label.text_color = accent
         self._style_slider(self.font_slider, accent)
-
+        if hasattr(self, 'back_btn'):
+            self.back_btn.update_theme_colors()
 
 class BaseTermDetailScreen(BaseScreen):
     SCREEN_NAME = 'base_term_detail'
