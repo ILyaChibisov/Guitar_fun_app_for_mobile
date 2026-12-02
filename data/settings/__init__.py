@@ -1,1 +1,1 @@
-from . import flag_assets
+from . import flag_assets, settings_assets
