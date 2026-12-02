@@ -1041,14 +1041,15 @@ class SongsScreen(BaseScreen):
                 visible_count * h_card + max(0, visible_count - 1) * spacing
         ) if visible_count > 0 else 0
 
+        # Вычисляем точную позицию top для полной страницы из effective_max карточек
+        full_h = effective_max * h_card + max(0, effective_max - 1) * spacing
         max_top = self._cards_wrapper.top - self._cards_top_offset
-        free_space = self._cards_wrapper.height - self.cards_container.height
-        if free_space >= self._cards_top_offset * 2:
-            self.cards_container.center_y = self._cards_wrapper.center_y
-            if self.cards_container.top > max_top:
-                self.cards_container.top = max_top
-        else:
-            self.cards_container.top = max_top
+        full_center_top = self._cards_wrapper.center_y + full_h * 0.5
+        full_top = min(max_top, full_center_top)
+
+        # Компенсируем spacing скрытых карточек (height=0) в MDBoxLayout пула
+        hidden_slots = max(0, len(self.cards_container._card_pool) - visible_count)
+        self.cards_container.top = full_top - hidden_slots * spacing
 
         self.cards_container.do_layout()
 
@@ -1293,15 +1294,21 @@ class SongsScreen(BaseScreen):
 
     # ---------- КЭШ И ЗАГРУЗКА АРТИСТОВ ----------
 
+    def _get_missing_batch_offset(self, cache, page):
+        """Возвращает offset первого недостающего батча для страницы (включая стык двух батчей)."""
+        start = page * self._page_size
+        total = cache.get('total', 0)
+        end = min(start + self._page_size, total) if total else start + self._page_size
+        for idx in range(start, end):
+            if idx not in cache['items']:
+                b_off = (idx // self._batch_size) * self._batch_size
+                if b_off not in cache['batches']:
+                    return b_off
+        return None
+
     def _is_page_cached(self, cache, page):
         with perf('songs._is_page_cached', log_every=False):
-            start = page * self._page_size
-            total = cache['total']
-            end = min(start + self._page_size, total) if total else start + self._page_size
-            for idx in range(start, end):
-                if idx not in cache['items']:
-                    return False
-            return True
+            return self._get_missing_batch_offset(cache, page) is None
 
     def _build_page_slice(self, cache, page):
         with perf('songs._build_page_slice', log_every=False):
@@ -1311,6 +1318,21 @@ class SongsScreen(BaseScreen):
             if total:
                 end = min(end, total)
             return [cache['items'][i] for i in range(start, end) if i in cache['items']]
+
+    def _prefetch_adjacent_batches(self, letter, page):
+        """Фоново подгружает следующий/предыдущий батч при приближении к границе 200 элементов."""
+        cache = self._artists_cache.get(letter)
+        if not cache or cache.get('failed') or self._batch_loading:
+            return
+        total = cache.get('total', 0)
+        if total <= 0:
+            return
+
+        # Если до конца текущего загруженного батча осталось <= 2 страниц — грузим следующий батч заранее
+        lookahead_idx = min(total - 1, (page + 2) * self._page_size)
+        next_batch = (lookahead_idx // self._batch_size) * self._batch_size
+        if next_batch < total and next_batch not in cache['batches']:
+            self._load_batch(letter=letter, batch_offset=next_batch, target_page=page, silent=True)
 
     def _load_page(self, page):
         with perf('songs._load_page', log_every=False):
@@ -1324,25 +1346,29 @@ class SongsScreen(BaseScreen):
                 return
             self._total_artists = cache['total']
             self._page = page
-            if self._is_page_cached(cache, page):
+
+            missing_offset = self._get_missing_batch_offset(cache, page)
+            if missing_offset is None:
                 self._all_artists = self._build_page_slice(cache, page)
                 self._display_current_page()
+                self._prefetch_adjacent_batches(self.current_letter, page)
                 return
+
             if self._batch_loading:
                 self._pending_page = page
                 return
-            batch_offset = (page * self._page_size) // self._batch_size * self._batch_size
-            self._load_batch(letter=self.current_letter, batch_offset=batch_offset, target_page=page)
+            self._load_batch(letter=self.current_letter, batch_offset=missing_offset, target_page=page)
 
-    def _load_batch(self, letter, batch_offset, target_page, token=None):
+    def _load_batch(self, letter, batch_offset, target_page, token=None, silent=False):
         cache = self._artists_cache.get(letter)
         if cache is None:
             cache = {'items': {}, 'total': 0, 'batches': set(), 'failed': False}
             self._artists_cache[letter] = cache
         if batch_offset in cache['batches']:
             self._batch_loading = False
-            self._all_artists = self._build_page_slice(cache, target_page)
-            Clock.schedule_once(lambda dt: self._display_current_page(), 0)
+            if not silent:
+                self._all_artists = self._build_page_slice(cache, target_page)
+                Clock.schedule_once(lambda dt: self._display_current_page(), 0)
             return
 
         if token is None:
@@ -1351,7 +1377,8 @@ class SongsScreen(BaseScreen):
         my_token = token
 
         self._batch_loading = True
-        self._show_loading_spinner()
+        if not silent:
+            self._show_loading_spinner()
 
         t_net = time.perf_counter()
 
@@ -1361,12 +1388,12 @@ class SongsScreen(BaseScreen):
 
             if isinstance(data, dict) and data.get('error'):
                 self._batch_loading = False
-                self._hide_loading_spinner()
-                cache['failed'] = True
-                logger.warning(f"⚠️ Сетевая ошибка для '{letter}': {data.get('error')}")
-
-                self.cards_container.clear()
-                self._show_result_label("Нет ответа от сервера. Проверьте интернет.", is_error=True)
+                if not silent:
+                    self._hide_loading_spinner()
+                    cache['failed'] = True
+                    logger.warning(f"⚠️ Сетевая ошибка для '{letter}': {data.get('error')}")
+                    self.cards_container.clear()
+                    self._show_result_label("Нет ответа от сервера. Проверьте интернет.", is_error=True)
                 return
 
             dt_net = (time.perf_counter() - t_net) * 1000.0
@@ -1383,7 +1410,7 @@ class SongsScreen(BaseScreen):
                     artists = data.get('artists', []) or []
                     total = data.get('total', 0) or 0
 
-                    if total == 0 and len(artists) == 0:
+                    if total == 0 and len(artists) == 0 and not cache['items']:
                         self._hide_loading_spinner()
                         self.cards_container.clear()
                         self._show_result_label("Исполнителей не найдено")
@@ -1405,30 +1432,39 @@ class SongsScreen(BaseScreen):
                         f"📦 Батч '{letter}' offset={batch_offset}: "
                         f"+{len(artists)} (в кеше {len(cache['items'])}/{cache['total']})"
                     )
+
                     show_page = self._pending_page
                     self._pending_page = None
                     if show_page is None:
+                        if silent:
+                            return
                         show_page = target_page
+
                     self._page = show_page
                     self._ensure_valid_page()
-                    if not self._is_page_cached(cache, self._page):
-                        if cache['total'] and self._page * self._page_size >= cache['total']:
-                            self._hide_loading_spinner()
-                            self._all_artists = self._build_page_slice(cache, self._page)
-                            Clock.schedule_once(lambda dt: self._display_current_page(), 0)
-                            return
-                        batch_offset2 = (self._page * self._page_size) // self._batch_size * self._batch_size
-                        self._load_batch(letter=letter, batch_offset=batch_offset2, target_page=self._page)
+
+                    # Проверяем, не нужен ли второй батч для стыка страниц (например, 196..202)
+                    next_missing = self._get_missing_batch_offset(cache, self._page)
+                    if next_missing is not None:
+                        self._load_batch(
+                            letter=letter,
+                            batch_offset=next_missing,
+                            target_page=self._page,
+                            silent=False,
+                        )
                         return
+
                     self._hide_loading_spinner()
                     self._all_artists = self._build_page_slice(cache, self._page)
                     Clock.schedule_once(lambda dt: self._display_current_page(), 0)
+                    self._prefetch_adjacent_batches(letter, self._page)
             except Exception as e:
                 self._batch_loading = False
                 self._pending_page = None
                 self._hide_loading_spinner()
                 logger.error(f"❌ Ошибка _on_success: {e}")
-                self._show_result_label("Ошибка загрузки", is_error=True)
+                if not silent:
+                    self._show_result_label("Ошибка загрузки", is_error=True)
 
         def _on_error(req, err):
             if my_token != self._load_token:
@@ -1439,10 +1475,11 @@ class SongsScreen(BaseScreen):
             )
             self._batch_loading = False
             self._pending_page = None
-            self._hide_loading_spinner()
-            cache['failed'] = True
-            logger.warning(f"⚠️ Ошибка загрузки '{letter}': {err}")
-            self._show_retry_error(letter)
+            if not silent:
+                self._hide_loading_spinner()
+                cache['failed'] = True
+                logger.warning(f"⚠️ Ошибка загрузки '{letter}': {err}")
+                self._show_retry_error(letter)
 
         if letter == '#':
             api.get_artists_by_digits(
