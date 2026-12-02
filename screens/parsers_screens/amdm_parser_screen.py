@@ -1,43 +1,29 @@
 # screens/parsers_screens/amdm_parser_screen.py
 """
-Экран управления парсером AMDM - переведён на BaseParserScreen
+Экран управления парсером AMDM в едином студийном рэковом стиле GuitarFans.
 """
 from kivy.clock import Clock
 from kivy.metrics import dp, sp
-from kivy.core.image import Image as CoreImage
-from kivy.uix.image import Image
-from kivy.uix.widget import Widget
-from kivy.uix.behaviors import ButtonBehavior
-from kivy.uix.boxlayout import BoxLayout
-from kivy.uix.popup import Popup
-from kivy.uix.label import Label
-from kivy.uix.gridlayout import GridLayout
-from kivy.uix.scrollview import ScrollView
-from io import BytesIO
+from kivymd.uix.boxlayout import MDBoxLayout
+from kivymd.uix.label import MDLabel
 
-from utils.kivy_imports import (
-    MDBoxLayout, MDLabel, MDCard, MDScrollView,
-    MDRaisedButton, MDFlatButton
-)
-from kivymd.uix.textfield import MDTextField
-
-from config.theme import theme
-from config.logger_config import screen_logger
-from config.layout_config import layout_config
-from utils.notifications import notify
 from api import parser_client
+from config.layout_config import layout_config
+from config.logger_config import screen_logger
+from parser_utils.parser_widget import (
+    ParserActionPad,
+    ParserLetterRangeSelector,
+    ParserRackPanel,
+    StudioParserInput,
+    StudioParserStatsBox,
+    StudioRecentSongCard,
+    get_parser_palette,
+)
+from state.settings_state import settings_state
+from utils.notifications import notify
 from .base_parser_screen import BaseParserScreen
 
 logger = screen_logger('AMDMParserScreen')
-
-try:
-    from data import load_asset_as_bytes
-    HAS_ASSETS = True
-except ImportError:
-    HAS_ASSETS = False
-    def load_asset_as_bytes(name):
-        return None
-
 
 PAGE_TO_LETTER = {
     0: "0..9", 1: "А", 2: "Б", 3: "В", 4: "Г", 5: "Д", 6: "Е",
@@ -47,252 +33,15 @@ PAGE_TO_LETTER = {
     27: "Ю", 28: "Я", 29: "A", 30: "B", 31: "C", 32: "D", 33: "E", 34: "F",
     35: "G", 36: "H", 37: "I", 38: "J", 39: "K", 40: "L", 41: "M", 42: "N",
     43: "O", 44: "P", 45: "Q", 46: "R", 47: "S", 48: "T", 49: "U", 50: "V",
-    51: "W", 52: "X", 53: "Y", 54: "Z"
+    51: "W", 52: "X", 53: "Y", 54: "Z",
 }
 
 LETTER_TO_PAGE = {v: k for k, v in PAGE_TO_LETTER.items()}
 ALL_LETTERS = ['0..9'] + list(PAGE_TO_LETTER.values())[1:]
 
 
-class LetterButton(ButtonBehavior, BoxLayout):
-    def __init__(self, letter, on_select, **kwargs):
-        super().__init__(**kwargs)
-        self.letter = letter
-        self.on_select = on_select
-        self.orientation = 'vertical'
-        self.size_hint = (1, None)
-        self.height = dp(48)
-        letter_label = Label(
-            text=letter, font_size=sp(16), color=[1, 1, 1, 1],
-            bold=True, halign='center', valign='middle'
-        )
-        self.add_widget(letter_label)
-        self.bind(on_release=self._on_release)
-
-    def _on_release(self, instance):
-        self.on_select(self.letter)
-
-
-class CloseButton(ButtonBehavior, BoxLayout):
-    def __init__(self, on_close, **kwargs):
-        super().__init__(**kwargs)
-        self.on_close = on_close
-        self.orientation = 'vertical'
-        self.size_hint = (None, None)
-        self.size = (dp(40), dp(40))
-        close_label = Label(
-            text="✕", font_size=sp(20), color=[0.9, 0.3, 0.3, 1],
-            bold=True, halign='center', valign='middle'
-        )
-        self.add_widget(close_label)
-        self.bind(on_release=lambda x: self.on_close())
-
-    def _on_release(self, instance):
-        self.on_close()
-
-
-class LetterSelector(ButtonBehavior, BoxLayout):
-    def __init__(self, title="Буква", on_select=None, **kwargs):
-        super().__init__(**kwargs)
-        self.orientation = 'horizontal'
-        self.size_hint = (0.48, None)
-        self.height = dp(42)
-        self.on_select_callback = on_select
-        self.current_letter = 'А'
-        self.popup = None
-
-        self.title_label = Label(
-            text=title, font_size=sp(11), color=[0.7, 0.7, 0.7, 1],
-            size_hint=(0.4, 1), halign='center', valign='middle'
-        )
-        self.value_label = Label(
-            text=self.current_letter, font_size=sp(16), color=[1, 1, 1, 1],
-            bold=True, size_hint=(0.4, 1), halign='center', valign='middle'
-        )
-        self.arrow_label = Label(
-            text="▼", font_size=sp(12), color=[0.7, 0.7, 0.7, 1],
-            size_hint=(0.2, 1), halign='center', valign='middle'
-        )
-        self.add_widget(self.title_label)
-        self.add_widget(self.value_label)
-        self.add_widget(self.arrow_label)
-        self.bind(on_release=self._open_popup)
-        self._create_popup()
-
-    def _create_popup(self):
-        content = BoxLayout(
-            orientation='vertical', spacing=dp(8),
-            padding=[dp(16), dp(16), dp(16), dp(16)],
-            size_hint=(1, 1)
-        )
-        header = BoxLayout(orientation='horizontal', size_hint=(1, None), height=dp(50), spacing=dp(10))
-        header_title = Label(
-            text="ВЫБЕРИТЕ БУКВУ", font_size=sp(16),
-            color=[1, 1, 1, 1], bold=True, size_hint_x=1
-        )
-        close_btn = CloseButton(on_close=self._close_popup)
-        header.add_widget(header_title)
-        header.add_widget(close_btn)
-        content.add_widget(header)
-
-        grid = GridLayout(cols=8, spacing=dp(6), size_hint_y=None)
-        grid.bind(minimum_height=grid.setter('height'))
-        for letter in ALL_LETTERS:
-            letter_btn = LetterButton(letter=letter, on_select=self._select_letter)
-            grid.add_widget(letter_btn)
-
-        scroll = ScrollView(size_hint=(1, 1), do_scroll_x=False, do_scroll_y=True)
-        scroll.add_widget(grid)
-        content.add_widget(scroll)
-
-        self.popup = Popup(
-            title="", content=content, size_hint=(1, 1),
-            background_color=[0.08, 0.08, 0.08, 0.98],
-            separator_color=[0, 0, 0, 0], auto_dismiss=True,
-            overlay_color=[0, 0, 0, 0.8]
-        )
-
-    def _close_popup(self):
-        if self.popup:
-            self.popup.dismiss()
-
-    def _open_popup(self, instance):
-        if self.popup:
-            self.popup.open()
-
-    def _select_letter(self, letter):
-        self.current_letter = letter
-        self.value_label.text = letter
-        self._close_popup()
-        if self.on_select_callback:
-            self.on_select_callback(letter)
-
-    def get_letter(self):
-        return self.current_letter
-
-    def set_letter(self, letter):
-        if letter in ALL_LETTERS:
-            self.current_letter = letter
-            self.value_label.text = letter
-
-
-class StatCard(MDCard):
-    def __init__(self, title, value, color, **kwargs):
-        super().__init__(**kwargs)
-        self.orientation = 'vertical'
-        self.size_hint = (0.23, None)
-        self.height = dp(70)
-        self.padding = dp(8)
-        self.spacing = dp(2)
-        self.radius = [12]
-        self.elevation = 2
-        self.md_bg_color = [color[0], color[1], color[2], 0.12]
-        self.line_color = [color[0], color[1], color[2], 0.4]
-        self.line_width = 1
-
-        self.value_label = MDLabel(
-            text=str(value), font_size=sp(28), bold=True, halign="center",
-            size_hint_y=None, height=dp(36), theme_text_color="Custom",
-            text_color=[color[0], color[1], color[2], 1]
-        )
-        self.title_label = MDLabel(
-            text=title, font_size=sp(9), halign="center",
-            size_hint_y=None, height=dp(20), theme_text_color="Custom",
-            text_color=[1, 1, 1, 0.6]
-        )
-        self.add_widget(self.value_label)
-        self.add_widget(self.title_label)
-
-    def update_value(self, value):
-        self.value_label.text = str(value)
-
-
-class RecentSongCard(MDCard):
-    def __init__(self, song_data=None, icon_data=None, **kwargs):
-        super().__init__(**kwargs)
-        self.orientation = 'horizontal'
-        self.size_hint = (1, None)
-        self.height = dp(75)
-        self.padding = [dp(12), dp(8), dp(12), dp(8)]
-        self.spacing = dp(10)
-        self.radius = [12]
-        self.elevation = 2
-        self.line_width = 1
-        self.song_data = song_data or {}
-        self.icon_data = icon_data
-        self.update_content()
-
-    def update_content(self, song_data=None):
-        if song_data:
-            self.song_data = song_data
-        self.clear_widgets()
-
-        filename = self.song_data.get('filename', '')
-        status = self.song_data.get('status', 'unknown')
-        error = self.song_data.get('error', '')
-        tab_number = self.song_data.get('tab_number', 0)
-
-        if not filename:
-            empty_label = MDLabel(
-                text="Нет загруженных песен", halign="center",
-                font_size=sp(12), theme_text_color="Custom",
-                text_color=[0.5, 0.5, 0.5, 0.7]
-            )
-            self.add_widget(empty_label)
-            return
-
-        if status == 'new':
-            bg_color = [0.2, 0.7, 0.2, 0.2]
-            line_color = [0.2, 0.8, 0.2, 0.8]
-            status_text = "НОВАЯ"
-        elif status == 'duplicate':
-            bg_color = [0.8, 0.6, 0.1, 0.2]
-            line_color = [0.9, 0.7, 0.2, 0.8]
-            status_text = "ДУБЛИКАТ"
-        elif status == 'error':
-            bg_color = [0.8, 0.2, 0.2, 0.2]
-            line_color = [0.9, 0.3, 0.3, 0.8]
-            status_text = "ОШИБКА"
-        else:
-            bg_color = [0.3, 0.3, 0.3, 0.2]
-            line_color = [0.5, 0.5, 0.5, 0.8]
-            status_text = "ОЖИДАНИЕ"
-
-        self.md_bg_color = bg_color
-        self.line_color = line_color
-
-        icon_image = Image(
-            size_hint=(None, None), size=(dp(32), dp(32)),
-            pos_hint={'center_y': 0.5}, allow_stretch=True, keep_ratio=True
-        )
-        if self.icon_data:
-            try:
-                img = CoreImage(BytesIO(self.icon_data), ext="png")
-                icon_image.texture = img.texture
-            except:
-                pass
-
-        name = filename.replace('.txt', '')
-        if len(name) > 35:
-            name = name[:32] + "..."
-
-        name_label = MDLabel(
-            text=name, font_size=sp(13), bold=True, size_hint_x=1,
-            theme_text_color="Custom", text_color=[1, 1, 1, 0.95], valign="middle"
-        )
-        status_label = MDLabel(
-            text=status_text, font_size=sp(10), size_hint_x=None, width=dp(70),
-            halign="center", bold=True, theme_text_color="Custom",
-            text_color=line_color, valign="middle"
-        )
-
-        self.add_widget(icon_image)
-        self.add_widget(name_label)
-        self.add_widget(status_label)
-
-
 class AMDMParserScreen(BaseParserScreen):
-    """Экран управления парсером AMDM"""
+    """Экран управления парсером AMDM."""
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
@@ -300,158 +49,119 @@ class AMDMParserScreen(BaseParserScreen):
         self.update_event = None
         self.is_on_screen = False
         self.last_song = None
-        self.song_icon_data = None
-        self.load_icon()
+
+        self.cfg_panel = None
+        self.subdomain_field = None
+        self.letter_range = None
+        self.ctrl_panel = None
+        self.start_btn = None
+        self.stop_btn = None
+        self.stats_box = None
+        self.recent_card = None
+        self.status_label = None
+
         self.init_ui()
-        logger.info('Экран AMDM парсера создан (BaseParserScreen)')
-
-    def load_icon(self):
-        if HAS_ASSETS:
-            try:
-                self.song_icon_data = load_asset_as_bytes('song_png')
-            except Exception as e:
-                logger.error(f"Ошибка загрузки иконки: {e}")
-
-    def exit_to_admin(self, *args):
-        try:
-            self.manager.current = 'admin'
-            logger.info("Возврат в админ панель")
-        except Exception as e:
-            logger.error(f"Ошибка возврата: {e}")
-            notify.error("Ошибка возврата")
+        logger.info('Экран AMDM парсера создан в студийном дизайне')
 
     def init_ui(self):
-        # Создаём контент (без ручных отступов!)
+        pad_val = layout_config.get_content_padding()
+        side_pad = pad_val[0] if isinstance(pad_val, (list, tuple)) else pad_val
+
         content = MDBoxLayout(
             orientation='vertical',
-            spacing=dp(12),
+            spacing=dp(10),
             size_hint_y=None,
             adaptive_height=True,
-            padding=[dp(16), dp(0), dp(16), dp(0)]
+            padding=[side_pad, dp(8), side_pad, dp(12)],
         )
 
-        # Заголовок
-        title_card = MDCard(
-            orientation='vertical',
-            size_hint=(1, None),
-            height=dp(65),
-            padding=[dp(16), dp(8), dp(16), dp(8)],
-            radius=[16, 16, 16, 16],
-            md_bg_color=[0.15, 0.25, 0.35, 0.5],
-            elevation=0
-        )
-        title_label = MDLabel(
-            text="AMDM ПАРСЕР", font_size=sp(22), halign="center",
-            bold=True, theme_text_color="Custom", text_color=[0.4, 0.7, 0.9, 1]
-        )
-        subtitle_label = MDLabel(
-            text="загрузка аккордов с amdm.ru", font_size=sp(11),
-            halign="center", theme_text_color="Custom",
-            text_color=[1, 1, 1, 0.5]
-        )
-        title_card.add_widget(title_label)
-        title_card.add_widget(subtitle_label)
-        content.add_widget(title_card)
+        # 1. Рэковая панель настроек: поддомен + лента выбора диапазона букв (ОТ — ДО)
+        self.cfg_panel = ParserRackPanel(kind="cfg")
+        self.cfg_panel.height = dp(156)
+        self.cfg_panel.padding = [dp(22), dp(12), dp(22), dp(12)]
+        self.cfg_panel.spacing = dp(8)
 
-        # Настройки
-        settings_card = MDCard(
-            orientation='vertical',
-            size_hint=(1, None),
-            height=dp(180),
-            padding=[dp(16), dp(12), dp(16), dp(12)],
-            spacing=dp(12),
-            radius=[16],
-            md_bg_color=[0, 0, 0, 0.2],
-            elevation=0,
-            line_color=[1, 1, 1, 0.05],
-            line_width=1
-        )
-
-        self.subdomain_field = MDTextField(
+        self.subdomain_field = StudioParserInput(
             hint_text="Поддомен (amdm или 1-999)",
-            mode="fill",
-            size_hint_y=None,
-            height=dp(50),
-            text="amdm"
+            text="amdm",
+            icon_name="web",
         )
-        settings_card.add_widget(self.subdomain_field)
+        self.cfg_panel.add_widget(self.subdomain_field)
 
-        letters_layout = MDBoxLayout(orientation='horizontal', spacing=dp(12), size_hint_y=None, height=dp(50))
-        self.start_letter_selector = LetterSelector(title="ОТ", on_select=self.on_start_letter_selected)
-        self.end_letter_selector = LetterSelector(title="ДО", on_select=self.on_end_letter_selected)
-        letters_layout.add_widget(self.start_letter_selector)
-        letters_layout.add_widget(self.end_letter_selector)
-        settings_card.add_widget(letters_layout)
-        content.add_widget(settings_card)
+        self.letter_range = ParserLetterRangeSelector(letters=ALL_LETTERS)
+        self.cfg_panel.add_widget(self.letter_range)
 
-        # Кнопки управления
-        buttons_card = MDCard(
-            orientation='vertical',
-            size_hint=(1, None),
-            height=dp(85),
-            padding=[dp(12), dp(8), dp(12), dp(8)],
-            radius=[12],
-            md_bg_color=[0, 0, 0, 0.2],
-            elevation=0
+        content.add_widget(self.cfg_panel)
+
+        # 2. Отдельная консоль управления: ЗАПУСТИТЬ / ОСТАНОВИТЬ
+        self.ctrl_panel = ParserRackPanel(kind="ctrl")
+        self.ctrl_panel.height = dp(68)
+        self.ctrl_panel.padding = [dp(22), dp(10), dp(22), dp(10)]
+
+        btn_row = MDBoxLayout(orientation='horizontal', spacing=dp(10), size_hint=(1, 1))
+        self.start_btn = ParserActionPad(
+            text="ЗАПУСТИТЬ",
+            role="start",
+            on_release=self.start_parser,
         )
-        buttons_layout = MDBoxLayout(orientation='horizontal', spacing=dp(8), size_hint_y=None, height=dp(48))
-
-        self.start_btn = MDRaisedButton(
-            text="ЗАПУСТИТЬ", size_hint_x=0.45,
-            md_bg_color=[0.2, 0.6, 0.2, 1], font_size=sp(13)
+        self.stop_btn = ParserActionPad(
+            text="ОСТАНОВИТЬ",
+            role="stop",
+            on_release=self.stop_parser,
+            disabled=True,
         )
-        self.start_btn.bind(on_release=self.start_parser)
+        btn_row.add_widget(self.start_btn)
+        btn_row.add_widget(self.stop_btn)
+        self.ctrl_panel.add_widget(btn_row)
 
-        self.stop_btn = MDRaisedButton(
-            text="ОСТАНОВИТЬ", size_hint_x=0.45,
-            disabled=True, md_bg_color=[0.6, 0.2, 0.2, 1], font_size=sp(13)
-        )
-        self.stop_btn.bind(on_release=self.stop_parser)
+        content.add_widget(self.ctrl_panel)
 
-        self.exit_btn = MDRaisedButton(
-            text="ВЫХОД", size_hint_x=0.45,
-            md_bg_color=[0.4, 0.4, 0.8, 1], font_size=sp(13)
-        )
-        self.exit_btn.bind(on_release=self.exit_to_admin)
+        # 3. Единое LED-окно статистики: ВСЕГО | НОВЫЕ | ПОВТОР | ОШИБКИ
+        self.stats_box = StudioParserStatsBox()
+        content.add_widget(self.stats_box)
 
-        buttons_layout.add_widget(self.start_btn)
-        buttons_layout.add_widget(self.stop_btn)
-        buttons_layout.add_widget(self.exit_btn)
-        buttons_card.add_widget(buttons_layout)
-        content.add_widget(buttons_card)
+        # 4. Карточка последней загруженной песни со сгенерированным смайлом
+        self.recent_card = StudioRecentSongCard()
+        self.recent_card.opacity = 0
+        self.recent_card.height = 0
+        content.add_widget(self.recent_card)
 
-        # Статистика
-        stats_grid = MDBoxLayout(orientation='horizontal', spacing=dp(8), size_hint_y=None, height=dp(85))
-        self.total_card = StatCard("ВСЕГО", 0, [0.4, 0.7, 0.9])
-        self.new_card = StatCard("НОВЫЕ", 0, [0.3, 0.8, 0.3])
-        self.dup_card = StatCard("ПОВТОР", 0, [0.9, 0.7, 0.2])
-        self.err_card = StatCard("ОШИБКИ", 0, [0.9, 0.4, 0.4])
-        stats_grid.add_widget(self.total_card)
-        stats_grid.add_widget(self.new_card)
-        stats_grid.add_widget(self.dup_card)
-        stats_grid.add_widget(self.err_card)
-        content.add_widget(stats_grid)
-
-        # Последняя песня
-        self.last_song_container = MDBoxLayout(orientation='vertical', size_hint_y=None, height=dp(0))
-        content.add_widget(self.last_song_container)
-
-        # Статус
+        # 5. Строка статуса
         self.status_label = MDLabel(
-            text="Готов к работе", halign="center", size_hint_y=None,
-            height=dp(35), font_size=sp(11), theme_text_color="Custom",
-            text_color=[1, 1, 1, 0.7]
+            text="Готов к работе",
+            halign="center",
+            valign="middle",
+            size_hint_y=None,
+            height=dp(26),
+            font_size=sp(12.5),
+            bold=True,
+            theme_text_color="Custom",
         )
         content.add_widget(self.status_label)
 
-        # Строим UI с помощью базового класса
         self.build_ui(content, scroll=True)
+        self.update_theme_colors()
 
-    def on_start_letter_selected(self, letter):
-        pass
-
-    def on_end_letter_selected(self, letter):
-        pass
+    def update_theme_colors(self):
+        pal = get_parser_palette(settings_state.theme)
+        if self.cfg_panel:
+            self.cfg_panel.update_theme_colors()
+        if self.subdomain_field:
+            self.subdomain_field.update_theme_colors()
+        if self.letter_range:
+            self.letter_range.update_theme_colors()
+        if self.ctrl_panel:
+            self.ctrl_panel.update_theme_colors()
+        if self.start_btn:
+            self.start_btn.update_theme_colors()
+        if self.stop_btn:
+            self.stop_btn.update_theme_colors()
+        if self.stats_box:
+            self.stats_box.update_theme_colors()
+        if self.recent_card:
+            self.recent_card.update_theme_colors()
+        if self.status_label:
+            self.status_label.text_color = pal["text_secondary"]
 
     def _get_page_from_letter(self, letter):
         return LETTER_TO_PAGE.get(letter, 0)
@@ -480,57 +190,52 @@ class AMDMParserScreen(BaseParserScreen):
                 data = result.get('data', result)
                 is_running = data.get('is_running', False)
                 is_paused = data.get('is_paused', False)
+                pal = get_parser_palette(settings_state.theme)
 
                 if is_running and not is_paused:
                     self.start_btn.disabled = True
-                    self.start_btn.md_bg_color = [0.3, 0.3, 0.3, 1]
                     self.stop_btn.disabled = False
                     self.status_label.text = "ПАРСЕР АКТИВЕН"
-                    self.status_label.text_color = [0.3, 0.8, 0.3, 1]
+                    self.status_label.text_color = pal["accent"]
                 elif is_running and is_paused:
                     self.start_btn.disabled = True
                     self.stop_btn.disabled = False
                     self.status_label.text = "ПАРСЕР НА ПАУЗЕ"
-                    self.status_label.text_color = [0.9, 0.6, 0.1, 1]
+                    self.status_label.text_color = [0.96, 0.68, 0.16, 1]
                 else:
                     self.start_btn.disabled = False
-                    self.start_btn.md_bg_color = [0.2, 0.6, 0.2, 1]
                     self.stop_btn.disabled = True
                     self.status_label.text = "ПАРСЕР ОСТАНОВЛЕН"
-                    self.status_label.text_color = [0.6, 0.6, 0.6, 1]
+                    self.status_label.text_color = pal["text_secondary"]
 
                 stats = data.get('stats', {})
-                self.total_card.update_value(stats.get('total_songs', 0))
-                self.new_card.update_value(stats.get('new_songs', 0))
-                self.dup_card.update_value(stats.get('duplicates', 0))
-                self.err_card.update_value(stats.get('errors', 0))
+                self.stats_box.update_stats(
+                    total=stats.get('total_songs', 0),
+                    new=stats.get('new_songs', 0),
+                    dup=stats.get('duplicates', 0),
+                    err=stats.get('errors', 0),
+                )
 
                 last_song = data.get('last_song', {})
                 if last_song and last_song.get('filename'):
+                    self.recent_card.opacity = 1
+                    self.recent_card.height = dp(68)
                     if self.last_song != last_song.get('filename'):
                         self.last_song = last_song.get('filename')
-                        self.last_song_container.clear_widgets()
-                        self.last_song_container.height = dp(85)
-                        song_card = RecentSongCard(song_data=last_song, icon_data=self.song_icon_data)
-                        self.last_song_container.add_widget(song_card)
-                elif self.last_song_container.height != 0:
-                    self.last_song_container.height = dp(0)
-                    self.last_song_container.clear_widgets()
-
+                        self.recent_card.update_song(last_song)
+                elif self.recent_card.height != 0:
+                    self.recent_card.opacity = 0
+                    self.recent_card.height = 0
         except Exception as e:
-            print(f"DEBUG: Error in _fetch_status - {e}")
+            logger.debug(f"Error in _fetch_status: {e}")
 
     def start_parser(self, *args):
         try:
-            start_letter = self.start_letter_selector.get_letter()
-            end_letter = self.end_letter_selector.get_letter()
+            start_letter = self.letter_range.get_start_letter()
+            end_letter = self.letter_range.get_end_letter()
             start_page = self._get_page_from_letter(start_letter)
             end_page = self._get_page_from_letter(end_letter)
             subdomain = self.subdomain_field.text.strip()
-
-            if start_page > end_page:
-                notify.error("Начальная буква не может быть позже конечной")
-                return
 
             if not subdomain:
                 notify.error("Введите поддомен (amdm или 1-999)")
@@ -538,15 +243,14 @@ class AMDMParserScreen(BaseParserScreen):
 
             result = parser_client.start_amdm_parser_sync(start_page, end_page, subdomain)
             if result and result.get('success'):
-                notify.success(f"Парсер запущен (буквы {start_letter}-{end_letter})")
+                notify.success(f"Парсер запущен (буквы {start_letter} — {end_letter})")
                 self.last_song = None
-                self.last_song_container.height = dp(0)
-                self.last_song_container.clear_widgets()
+                self.recent_card.opacity = 0
+                self.recent_card.height = 0
                 self._fetch_status()
             else:
                 msg = result.get('message', 'Ошибка') if result else 'Ошибка соединения'
                 notify.error(f"Ошибка: {msg}")
-
         except Exception as e:
             logger.error(f"Ошибка: {e}")
             notify.error(f"Ошибка: {e}")
@@ -562,9 +266,12 @@ class AMDMParserScreen(BaseParserScreen):
             notify.error(f"Ошибка: {e}")
 
     def on_enter(self):
+        super().on_enter()
         self.is_on_screen = True
+        self.update_theme_colors()
         self.start_auto_update()
 
     def on_leave(self):
         self.is_on_screen = False
         self.stop_auto_update()
+        return super().on_leave()
