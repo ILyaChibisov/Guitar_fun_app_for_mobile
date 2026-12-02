@@ -14,11 +14,11 @@ from api.client import api
 from config.layout_config import layout_config
 from config.logger_config import screen_logger
 from parser_utils.parser_widget import (
-    ParserActionPad,
     ParserLetterRangeSelector,
-    ParserRackPanel,
+    ParserTripleRackPanel,
     StudioParserInput,
-    StudioParserStatsBox,
+    StudioParserPad,
+    StudioParserStatsRow,
     StudioRecentSongCard,
     get_parser_palette,
 )
@@ -53,10 +53,9 @@ class AMDMParserScreen(BaseParserScreen):
         self.is_on_screen = False
         self.last_song = None
 
-        self.cfg_panel = None
+        self.triple_panel = None
         self.subdomain_field = None
         self.letter_range = None
-        self.ctrl_panel = None
         self.start_btn = None
         self.stop_btn = None
         self.stats_box = None
@@ -78,50 +77,56 @@ class AMDMParserScreen(BaseParserScreen):
             padding=[side_pad, dp(8), side_pad, dp(12)],
         )
 
-        # 1. Рэковая панель настроек: поддомен + лента выбора диапазона букв (ОТ — ДО)
-        self.cfg_panel = ParserRackPanel(kind="cfg")
-        self.cfg_panel.height = dp(156)
-        self.cfg_panel.padding = [dp(22), dp(12), dp(22), dp(12)]
-        self.cfg_panel.spacing = dp(8)
+        # Объединённая тройная рэковая стойка:
+        # 1) Настройки (поддомен + диапазон букв)
+        # 2) Триггер-пэды управления (Play / Stop)
+        # 3) LED-табло статистики (ВСЕГО | НОВЫЕ | ПОВТОР | ОШИБКИ)
+        self.triple_panel = ParserTripleRackPanel()
 
+        # Ниша 1: настройки
+        sec1 = MDBoxLayout(
+            orientation='vertical',
+            size_hint=(1, None),
+            height=dp(138),
+            padding=[dp(4), dp(6), dp(4), dp(6)],
+            spacing=dp(6),
+        )
         self.subdomain_field = StudioParserInput(
             hint_text="Поддомен (amdm или 1-999)",
             text="amdm",
             icon_name="web",
         )
-        self.cfg_panel.add_widget(self.subdomain_field)
-
         self.letter_range = ParserLetterRangeSelector(letters=ALL_LETTERS)
-        self.cfg_panel.add_widget(self.letter_range)
+        sec1.add_widget(self.subdomain_field)
+        sec1.add_widget(self.letter_range)
+        self.triple_panel.add_widget(sec1)
 
-        content.add_widget(self.cfg_panel)
-
-        # 2. Отдельная консоль управления: ЗАПУСТИТЬ / ОСТАНОВИТЬ
-        self.ctrl_panel = ParserRackPanel(kind="ctrl")
-        self.ctrl_panel.height = dp(74)
-        self.ctrl_panel.padding = [dp(22), dp(9), dp(22), dp(9)]
-
-        btn_row = MDBoxLayout(orientation='horizontal', spacing=dp(10), size_hint=(1, 1))
-        self.start_btn = ParserActionPad(
-            text="ЗАПУСТИТЬ",
+        # Ниша 2: два аппаратных триггер-пэда Play / Stop (в стиле меню метронома)
+        sec2 = MDBoxLayout(
+            orientation='horizontal',
+            size_hint=(1, None),
+            height=dp(66),
+            padding=[dp(4), dp(4), dp(4), dp(4)],
+            spacing=dp(12),
+        )
+        self.start_btn = StudioParserPad(
             role="start",
             on_release=self.start_parser,
         )
-        self.stop_btn = ParserActionPad(
-            text="ОСТАНОВИТЬ",
+        self.stop_btn = StudioParserPad(
             role="stop",
             on_release=self.stop_parser,
             disabled=True,
         )
-        btn_row.add_widget(self.start_btn)
-        btn_row.add_widget(self.stop_btn)
-        self.ctrl_panel.add_widget(btn_row)
+        sec2.add_widget(self.start_btn)
+        sec2.add_widget(self.stop_btn)
+        self.triple_panel.add_widget(sec2)
 
-        content.add_widget(self.ctrl_panel)
+        # Ниша 3: единое LED-окно статистики
+        self.stats_box = StudioParserStatsRow()
+        self.triple_panel.add_widget(self.stats_box)
 
-        # 3. Единое LED-окно статистики: ВСЕГО | НОВЫЕ | ПОВТОР | ОШИБКИ
-        self.stats_box = StudioParserStatsBox()
-        content.add_widget(self.stats_box)
+        content.add_widget(self.triple_panel)
 
         # 4. Кликабельная карточка последней загруженной песни со смайлами статуса
         self.recent_card = StudioRecentSongCard(on_click=self._on_recent_song_click)
@@ -147,14 +152,12 @@ class AMDMParserScreen(BaseParserScreen):
 
     def update_theme_colors(self):
         pal = get_parser_palette(settings_state.theme)
-        if self.cfg_panel:
-            self.cfg_panel.update_theme_colors()
+        if self.triple_panel:
+            self.triple_panel.update_theme_colors()
         if self.subdomain_field:
             self.subdomain_field.update_theme_colors()
         if self.letter_range:
             self.letter_range.update_theme_colors()
-        if self.ctrl_panel:
-            self.ctrl_panel.update_theme_colors()
         if self.start_btn:
             self.start_btn.update_theme_colors()
         if self.stop_btn:
@@ -222,7 +225,7 @@ class AMDMParserScreen(BaseParserScreen):
                 last_song = data.get('last_song', {})
                 if last_song and last_song.get('filename'):
                     self.recent_card.opacity = 1
-                    self.recent_card.height = dp(66)
+                    self.recent_card.height = dp(64)
                     song_key = (
                         last_song.get('song_id'),
                         last_song.get('filename'),

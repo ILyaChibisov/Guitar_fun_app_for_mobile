@@ -23,7 +23,8 @@ from state.settings_state import settings_state as settings_manager
 
 try:
     from data.parser import parser_assets
-except ImportError:
+    _ = parser_assets.TRIPLE_META
+except (ImportError, AttributeError):
     from parser_utils.parser_generator import save_parser_assets
     save_parser_assets()
     from data.parser import parser_assets
@@ -58,12 +59,69 @@ def get_parser_palette(theme_id):
     }
 
 
+class ParserTripleRackPanel(MDBoxLayout):
+    """Единая рэковая стойка с 3 секциями: настройки, пэды запуска и LED-статистика."""
+
+    _textures = None
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.orientation = "vertical"
+        self.size_hint = (1, None)
+        self.height = dp(312)
+        self.padding = [dp(20), dp(10), dp(20), dp(10)]
+        self.spacing = dp(8)
+
+        if ParserTripleRackPanel._textures is None:
+            def _load(b64_str):
+                return CoreImage(io.BytesIO(base64.b64decode(b64_str)), ext="png").texture
+
+            ParserTripleRackPanel._textures = (
+                _load(parser_assets.TRIPLE_DARK_B64),
+                _load(parser_assets.TRIPLE_GREEN_B64),
+                _load(parser_assets.TRIPLE_LIGHT_B64),
+                parser_assets.TRIPLE_META,
+            )
+
+        self.bind(pos=self._redraw, size=self._redraw)
+        self.update_theme_colors()
+
+    def update_theme_colors(self):
+        self._redraw()
+
+    def _redraw(self, *args):
+        self.canvas.before.clear()
+        self.canvas.after.clear()
+        if self.width <= 10 or self.height <= 10:
+            return
+
+        theme_id = settings_manager.theme
+        pal = get_parser_palette(theme_id)
+        dark_t, green_t, light_t, meta = self._textures
+        tex = light_t if theme_id == "light" else (green_t if theme_id == "green" else dark_t)
+        r, g, b, _ = pal["accent"]
+        br = meta["bay_radius_norm"] * self.height
+
+        with self.canvas.before:
+            Color(1, 1, 1, 1)
+            Rectangle(texture=tex, pos=self.pos, size=self.size)
+
+        with self.canvas.after:
+            Color(r, g, b, 0.28 if theme_id != "light" else 0.36)
+            for bx_n, by_n, bw_n, bh_n in meta["bays_norm"]:
+                bx = self.x + bx_n * self.width
+                by = self.y + by_n * self.height
+                bw = bw_n * self.width
+                bh = bh_n * self.height
+                Line(rounded_rectangle=(bx, by, bw, bh, br), width=dp(1.05))
+
+
 class ParserRackPanel(MDBoxLayout):
-    """Универсальный рэковый контейнер с винтами и неоновой рамкой ниши под все темы."""
+    """Одиночный рэковый контейнер с винтами (для карточки последней песни)."""
 
     _tex_cache = {}
 
-    def __init__(self, kind="cfg", **kwargs):
+    def __init__(self, kind="song", **kwargs):
         super().__init__(**kwargs)
         self.kind = kind
         self.orientation = "vertical"
@@ -74,24 +132,6 @@ class ParserRackPanel(MDBoxLayout):
                 return CoreImage(io.BytesIO(base64.b64decode(b64_str)), ext="png").texture
 
             ParserRackPanel._tex_cache = {
-                "cfg": (
-                    _load(parser_assets.CFG_DARK_B64),
-                    _load(parser_assets.CFG_GREEN_B64),
-                    _load(parser_assets.CFG_LIGHT_B64),
-                    parser_assets.CFG_META,
-                ),
-                "ctrl": (
-                    _load(parser_assets.CTRL_DARK_B64),
-                    _load(parser_assets.CTRL_GREEN_B64),
-                    _load(parser_assets.CTRL_LIGHT_B64),
-                    parser_assets.CTRL_META,
-                ),
-                "stat": (
-                    _load(parser_assets.STAT_DARK_B64),
-                    _load(parser_assets.STAT_GREEN_B64),
-                    _load(parser_assets.STAT_LIGHT_B64),
-                    parser_assets.STAT_META,
-                ),
                 "song": (
                     _load(parser_assets.SONG_DARK_B64),
                     _load(parser_assets.SONG_GREEN_B64),
@@ -141,7 +181,7 @@ class StudioParserInput(MDBoxLayout):
         super().__init__(**kwargs)
         self.orientation = "horizontal"
         self.size_hint = (1, None)
-        self.height = dp(44)
+        self.height = dp(42)
         self.padding = [dp(10), dp(4), dp(10), dp(4)]
         self.spacing = dp(8)
 
@@ -226,10 +266,10 @@ class StudioParserInput(MDBoxLayout):
 
 
 class _RangeLetterKey(ButtonBehavior, Widget):
-    """Клавиша буквы в ленте выбора диапазона ОТ — ДО (в стиле StudioSelectorKey)."""
+    """Клавиша буквы в ленте выбора диапазона ОТ — ДО."""
 
     btn_text = StringProperty("")
-    state_mode = StringProperty("none")  # "none" | "edge" | "inside"
+    state_mode = StringProperty("none")
     is_pressed = BooleanProperty(False)
     accent_color = ListProperty([0.18, 0.92, 0.40, 1.0])
 
@@ -239,7 +279,6 @@ class _RangeLetterKey(ButtonBehavior, Widget):
         self.on_press_callback = on_press
         self.size_hint = (None, 1)
         self.width = max(dp(42), len(text) * dp(10.5) + dp(18))
-
         self.bind(
             pos=self.update_canvas,
             size=self.update_canvas,
@@ -342,10 +381,10 @@ class ParserLetterRangeSelector(MDBoxLayout):
         self._awaiting_second = False
         self.orientation = "vertical"
         self.size_hint = (1, None)
-        self.height = dp(78)
-        self.spacing = dp(6)
+        self.height = dp(74)
+        self.spacing = dp(5)
 
-        header = MDBoxLayout(orientation="horizontal", size_hint=(1, None), height=dp(22), spacing=dp(6))
+        header = MDBoxLayout(orientation="horizontal", size_hint=(1, None), height=dp(21), spacing=dp(6))
         self.range_icon = MDIcon(
             icon="alphabetical",
             font_size=sp(17),
@@ -369,7 +408,7 @@ class ParserLetterRangeSelector(MDBoxLayout):
         self.strip = MDBoxLayout(
             orientation="horizontal",
             size_hint=(1, None),
-            height=dp(48),
+            height=dp(46),
             padding=[dp(4), dp(4), dp(4), dp(4)],
             spacing=dp(4),
         )
@@ -437,6 +476,7 @@ class ParserLetterRangeSelector(MDBoxLayout):
             self.start_idx = idx
             self.end_idx = idx
             self._awaiting_second = True
+            self._refresh_visual_state()
         else:
             lo = min(self.start_idx, idx)
             hi = max(self.start_idx, idx)
@@ -481,42 +521,48 @@ class ParserLetterRangeSelector(MDBoxLayout):
             btn.update_theme_colors()
 
 
-class ParserActionPad(ButtonBehavior, Widget):
-    """Аппаратная клавиша управления парсером с 4x SSAA металлической иконкой (как в нижнем контроллере)."""
+class StudioParserPad(ButtonBehavior, Widget):
+    """Студийный триггер-пэд (MPC / Elektron стиль как в метрономе) для Play / Stop парсера."""
 
-    text = StringProperty("")
+    role = StringProperty("start")  # 'start' | 'stop'
     is_pressed = BooleanProperty(False)
-    accent_color = ListProperty([0.18, 0.92, 0.40, 1.0])
-    _ico_cache = {}
+    accent_color = ListProperty([0.18, 0.88, 0.28, 1.0])
 
-    def __init__(self, text="", role="start", on_release=None, **kwargs):
+    _textures_loaded = False
+    _well_dark = None
+    _up_dark = None
+    _down_dark = None
+    _well_light = None
+    _up_light = None
+    _down_light = None
+    _icon_textures = {}
+
+    def __init__(self, role="start", on_release=None, **kwargs):
         super().__init__(**kwargs)
-        self.text = text
-        self.role = role  # "start" | "stop"
+        self.role = role
         self._callback = on_release
         self.size_hint = (1, 1)
 
-        if not ParserActionPad._ico_cache:
-            def _load(b64_str):
+        if not StudioParserPad._textures_loaded:
+            def _load_b64(b64_str):
                 return CoreImage(io.BytesIO(base64.b64decode(b64_str)), ext="png").texture
 
-            ParserActionPad._ico_cache = {
-                "start": (
-                    _load(parser_assets.PLAY_DARK_B64),
-                    _load(parser_assets.PLAY_LIGHT_B64),
-                    _load(parser_assets.PLAY_MASK_B64),
-                ),
-                "stop": (
-                    _load(parser_assets.STOP_DARK_B64),
-                    _load(parser_assets.STOP_LIGHT_B64),
-                    _load(parser_assets.STOP_MASK_B64),
-                ),
+            StudioParserPad._well_dark = _load_b64(parser_assets.WELL_DARK_B64)
+            StudioParserPad._up_dark = _load_b64(parser_assets.KEY_UP_DARK_B64)
+            StudioParserPad._down_dark = _load_b64(parser_assets.KEY_DOWN_DARK_B64)
+            StudioParserPad._well_light = _load_b64(parser_assets.WELL_LIGHT_B64)
+            StudioParserPad._up_light = _load_b64(parser_assets.KEY_UP_LIGHT_B64)
+            StudioParserPad._down_light = _load_b64(parser_assets.KEY_DOWN_LIGHT_B64)
+            StudioParserPad._icon_textures = {
+                "start": _load_b64(parser_assets.PLAY_ICON_B64),
+                "stop": _load_b64(parser_assets.STOP_ICON_B64),
             }
+            StudioParserPad._textures_loaded = True
 
         self.bind(
             pos=self.update_canvas,
             size=self.update_canvas,
-            text=self.update_canvas,
+            role=self.update_canvas,
             is_pressed=self.update_canvas,
             disabled=self.update_canvas,
             accent_color=self.update_canvas,
@@ -534,17 +580,17 @@ class ParserActionPad(ButtonBehavior, Widget):
     def on_press(self):
         if self.disabled:
             return
-        Clock.unschedule(self._reset_press)
+        Clock.unschedule(self._reset_press_state)
         self.is_pressed = True
 
     def on_release(self):
         if self.disabled:
             return
-        Clock.schedule_once(self._reset_press, 0.14)
+        Clock.schedule_once(self._reset_press_state, 0.14)
         if self._callback:
             self._callback(self)
 
-    def _reset_press(self, dt):
+    def _reset_press_state(self, dt):
         self.is_pressed = False
 
     def update_canvas(self, *args):
@@ -552,92 +598,113 @@ class ParserActionPad(ButtonBehavior, Widget):
         if self.width <= 4 or self.height <= 4:
             return
 
+        bw_src, bh_src = parser_assets.PAD_SIZE
+        aspect = bw_src / bh_src
+        btn_h = self.height * 0.96
+        btn_w = btn_h * aspect
+        if btn_w > self.width * 0.96:
+            btn_w = self.width * 0.96
+            btn_h = btn_w / aspect
+
+        bx = round(self.center_x - btn_w * 0.5)
+        by = round(self.center_y - btn_h * 0.5)
+        btn_w = round(btn_w)
+        btn_h = round(btn_h)
+
         is_light = settings_manager.theme == "light"
-        c = list(self.accent_color)
-        r, g, b = float(c[0]), float(c[1]), float(c[2])
         active = not self.disabled
+        pressed = self.is_pressed and active
+        meta = parser_assets.PAD_DOWN_META if pressed else parser_assets.PAD_UP_META
 
-        kx, ky, kw, kh = _draw_crisp_hardware_key(
-            self.canvas,
-            self.x,
-            self.y,
-            self.width,
-            self.height,
-            radius=dp(11),
-            is_light=is_light,
-            pressed=self.is_pressed,
-            r=r,
-            g=g,
-            b=b,
-            lit_rim=active,
-        )
+        if is_light:
+            well_tex = self._well_light
+            key_tex = self._down_light if pressed else self._up_light
+        else:
+            well_tex = self._well_dark
+            key_tex = self._down_dark if pressed else self._up_dark
 
-        dark_tex, light_tex, mask_tex = self._ico_cache[self.role]
-        metal_tex = light_tex if is_light else dark_tex
+        c = self.accent_color
+        r, g, b = float(c[0]), float(c[1]), float(c[2])
 
         with self.canvas:
-            if active:
-                txt_col = (
-                    (0.06, 0.48, 0.24, 1.0)
-                    if (is_light and self.role == "start")
-                    else (min(1.0, r + 0.28), min(1.0, g + 0.28), min(1.0, b + 0.28), 1.0)
-                )
+            # 1. Гнездо пэда
+            Color(1, 1, 1, 1 if active else 0.72)
+            Rectangle(texture=well_tex, pos=(bx, by), size=(btn_w, btn_h))
+
+            # 2. Клавиша пэда
+            Color(1, 1, 1, 1 if active else 0.55)
+            Rectangle(texture=key_tex, pos=(bx, by), size=(btn_w, btn_h))
+
+            # 3. Неоновый контур-световод по периметру клавиши
+            rx_n, ry_n, rw_n, rh_n = meta["rim_box_norm"]
+            rim_x = bx + rx_n * btn_w
+            rim_y = by + ry_n * btn_h
+            rim_w = rw_n * btn_w
+            rim_h = rh_n * btn_h
+            rim_r = meta["rim_radius_norm"] * btn_h
+
+            if pressed:
+                Color(r, g, b, 0.32)
+                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r), width=dp(2.6))
+                Color(min(1.0, r + 0.18), min(1.0, g + 0.18), min(1.0, b + 0.18), 0.96)
+                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r), width=dp(1.25))
+            elif active:
+                Color(r, g, b, 0.55 if not is_light else 0.65)
+                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r), width=dp(1.2))
             else:
-                txt_col = (0.35, 0.38, 0.36, 0.42) if is_light else (0.75, 0.78, 0.80, 0.32)
+                Color(0.45, 0.48, 0.50, 0.16)
+                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r), width=dp(1.0))
 
-            lbl = CoreLabel(text=self.text, font_size=sp(12.5), bold=True, color=txt_col)
-            lbl.refresh()
-            tex = lbl.texture
+            # 4. Центральная гравировка иконки
+            ico_tex = self._icon_textures.get(self.role)
+            if ico_tex is not None:
+                icx = bx + btn_w * 0.5
+                icy = by + meta["center_y_norm"] * btn_h
+                ico_size = round(min(btn_w, btn_h) * 0.54)
 
-            ico_s = round(min(kh * 0.44, dp(19)))
-            gap = dp(6)
-            total_w = ico_s + (gap + tex.width if tex else 0)
-            start_x = kx + (kw - total_w) * 0.5
-            cy = ky + kh * 0.5
-
-            if active:
-                Color(r, g, b, 0.38)
-                halo = round(ico_s * 1.18)
+                if is_light:
+                    Color(1, 1, 1, 0.70 if active else 0.30)
+                else:
+                    Color(0, 0, 0, 0.55 if active else 0.30)
                 Rectangle(
-                    texture=mask_tex,
-                    pos=(round(start_x - (halo - ico_s) * 0.5), round(cy - halo * 0.5)),
-                    size=(halo, halo),
+                    texture=ico_tex,
+                    pos=(round(icx - ico_size * 0.5), round(icy - ico_size * 0.5 - dp(1.1))),
+                    size=(ico_size, ico_size),
                 )
 
-            Color(1, 1, 1, 0.96 if active else 0.36)
-            Rectangle(
-                texture=metal_tex,
-                pos=(round(start_x), round(cy - ico_s * 0.5)),
-                size=(ico_s, ico_s),
-            )
-
-            if active:
-                Color(r, g, b, 0.52)
+                if active:
+                    Color(r, g, b, 0.30 if pressed else 0.22)
+                    glow_s = round(ico_size * 1.14)
+                    Rectangle(
+                        texture=ico_tex,
+                        pos=(round(icx - glow_s * 0.5), round(icy - glow_s * 0.5)),
+                        size=(glow_s, glow_s),
+                    )
+                    Color(
+                        min(1.0, r + 0.24),
+                        min(1.0, g + 0.24),
+                        min(1.0, b + 0.24),
+                        0.98,
+                    )
+                else:
+                    Color(0.32, 0.36, 0.34, 0.35) if is_light else Color(0.75, 0.78, 0.82, 0.28)
                 Rectangle(
-                    texture=mask_tex,
-                    pos=(round(start_x), round(cy - ico_s * 0.5)),
-                    size=(ico_s, ico_s),
-                )
-
-            if tex:
-                Color(1, 1, 1, 1)
-                Rectangle(
-                    texture=tex,
-                    pos=(round(start_x + ico_s + gap), round(cy - tex.height * 0.5)),
-                    size=tex.size,
+                    texture=ico_tex,
+                    pos=(round(icx - ico_size * 0.5), round(icy - ico_size * 0.5)),
+                    size=(ico_size, ico_size),
                 )
 
 
 class _StatCell(MDBoxLayout):
-    """Ячейка LED-счётчика внутри единого дисплея статистики (строго без переносов слов)."""
+    """Ячейка LED-счётчика внутри нижней ниши дисплея статистики."""
 
     def __init__(self, title, color, **kwargs):
         super().__init__(**kwargs)
         self.cell_color = color
         self.orientation = "vertical"
         self.size_hint = (1, 1)
-        self.padding = [dp(2), dp(6), dp(2), dp(6)]
-        self.spacing = dp(2)
+        self.padding = [dp(2), dp(4), dp(2), dp(5)]
+        self.spacing = dp(1)
 
         with self.canvas.before:
             self._bar_col = Color(color[0], color[1], color[2], 0.85)
@@ -646,7 +713,7 @@ class _StatCell(MDBoxLayout):
 
         self.val_label = MDLabel(
             text="0",
-            font_size=sp(21),
+            font_size=sp(20),
             bold=True,
             halign="center",
             valign="middle",
@@ -670,7 +737,7 @@ class _StatCell(MDBoxLayout):
 
     def _sync(self, *args):
         bar_w = max(dp(18), self.width * 0.56)
-        self._bar_rect.pos = (self.center_x - bar_w * 0.5, self.y + dp(2))
+        self._bar_rect.pos = (self.center_x - bar_w * 0.5, self.y + dp(1))
         self._bar_rect.size = (bar_w, dp(2.5))
 
     def set_value(self, val):
@@ -681,22 +748,23 @@ class _StatCell(MDBoxLayout):
         self.title_label.text_color = pal["text_secondary"]
 
 
-class StudioParserStatsBox(ParserRackPanel):
-    """Единый LED-дисплей статистики парсера с металлическими перегородками (ВСЕГО | НОВЫЕ | ПОВТОР | ОШИБКИ)."""
+class StudioParserStatsRow(MDBoxLayout):
+    """Ряд из 4 ячеек статистики, встраиваемый в нижнюю нишу тройной стойки."""
 
     def __init__(self, **kwargs):
-        super().__init__(kind="stat", **kwargs)
-        self.height = dp(86)
-        self.padding = [dp(20), dp(10), dp(20), dp(10)]
+        super().__init__(**kwargs)
+        self.orientation = "horizontal"
+        self.size_hint = (1, None)
+        self.height = dp(68)
+        self.spacing = dp(4)
 
-        row = MDBoxLayout(orientation="horizontal", size_hint=(1, 1), spacing=dp(4))
         self.total_cell = _StatCell("ВСЕГО", [0.35, 0.72, 0.96])
         self.new_cell = _StatCell("НОВЫЕ", [0.22, 0.88, 0.44])
         self.dup_cell = _StatCell("ПОВТОР", [0.96, 0.68, 0.16])
         self.err_cell = _StatCell("ОШИБКИ", [0.95, 0.34, 0.34])
+
         for cell in (self.total_cell, self.new_cell, self.dup_cell, self.err_cell):
-            row.add_widget(cell)
-        self.add_widget(row)
+            self.add_widget(cell)
 
     def update_stats(self, total=0, new=0, dup=0, err=0):
         self.total_cell.set_value(total)
@@ -705,10 +773,8 @@ class StudioParserStatsBox(ParserRackPanel):
         self.err_cell.set_value(err)
 
     def update_theme_colors(self):
-        super().update_theme_colors()
-        if hasattr(self, "total_cell"):
-            for cell in (self.total_cell, self.new_cell, self.dup_cell, self.err_cell):
-                cell.update_theme_colors()
+        for cell in (self.total_cell, self.new_cell, self.dup_cell, self.err_cell):
+            cell.update_theme_colors()
 
 
 class StudioRecentSongCard(ButtonBehavior, ParserRackPanel):
@@ -721,7 +787,7 @@ class StudioRecentSongCard(ButtonBehavior, ParserRackPanel):
         super().__init__(kind="song", **kwargs)
         self.on_click_callback = on_click
         self.song_data = None
-        self.height = dp(66)
+        self.height = dp(64)
         self.orientation = "horizontal"
         self.padding = [dp(22), dp(8), dp(22), dp(8)]
         self.spacing = dp(10)
@@ -789,7 +855,6 @@ class StudioRecentSongCard(ButtonBehavior, ParserRackPanel):
         name = song_data.get("filename", "").replace(".txt", "")
         self.name_label.text = name
         status = song_data.get("status", "new")
-
         if status in self._badge_textures:
             self.status_smile_img.texture = self._badge_textures[status]
         else:
