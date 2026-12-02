@@ -853,12 +853,15 @@ class APIClient:
             include_auth=False
         )
 
-    def get_artists_by_letter(self, letter: str, limit: int = 200, offset: int = 0,
+    def get_artists_by_letter(self, letter: str, limit: int = 50, offset: int = 0,
                               on_success=None, on_failure=None):
         encoded_letter = self._encode_letter(letter)
         url = f"{self.config.API_BASE_URL}/songs/artists/{encoded_letter}?limit={limit}&offset={offset}"
-        Logger.info(f"Запрос артистов для буквы: {letter}")
-        return self._request(url=url, method='GET', on_success=on_success, on_failure=on_failure, include_auth=False)
+        return self._request(
+            url=url, method='GET',
+            on_success=on_success, on_failure=on_failure,
+            include_auth=False
+        )
 
     def get_artists_by_digits(self, limit: int = 200, offset: int = 0,
                               on_success=None, on_failure=None):

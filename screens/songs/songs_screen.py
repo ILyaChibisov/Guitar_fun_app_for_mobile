@@ -1481,16 +1481,10 @@ class SongsScreen(BaseScreen):
                 logger.warning(f"⚠️ Ошибка загрузки '{letter}': {err}")
                 self._show_retry_error(letter)
 
-        if letter == '#':
-            api.get_artists_by_digits(
-                limit=self._batch_size, offset=batch_offset,
-                on_success=_on_success, on_failure=_on_error
-            )
-        else:
-            api.get_artists_by_letter(
-                letter=letter, limit=self._batch_size, offset=batch_offset,
-                on_success=_on_success, on_failure=_on_error
-            )
+        api.get_artists_by_letter(
+            letter=letter, limit=self._batch_size, offset=batch_offset,
+            on_success=_on_success, on_failure=_on_error
+        )
 
     def _show_retry_error(self, letter):
         self.cards_container.clear()
@@ -1504,8 +1498,12 @@ class SongsScreen(BaseScreen):
             return False
         first = name[0]
         if letter == '#':
-            cat = unicodedata.category(first)
-            return cat.startswith('P') or cat in ('Sc', 'Sm', 'Sk')
+            stripped = name.strip()
+            if not stripped:
+                return False
+            first_ch = stripped[0]
+            return not first_ch.isalpha() and not first_ch.isdigit()
+
         return first == letter
 
     def _load_artists(self, letter):
