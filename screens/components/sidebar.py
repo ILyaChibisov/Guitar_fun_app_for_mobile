@@ -187,26 +187,27 @@ class SidebarHeader(MDBoxLayout):
         self.add_widget(self.status_label)
 
     def _load_logo(self):
-        if HAS_ASSETS:
-            # 1. Проверяем выбранный пользователем аватар из settings_state
-            selected_avatar = settings_state.avatar
-            if selected_avatar:
-                try:
-                    avatar_data = load_asset_as_bytes(selected_avatar)
-                    if avatar_data:
-                        img = CoreImage(BytesIO(avatar_data), ext="png")
-                        self.logo_image.texture = img.texture
-                        logger.info(f"✅ Аватар загружен из ассета: {selected_avatar}")
-                        return
-                except Exception as e:
-                    logger.error(f"Ошибка загрузки аватара {selected_avatar}: {e}")
+        selected_avatar = settings_state.avatar
+        if selected_avatar:
+            try:
+                from screens.settings_screen import load_avatar_texture
+                tex = load_avatar_texture(selected_avatar)
+                if tex:
+                    self.logo_image.texture = tex
+                    self.logo_image.size = (dp(88), dp(88))
+                    logger.info(f"✅ Аватар загружен в сайдбар: {selected_avatar}")
+                    return
+            except Exception as e:
+                logger.error(f"Ошибка загрузки аватара {selected_avatar}: {e}")
 
-            # 2. Если аватар не выбран — загружаем стандартный логотип
+        # Если аватар не выбран или не найден — загружаем стандартный логотип
+        if HAS_ASSETS:
             try:
                 logo_data = load_asset_as_bytes(ASSET_LOGO_NAME_PNG)
                 if logo_data:
                     img = CoreImage(BytesIO(logo_data), ext="png")
                     self.logo_image.texture = img.texture
+                    self.logo_image.size = (dp(120), dp(80))
                     logger.info("✅ Логотип загружен из ассета")
                     return
             except Exception as e:
@@ -215,7 +216,6 @@ class SidebarHeader(MDBoxLayout):
         self.logo_image.text = "🎸"
         self.logo_image.color = [0.46, 0.70, 0.71, 1]
         self.logo_image.font_size = sp(48)
-
 
     def _get_username(self):
         if api.is_authenticated() and api.user_data:
