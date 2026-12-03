@@ -54,5 +54,13 @@ class StatisticsClient:
         Logger.info("StatisticsClient: запрос статистики аккордов")
         return self._request(url=url, method='GET', on_success=on_success, on_failure=on_failure)
 
+    # ============ СТАТИСТИКА ПОЛЬЗОВАТЕЛЕЙ ============
+
+    def get_users_statistics(self, on_success=None, on_failure=None):
+        """Получить статистику пользователей, активности, избранного и промокодов"""
+        url = f"{self._api.config.API_BASE_URL}/statistics/users"
+        Logger.info("StatisticsClient: запрос статистики пользователей")
+        return self._request(url=url, method='GET', on_success=on_success, on_failure=on_failure)
+
 
 statistics_client = StatisticsClient()

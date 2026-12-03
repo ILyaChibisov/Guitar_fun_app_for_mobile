@@ -5,6 +5,7 @@ from kivy.core.image import Image as CoreImage
 from kivy.graphics import Color, Rectangle
 from kivy.metrics import dp, sp
 from kivy.uix.anchorlayout import AnchorLayout
+from kivy.uix.scrollview import ScrollView
 from kivy.uix.widget import Widget
 from kivymd.app import MDApp
 from kivymd.uix.boxlayout import MDBoxLayout
@@ -17,6 +18,7 @@ from admin_stats_utils.stats_widget import (
     StatsLedCounterBox,
     StatsStudioConsole,
     StatsTabPaginatedWell,
+    StatsUsersAnalyticsPanel,
     _format_int,
     _format_ratio_pair,
     _make_single_line_label,
@@ -47,8 +49,9 @@ class AdminStatsScreen(MDScreen):
         "users": ("account-group-outline", "Статистика пользователей"),
     }
 
-    CONSOLE_HEIGHT_EXTENDED = dp(492)  # Для разделов с 3 колодцами (Песни, Аккорды)
-    CONSOLE_HEIGHT_DEFAULT = dp(378)   # Для разделов с 2 колодцами (Термины, Пользователи)
+    CONSOLE_HEIGHT_EXTENDED = dp(462)  # Песни и Аккорды (LED + 3 колодца)
+    CONSOLE_HEIGHT_DEFAULT = dp(354)   # Термины (LED + 2 колодца)
+    CONSOLE_HEIGHT_USERS = dp(482)     # Пользователи (LED + Отчёты + Периоды/График)
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
@@ -60,11 +63,13 @@ class AdminStatsScreen(MDScreen):
             "songs": "ru",
             "terms": "ru",
             "chords": None,
+            "users": "registrations",
         }
         self.cache = {
             "songs": None,
             "terms": None,
             "chords": None,
+            "users": None,
         }
 
         self.bg_color_inst = None
@@ -73,14 +78,16 @@ class AdminStatsScreen(MDScreen):
 
         self.category_bar = None
         self.console = None
+        self.title_anchor = None
         self.header_icon = None
         self.header_title = None
+        self.counters_row = None
         self.left_counter = None
         self.right_counter = None
         self.extra_well = None
-        self.extra_divider = None
         self.tabs_well = None
         self.paginated_well = None
+        self.users_chart_panel = None
         self.dividers = []
 
         self.load_background()
@@ -137,8 +144,8 @@ class AdminStatsScreen(MDScreen):
         root_box = MDBoxLayout(
             orientation="vertical",
             size_hint=(1, 1),
-            spacing=dp(10),
-            padding=[side_pad, top_offset + dp(8), side_pad, bottom_offset + dp(10)],
+            spacing=dp(8),
+            padding=[side_pad, top_offset + dp(8), side_pad, bottom_offset + dp(8)],
         )
 
         # 0. Верхний селектор разделов статистики
@@ -148,16 +155,24 @@ class AdminStatsScreen(MDScreen):
         )
         root_box.add_widget(self.category_bar)
 
+        # Прокручиваемая область для консоли
+        scroll = ScrollView(size_hint=(1, 1), do_scroll_x=False, bar_width=0)
+        scroll_inner = MDBoxLayout(
+            orientation="vertical",
+            size_hint=(1, None),
+            spacing=0,
+        )
+        scroll_inner.bind(minimum_height=scroll_inner.setter("height"))
+
         # Единая студийная консоль выбранного раздела
         self.console = StatsStudioConsole()
-        self.console.height = self.CONSOLE_HEIGHT_EXTENDED
 
         # 1. Заголовок по центру консоли
-        title_anchor = AnchorLayout(anchor_x="center", anchor_y="center", size_hint=(1, None), height=dp(24))
+        self.title_anchor = AnchorLayout(anchor_x="center", anchor_y="center", size_hint=(1, None), height=dp(24))
         title_row = MDBoxLayout(
             orientation="horizontal",
             size_hint=(None, 1),
-            width=dp(240),
+            width=dp(256),
             spacing=dp(6),
         )
         self.header_icon = MDIcon(
@@ -179,56 +194,68 @@ class AdminStatsScreen(MDScreen):
         )
         title_row.add_widget(self.header_icon)
         title_row.add_widget(self.header_title)
-        title_anchor.add_widget(title_row)
-        self.console.add_widget(title_anchor)
+        self.title_anchor.add_widget(title_row)
 
         # 2. Верхний LED-блок: 2 ключевых счётчика
-        counters_row = MDBoxLayout(orientation="horizontal", size_hint=(1, None), height=dp(68), spacing=dp(10))
+        self.counters_row = MDBoxLayout(orientation="horizontal", size_hint=(1, None), height=dp(68), spacing=dp(10))
         self.left_counter = StatsLedCounterBox(caption="ВСЕГО ПЕСЕН", initial_value=0)
         self.right_counter = StatsLedCounterBox(caption="ИСПОЛНИТЕЛЕЙ", initial_value=0)
-        counters_row.add_widget(self.left_counter)
-        counters_row.add_widget(self.right_counter)
-        self.console.add_widget(counters_row)
-
-        div1 = StudioSectionDivider()
-        self.dividers.append(div1)
-        self.console.add_widget(div1)
+        self.counters_row.add_widget(self.left_counter)
+        self.counters_row.add_widget(self.right_counter)
 
         # 3. Дополнительный колодец (Источники в «Песнях» / Тональности в «Аккордах»)
         self.extra_well = LetterPaginatedWell()
-        self.console.add_widget(self.extra_well)
 
-        self.extra_divider = StudioSectionDivider()
-        self.dividers.append(self.extra_divider)
-        self.console.add_widget(self.extra_divider)
-
-        # 4. Колодец наборов / типов аккордов
+        # 4. Колодец наборов / типов аккордов / отчётов пользователей
         self.tabs_well = StatsTabPaginatedWell(on_select=self.on_subtab_selected)
-        self.console.add_widget(self.tabs_well)
 
-        div2 = StudioSectionDivider()
-        self.dividers.append(div2)
-        self.console.add_widget(div2)
-
-        # 5. Колодец отдельных букв / символов / аккордов
+        # 5а. Колодец отдельных букв / символов / аккордов
         self.paginated_well = LetterPaginatedWell()
-        self.console.add_widget(self.paginated_well)
 
-        root_box.add_widget(self.console)
-        root_box.add_widget(Widget(size_hint_y=1))
+        # 5б. Интерактивный график / гистограмма для раздела «Пользователи»
+        self.users_chart_panel = StatsUsersAnalyticsPanel()
+
+        self._rebuild_console_children(self.active_category)
+
+        scroll_inner.add_widget(self.console)
+        scroll.add_widget(scroll_inner)
+        root_box.add_widget(scroll)
+
         self.add_widget(root_box)
         self.refresh_theme_colors()
 
-    def _set_extra_well_visible(self, visible: bool):
-        if self.extra_well:
-            self.extra_well.opacity = 1 if visible else 0
-            self.extra_well.disabled = not visible
-            self.extra_well.height = dp(86) if visible else 0
-        if self.extra_divider:
-            self.extra_divider.opacity = 1 if visible else 0
-            self.extra_divider.height = dp(2) if visible else 0
-        if self.console:
-            self.console.height = self.CONSOLE_HEIGHT_EXTENDED if visible else self.CONSOLE_HEIGHT_DEFAULT
+    def _make_divider(self):
+        d = StudioSectionDivider()
+        self.dividers.append(d)
+        return d
+
+    def _rebuild_console_children(self, cat_id):
+        """Собирает внутри консоли только актуальные для раздела виджеты без лишних spacing-зазоров."""
+        if not self.console:
+            return
+        self.console.clear_widgets()
+        self.dividers = []
+
+        self.console.add_widget(self.title_anchor)
+        self.console.add_widget(self.counters_row)
+        self.console.add_widget(self._make_divider())
+
+        if cat_id in ("songs", "chords"):
+            self.console.add_widget(self.extra_well)
+            self.console.add_widget(self._make_divider())
+
+        self.console.add_widget(self.tabs_well)
+        self.console.add_widget(self._make_divider())
+
+        if cat_id == "users":
+            self.console.add_widget(self.users_chart_panel)
+            self.console.height = self.CONSOLE_HEIGHT_USERS
+        elif cat_id in ("songs", "chords"):
+            self.console.add_widget(self.paginated_well)
+            self.console.height = self.CONSOLE_HEIGHT_EXTENDED
+        else:
+            self.console.add_widget(self.paginated_well)
+            self.console.height = self.CONSOLE_HEIGHT_DEFAULT
 
     # ============ НАВИГАЦИЯ ПО РАЗДЕЛАМ И ВКЛАДКАМ ============
 
@@ -239,11 +266,7 @@ class AdminStatsScreen(MDScreen):
         icon_name, title = self.CATEGORY_HEADERS.get(cat_id, ("chart-box-outline", "Статистика"))
         self.header_icon.icon = icon_name
         self.header_title.text = title
-        self._set_extra_well_visible(cat_id in ("songs", "chords"))
-
-        if cat_id == "users":
-            self._render_users_placeholder()
-            return
+        self._rebuild_console_children(cat_id)
 
         if self.cache.get(cat_id) is not None:
             self._render_category(cat_id)
@@ -273,6 +296,11 @@ class AdminStatsScreen(MDScreen):
                 on_success=lambda res: self._on_loaded("chords", res),
                 on_failure=lambda err: self._on_failed("chords", err),
             )
+        elif cat_id == "users":
+            statistics_client.get_users_statistics(
+                on_success=lambda res: self._on_loaded("users", res),
+                on_failure=lambda err: self._on_failed("users", err),
+            )
 
     def _on_loaded(self, cat_id, result):
         if not isinstance(result, dict):
@@ -299,19 +327,13 @@ class AdminStatsScreen(MDScreen):
             self.left_counter.set_data("ВСЕГО АККОРДОВ", 0)
             self.right_counter.set_data("ВАРИАНТОВ", 0)
             self.extra_well.set_cards("Тональности", [])
+        elif cat_id == "users":
+            self.left_counter.set_data("ВСЕГО ПОЛЬЗОВАТЕЛЕЙ", 0)
+            self.right_counter.set_data("С ПОДПИСКОЙ", 0)
+            self.users_chart_panel.set_report("Загрузка...", {})
 
         self.tabs_well.set_tabs("Загрузка...", [])
         self.paginated_well.set_cards("Загрузка...", [])
-
-    def _render_users_placeholder(self):
-        self.left_counter.set_data("ПОЛЬЗОВАТЕЛЕЙ", 0)
-        self.right_counter.set_data("С ПОДПИСКОЙ", 0)
-        self.tabs_well.set_tabs(
-            "Группы",
-            [("all", "Все", "Скоро"), ("vip", "Подписка", "Скоро")],
-            active_tab="all",
-        )
-        self.paginated_well.set_cards("Детали", [("Скоро", "В разработке", False)])
 
     def _render_category(self, cat_id):
         data = self.cache.get(cat_id) or {}
@@ -357,7 +379,6 @@ class AdminStatsScreen(MDScreen):
             self.left_counter.set_data("ВСЕГО АККОРДОВ", data.get("total_chords", 0))
             self.right_counter.set_data("ВАРИАНТОВ", data.get("total_variants", 0))
 
-            # Тональности с общим количеством аккордов (включая варианты)
             tonalities_list = data.get("tonalities", []) or []
             tonality_cards = [
                 (
@@ -385,6 +406,23 @@ class AdminStatsScreen(MDScreen):
             self.active_subtab["chords"] = cur_sub
             self.tabs_well.set_tabs("Типы аккордов", tab_items, active_tab=cur_sub)
             self._render_bottom_cards("chords")
+
+        elif cat_id == "users":
+            self.left_counter.set_data("ВСЕГО ПОЛЬЗОВАТЕЛЕЙ", data.get("total_users", 0))
+            self.right_counter.set_data("С ПОДПИСКОЙ", data.get("active_subscriptions", 0))
+
+            report_tabs = [
+                ("registrations", "Новые", ""),
+                ("logins", "Посещения", ""),
+                ("favorites", "Избранное", ""),
+                ("payments", "Подписки", ""),
+                ("revenue", "Выручка", ""),
+                ("song_views", "Просмотры", ""),
+                ("promos", "Промокоды", ""),
+            ]
+            cur_sub = self.active_subtab.get("users") or "registrations"
+            self.tabs_well.set_tabs("Отчёты", report_tabs, active_tab=cur_sub)
+            self._render_bottom_cards("users")
 
     def _render_bottom_cards(self, cat_id):
         data = self.cache.get(cat_id) or {}
@@ -430,6 +468,23 @@ class AdminStatsScreen(MDScreen):
             ]
             self.paginated_well.set_cards(cur_sub or "Аккорды", cards)
 
+        elif cat_id == "users":
+            report_titles = {
+                "registrations": "Новые",
+                "logins": "Посещения",
+                "favorites": "Избранное",
+                "payments": "Подписки",
+                "revenue": "Выручка",
+                "song_views": "Просмотры",
+                "promos": "Промокоды",
+            }
+            bundle = data.get(cur_sub, {}) or {}
+            self.users_chart_panel.set_report(
+                report_titles.get(cur_sub, "Отчёт"),
+                bundle,
+                is_currency=(cur_sub == "revenue"),
+            )
+
     # ============ ЖИЗНЕННЫЙ ЦИКЛ И ТЕМЫ ============
 
     def refresh_theme_colors(self):
@@ -456,13 +511,14 @@ class AdminStatsScreen(MDScreen):
             d._redraw()
         if self.paginated_well:
             self.paginated_well.update_theme_colors()
+        if self.users_chart_panel:
+            self.users_chart_panel.update_theme_colors()
 
     def on_enter(self):
         super().on_enter()
         self.refresh_theme_colors()
-        self._set_extra_well_visible(self.active_category in ("songs", "chords"))
-        if self.active_category != "users":
-            self._fetch_category(self.active_category)
+        self._rebuild_console_children(self.active_category)
+        self._fetch_category(self.active_category)
         logger.info("Вход на экран статистики")
 
     def on_leave(self):

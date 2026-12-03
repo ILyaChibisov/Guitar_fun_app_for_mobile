@@ -5,9 +5,9 @@ import io
 from kivy.clock import Clock
 from kivy.core.image import Image as CoreImage
 from kivy.core.text import Label as CoreLabel
-from kivy.graphics import Color, Line, Rectangle, RoundedRectangle
+from kivy.graphics import Color, Ellipse, Line, Mesh, Rectangle, RoundedRectangle
 from kivy.metrics import dp, sp
-from kivy.properties import BooleanProperty, ListProperty, StringProperty
+from kivy.properties import BooleanProperty, ListProperty, NumericProperty, StringProperty
 from kivy.uix.anchorlayout import AnchorLayout
 from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.carousel import Carousel
@@ -60,7 +60,7 @@ def _make_single_line_label(**kwargs):
 
 
 class StatsCategoryKey(ButtonBehavior, Widget):
-    """Однострочная аппаратная клавиша выбора раздела статистики ('Песни', 'Аккорды', 'Термины', 'Пользователи')."""
+    """Однострочная аппаратная клавиша выбора раздела, периода или вида отображения."""
 
     cat_id = StringProperty("songs")
     title_text = StringProperty("")
@@ -68,12 +68,14 @@ class StatsCategoryKey(ButtonBehavior, Widget):
     is_pressed = BooleanProperty(False)
     accent_color = ListProperty([0.18, 0.92, 0.40, 1.0])
 
-    def __init__(self, cat_id, title_text, is_active=False, on_select=None, **kwargs):
+    def __init__(self, cat_id, title_text, is_active=False, on_select=None, font_sp=12.5, **kwargs):
+        kwargs.setdefault("always_release", True)
         super().__init__(**kwargs)
         self.cat_id = cat_id
         self.title_text = title_text
         self.is_active = is_active
         self.on_select = on_select
+        self._base_font_sp = font_sp
         self.size_hint = (1, 1)
 
         self.bind(
@@ -117,7 +119,7 @@ class StatsCategoryKey(ButtonBehavior, Widget):
             self.y,
             self.width,
             self.height,
-            radius=dp(10),
+            radius=dp(9),
             is_light=is_light,
             pressed=self.is_pressed,
             r=r,
@@ -135,11 +137,11 @@ class StatsCategoryKey(ButtonBehavior, Widget):
         else:
             t_col = (0.24, 0.30, 0.27, 0.88) if is_light else (0.82, 0.86, 0.90, 0.85)
 
-        max_w = max(dp(20), kw - dp(10))
-        fs = sp(12.5)
+        max_w = max(dp(16), kw - dp(8))
+        fs = sp(self._base_font_sp)
         lbl = CoreLabel(text=self.title_text, font_size=fs, bold=True, color=t_col)
         lbl.refresh()
-        while lbl.texture and lbl.texture.width > max_w and fs > sp(9.0):
+        while lbl.texture and lbl.texture.width > max_w and fs > sp(8.5):
             fs -= sp(0.5)
             lbl = CoreLabel(text=self.title_text, font_size=fs, bold=True, color=t_col)
             lbl.refresh()
@@ -191,7 +193,13 @@ class StatsCategorySelectorBar(MDBoxLayout):
         self.left_btn = AlfaArrowPad(direction="left", on_release=lambda: self._step(-1))
         self.left_btn.width = dp(30)
 
-        self.carousel = Carousel(direction="right", loop=True, size_hint=(1, 1), anim_move_duration=0.20)
+        self.carousel = Carousel(
+            direction="right",
+            loop=True,
+            size_hint=(1, 1),
+            anim_move_duration=0.20,
+            scroll_distance=dp(24),
+        )
 
         self.right_btn = AlfaArrowPad(direction="right", on_release=lambda: self._step(1))
         self.right_btn.width = dp(30)
@@ -383,7 +391,6 @@ class StatsLedCounterBox(AnchorLayout):
             height=dp(16),
         )
         self.cap_lbl.bind(width=lambda *args: self._fit_caption_font())
-
         inner.add_widget(self.val_lbl)
         inner.add_widget(self.cap_lbl)
         self.add_widget(inner)
@@ -446,7 +453,7 @@ class StatsLedCounterBox(AnchorLayout):
 
 
 class StatsTabKey(ButtonBehavior, Widget):
-    """Аппаратная клавиша выбора набора / типа аккорда: сверху название, снизу значение."""
+    """Аппаратная клавиша выбора набора / типа аккорда / отчёта."""
 
     tab_id = StringProperty("ru")
     title_text = StringProperty("")
@@ -456,6 +463,7 @@ class StatsTabKey(ButtonBehavior, Widget):
     accent_color = ListProperty([0.18, 0.92, 0.40, 1.0])
 
     def __init__(self, tab_id, title_text, sub_text="0", is_active=False, on_select=None, **kwargs):
+        kwargs.setdefault("always_release", True)
         super().__init__(**kwargs)
         self.tab_id = tab_id
         self.title_text = title_text
@@ -530,8 +538,9 @@ class StatsTabKey(ButtonBehavior, Widget):
             s_col = (0.38, 0.44, 0.41, 0.80) if is_light else (0.64, 0.70, 0.75, 0.82)
 
         max_text_w = max(dp(20), kw - dp(10))
+        has_sub = bool(self.sub_text and str(self.sub_text).strip())
 
-        top_fs = sp(13)
+        top_fs = sp(13.5 if not has_sub else 13)
         lbl_top = CoreLabel(text=self.title_text, font_size=top_fs, bold=True, color=t_col)
         lbl_top.refresh()
         while lbl_top.texture and lbl_top.texture.width > max_text_w and top_fs > sp(9.0):
@@ -539,36 +548,38 @@ class StatsTabKey(ButtonBehavior, Widget):
             lbl_top = CoreLabel(text=self.title_text, font_size=top_fs, bold=True, color=t_col)
             lbl_top.refresh()
 
-        bot_fs = sp(11.5)
-        lbl_bot = CoreLabel(text=self.sub_text, font_size=bot_fs, bold=self.is_active, color=s_col)
-        lbl_bot.refresh()
-        while lbl_bot.texture and lbl_bot.texture.width > max_text_w and bot_fs > sp(8.0):
-            bot_fs -= sp(0.5)
-            lbl_bot = CoreLabel(text=self.sub_text, font_size=bot_fs, bold=self.is_active, color=s_col)
-            lbl_bot.refresh()
-
         with self.canvas:
             t1 = lbl_top.texture
             if t1:
                 Color(1, 1, 1, 1)
+                y1 = ky + kh * (0.65 if has_sub else 0.50) - t1.height * 0.5
                 Rectangle(
                     texture=t1,
-                    pos=(round(kx + kw * 0.5 - t1.width * 0.5), round(ky + kh * 0.65 - t1.height * 0.5)),
+                    pos=(round(kx + kw * 0.5 - t1.width * 0.5), round(y1)),
                     size=t1.size,
                 )
 
-            t2 = lbl_bot.texture
-            if t2:
-                Color(1, 1, 1, 1)
-                Rectangle(
-                    texture=t2,
-                    pos=(round(kx + kw * 0.5 - t2.width * 0.5), round(ky + kh * 0.27 - t2.height * 0.5)),
-                    size=t2.size,
-                )
+            if has_sub:
+                bot_fs = sp(11.5)
+                lbl_bot = CoreLabel(text=self.sub_text, font_size=bot_fs, bold=self.is_active, color=s_col)
+                lbl_bot.refresh()
+                while lbl_bot.texture and lbl_bot.texture.width > max_text_w and bot_fs > sp(8.0):
+                    bot_fs -= sp(0.5)
+                    lbl_bot = CoreLabel(text=self.sub_text, font_size=bot_fs, bold=self.is_active, color=s_col)
+                    lbl_bot.refresh()
+
+                t2 = lbl_bot.texture
+                if t2:
+                    Color(1, 1, 1, 1)
+                    Rectangle(
+                        texture=t2,
+                        pos=(round(kx + kw * 0.5 - t2.width * 0.5), round(ky + kh * 0.27 - t2.height * 0.5)),
+                        size=t2.size,
+                    )
 
 
 class StatsTabPaginatedWell(MDBoxLayout):
-    """Пагинация наборов или типов аккордов < [2 широкие клавиши] >."""
+    """Пагинация наборов, типов аккордов или отчётов < [2 широкие клавиши] >."""
 
     PER_PAGE = 2
 
@@ -624,7 +635,13 @@ class StatsTabPaginatedWell(MDBoxLayout):
         self.left_btn = AlfaArrowPad(direction="left", on_release=lambda: self._step(-1))
         self.left_btn.width = dp(28)
 
-        self.carousel = Carousel(direction="right", loop=True, size_hint=(1, 1), anim_move_duration=0.20)
+        self.carousel = Carousel(
+            direction="right",
+            loop=True,
+            size_hint=(1, 1),
+            anim_move_duration=0.20,
+            scroll_distance=dp(24),
+        )
         self.carousel.bind(current_slide=self._on_slide_changed)
 
         self.right_btn = AlfaArrowPad(direction="right", on_release=lambda: self._step(1))
@@ -892,7 +909,13 @@ class LetterPaginatedWell(MDBoxLayout):
         self.left_btn = AlfaArrowPad(direction="left", on_release=lambda: self._step(-1))
         self.left_btn.width = dp(28)
 
-        self.carousel = Carousel(direction="right", loop=True, size_hint=(1, 1), anim_move_duration=0.20)
+        self.carousel = Carousel(
+            direction="right",
+            loop=True,
+            size_hint=(1, 1),
+            anim_move_duration=0.20,
+            scroll_distance=dp(24),
+        )
         self.carousel.bind(current_slide=self._on_slide_changed)
 
         self.right_btn = AlfaArrowPad(direction="right", on_release=lambda: self._step(1))
@@ -989,3 +1012,326 @@ class LetterPaginatedWell(MDBoxLayout):
         self.right_btn.update_theme_colors()
         for cell in self.cells:
             cell.update_theme_colors()
+
+
+class StatsChartCanvas(Widget):
+    """Интерактивный холст отрисовки линейного графика или гистограммы."""
+
+    chart_mode = StringProperty("line")  # 'line' | 'bar'
+    selected_index = NumericProperty(-1)
+    accent_color = ListProperty([0.18, 0.92, 0.40, 1.0])
+
+    def __init__(self, on_point_selected=None, **kwargs):
+        super().__init__(**kwargs)
+        self.points = []
+        self.on_point_selected = on_point_selected
+        self._point_coords = []
+        self.bind(pos=self._redraw, size=self._redraw, chart_mode=self._redraw, selected_index=self._redraw)
+        self.update_theme_colors()
+
+    def set_series(self, points):
+        self.points = points or []
+        self.selected_index = len(self.points) - 1 if self.points else -1
+        self._redraw()
+        self._notify_selected()
+
+    def _notify_selected(self):
+        if self.on_point_selected and 0 <= self.selected_index < len(self.points):
+            self.on_point_selected(self.points[self.selected_index])
+
+    def on_touch_down(self, touch):
+        if not self.collide_point(*touch.pos) or not self._point_coords:
+            return super().on_touch_down(touch)
+        best_idx = 0
+        best_dist = float("inf")
+        for idx, (px, _) in enumerate(self._point_coords):
+            d = abs(touch.x - px)
+            if d < best_dist:
+                best_dist = d
+                best_idx = idx
+        self.selected_index = best_idx
+        self._notify_selected()
+        return True
+
+    def update_theme_colors(self):
+        pal = get_settings_palette(settings_manager.theme)
+        self.accent_color = pal["accent"]
+        self._redraw()
+
+    def _redraw(self, *args):
+        self.canvas.clear()
+        self._point_coords = []
+        if self.width <= 20 or self.height <= 20:
+            return
+
+        is_light = settings_manager.theme == "light"
+        r, g, b, _ = self.accent_color
+
+        pad_l = dp(34)
+        pad_r = dp(10)
+        pad_b = dp(20)
+        pad_t = dp(10)
+        gx = self.x + pad_l
+        gy = self.y + pad_b
+        gw = max(dp(10), self.width - pad_l - pad_r)
+        gh = max(dp(10), self.height - pad_b - pad_t)
+        grid_col = (0.15, 0.25, 0.20, 0.14) if is_light else (1.0, 1.0, 1.0, 0.08)
+        axis_lbl_col = (0.28, 0.36, 0.32, 0.85) if is_light else (0.68, 0.75, 0.72, 0.85)
+
+        if not self.points:
+            with self.canvas:
+                lbl = CoreLabel(text="Нет данных за период", font_size=sp(12), color=axis_lbl_col)
+                lbl.refresh()
+                if lbl.texture:
+                    Color(1, 1, 1, 1)
+                    Rectangle(
+                        texture=lbl.texture,
+                        pos=(self.center_x - lbl.texture.width * 0.5, self.center_y - lbl.texture.height * 0.5),
+                        size=lbl.texture.size,
+                    )
+            return
+
+        vals = [int(p.get("value", 0) or 0) for p in self.points]
+        max_val = max(vals) if vals else 0
+        top_val = max(1, max_val)
+
+        with self.canvas:
+            # 1. Горизонтальная сетка (3 уровня: 0, 50%, 100%)
+            for step_i, frac in enumerate((0.0, 0.5, 1.0)):
+                ly = gy + gh * frac
+                Color(*grid_col)
+                Line(points=[gx, ly, gx + gw, ly], width=dp(1.0))
+                tick_v = int(round(top_val * frac)) if max_val > 0 else (1 if step_i == 2 else 0)
+                tl = CoreLabel(text=str(tick_v), font_size=sp(9.5), bold=True, color=axis_lbl_col)
+                tl.refresh()
+                if tl.texture:
+                    Color(1, 1, 1, 1)
+                    Rectangle(
+                        texture=tl.texture,
+                        pos=(round(gx - tl.texture.width - dp(5)), round(ly - tl.texture.height * 0.5)),
+                        size=tl.texture.size,
+                    )
+
+            n = len(self.points)
+            coords = []
+            for i, val in enumerate(vals):
+                if n == 1:
+                    px = gx + gw * 0.5
+                elif self.chart_mode == "bar":
+                    slot_w = gw / n
+                    px = gx + slot_w * (i + 0.5)
+                else:
+                    px = gx + gw * (i / (n - 1))
+                py = gy + (val / top_val) * gh if max_val > 0 else gy
+                coords.append((px, py))
+            self._point_coords = coords
+
+            # 2. Отрисовка гистограммы или линейного графика
+            if self.chart_mode == "bar":
+                slot_w = gw / max(1, n)
+                bar_w = max(dp(3), min(dp(22), slot_w * 0.68))
+                for i, (px, py) in enumerate(coords):
+                    is_sel = (i == self.selected_index)
+                    bh = max(dp(2) if vals[i] > 0 else dp(1), py - gy)
+                    bx = px - bar_w * 0.5
+                    Color(r, g, b, 0.95 if is_sel else 0.52)
+                    RoundedRectangle(pos=(bx, gy), size=(bar_w, bh), radius=[dp(3), dp(3), 0, 0])
+                    if is_sel:
+                        Color(1, 1, 1, 0.75)
+                        Line(rounded_rectangle=(bx, gy, bar_w, bh, dp(3), dp(3), 0, 0), width=dp(1.1))
+            else:
+                if n >= 2:
+                    verts = []
+                    indices = []
+                    for i, (px, py) in enumerate(coords):
+                        verts.extend([px, py, 0, 0, px, gy, 0, 0])
+                        if i < n - 1:
+                            b_idx = i * 2
+                            indices.extend([b_idx, b_idx + 1, b_idx + 2, b_idx + 1, b_idx + 3, b_idx + 2])
+                    Color(r, g, b, 0.18 if is_light else 0.22)
+                    Mesh(vertices=verts, indices=indices, mode="triangles")
+
+                flat_pts = []
+                for px, py in coords:
+                    flat_pts.extend([px, py])
+                Color(r, g, b, 0.95)
+                Line(points=flat_pts, width=dp(1.8))
+
+                dot_step = 1 if n <= 14 else 3
+                for i, (px, py) in enumerate(coords):
+                    is_sel = (i == self.selected_index)
+                    if is_sel or (i % dot_step == 0) or (i == n - 1):
+                        rad = dp(4.5) if is_sel else dp(2.6)
+                        Color(1, 1, 1, 1) if is_sel else Color(r, g, b, 1)
+                        Ellipse(pos=(px - rad, py - rad), size=(rad * 2, rad * 2))
+                        if is_sel:
+                            Color(r, g, b, 0.5)
+                            Ellipse(pos=(px - rad * 1.6, py - rad * 1.6), size=(rad * 3.2, rad * 3.2))
+
+            # 3. Подписи по оси X (максимум 5 меток)
+            if n <= 6:
+                label_indices = list(range(n))
+            else:
+                label_indices = sorted({0, n // 4, n // 2, (3 * n) // 4, n - 1})
+            for idx in label_indices:
+                px, _ = coords[idx]
+                txt = str(self.points[idx].get("label", ""))
+                xl = CoreLabel(text=txt, font_size=sp(9.5), bold=(idx == self.selected_index), color=axis_lbl_col)
+                xl.refresh()
+                if xl.texture:
+                    Color(1, 1, 1, 1)
+                    lx = max(gx, min(gx + gw - xl.texture.width, px - xl.texture.width * 0.5))
+                    Rectangle(texture=xl.texture, pos=(round(lx), round(self.y + dp(3))), size=xl.texture.size)
+
+
+class StatsUsersAnalyticsPanel(MDBoxLayout):
+    """Панель визуализации отчёта пользователей: 4 периода (День/Месяц/Год/Всё) и График/Гистограмма."""
+
+    PERIODS = [
+        ("day", "День"),
+        ("month", "Месяц"),
+        ("year", "Год"),
+        ("all_time", "Всё"),
+    ]
+    MODES = [
+        ("line", "График"),
+        ("bar", "Гистограмма"),
+    ]
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.orientation = "vertical"
+        self.size_hint = (1, None)
+        self.height = dp(212)
+        self.spacing = dp(6)
+        self.active_period = "day"
+        self.active_mode = "line"
+        self._bundle = {"day": [], "month": [], "year": [], "all_time": []}
+        self._report_title = "Новые"
+        self._is_currency = False
+
+        # 1. Ряд выбора периода: День | Месяц | Год | Всё
+        period_row = MDBoxLayout(orientation="horizontal", size_hint=(1, None), height=dp(30), spacing=dp(5))
+        self.period_keys = {}
+        for pid, title in self.PERIODS:
+            k = StatsCategoryKey(
+                cat_id=pid,
+                title_text=title,
+                is_active=(pid == self.active_period),
+                on_select=self._on_period_select,
+                font_sp=11.0,
+            )
+            self.period_keys[pid] = k
+            period_row.add_widget(k)
+        self.add_widget(period_row)
+
+        # 2. Ряд переключения: График | Гистограмма
+        mode_row = MDBoxLayout(orientation="horizontal", size_hint=(1, None), height=dp(30), spacing=dp(6))
+        self.mode_keys = {}
+        for mid, title in self.MODES:
+            k = StatsCategoryKey(
+                cat_id=mid,
+                title_text=title,
+                is_active=(mid == self.active_mode),
+                on_select=self._on_mode_select,
+                font_sp=11.0,
+            )
+            self.mode_keys[mid] = k
+            mode_row.add_widget(k)
+        self.add_widget(mode_row)
+
+        # 3. Утопленный дисплей графика с инспектором выбранной точки и итогом за период
+        self.well = MDBoxLayout(
+            orientation="vertical",
+            size_hint=(1, 1),
+            padding=[dp(8), dp(6), dp(8), dp(6)],
+            spacing=dp(2),
+        )
+        with self.well.canvas.before:
+            self._well_bg = Color(0.06, 0.08, 0.09, 0.95)
+            self._well_rect = RoundedRectangle(pos=self.well.pos, size=self.well.size, radius=[dp(12)])
+        with self.well.canvas.after:
+            self._well_line_col = Color(0.3, 0.3, 0.3, 0.5)
+            self._well_line = Line(
+                rounded_rectangle=(self.well.x, self.well.y, self.well.width, self.well.height, dp(12)),
+                width=dp(1.1),
+            )
+        self.well.bind(pos=self._sync_well, size=self._sync_well)
+
+        info_row = MDBoxLayout(orientation="horizontal", size_hint=(1, None), height=dp(18), spacing=dp(4))
+        self.report_lbl = _make_single_line_label(
+            text="Новые: 0",
+            font_size=sp(11.5),
+            bold=True,
+            halign="left",
+            valign="middle",
+            size_hint=(0.55, 1),
+        )
+        self.point_lbl = _make_single_line_label(
+            text="",
+            font_size=sp(11.5),
+            bold=True,
+            halign="right",
+            valign="middle",
+            size_hint=(0.45, 1),
+        )
+        info_row.add_widget(self.report_lbl)
+        info_row.add_widget(self.point_lbl)
+        self.well.add_widget(info_row)
+
+        self.chart = StatsChartCanvas(on_point_selected=self._on_point_selected)
+        self.well.add_widget(self.chart)
+        self.add_widget(self.well)
+        self.update_theme_colors()
+
+    def _sync_well(self, *args):
+        self._well_rect.pos = self.well.pos
+        self._well_rect.size = self.well.size
+        self._well_line.rounded_rectangle = (self.well.x, self.well.y, self.well.width, self.well.height, dp(12))
+
+    def set_report(self, title, series_bundle, is_currency=False):
+        self._report_title = title
+        self._is_currency = is_currency
+        self._bundle = series_bundle or {"day": [], "month": [], "year": [], "all_time": []}
+        self._refresh_chart()
+
+    def _on_period_select(self, period_id):
+        self.active_period = period_id
+        for pid, key in self.period_keys.items():
+            key.is_active = (pid == period_id)
+        self._refresh_chart()
+
+    def _on_mode_select(self, mode_id):
+        self.active_mode = mode_id
+        for mid, key in self.mode_keys.items():
+            key.is_active = (mid == mode_id)
+        self.chart.chart_mode = mode_id
+
+    def _refresh_chart(self):
+        pts = self._bundle.get(self.active_period, []) or []
+        period_sum = sum(int(p.get("value", 0) or 0) for p in pts)
+        suffix = " ₽" if self._is_currency else ""
+        self.report_lbl.text = f"{self._report_title}: {_format_int(period_sum)}{suffix}"
+        self.chart.chart_mode = self.active_mode
+        self.chart.set_series(pts)
+
+    def _on_point_selected(self, pt):
+        if not pt:
+            self.point_lbl.text = ""
+            return
+        lbl = pt.get("label", "")
+        val = _format_int(pt.get("value", 0))
+        suffix = " ₽" if self._is_currency else ""
+        self.point_lbl.text = f"{lbl}: {val}{suffix}"
+
+    def update_theme_colors(self):
+        pal = get_settings_palette(settings_manager.theme)
+        self.report_lbl.text_color = pal["text_primary"]
+        self.point_lbl.text_color = pal["accent"]
+        self._well_bg.rgba = pal["well_bg"]
+        self._well_line_col.rgba = pal["well_line"]
+        for k in self.period_keys.values():
+            k.update_theme_colors()
+        for k in self.mode_keys.values():
+            k.update_theme_colors()
+        self.chart.update_theme_colors()
