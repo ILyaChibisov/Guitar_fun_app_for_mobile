@@ -1,11 +1,10 @@
 # icon_utils/logo_icon_generator.py
 import io
-import math
 import os
 import random
 import sys
 
-from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if BASE_DIR not in sys.path:
@@ -39,7 +38,7 @@ def _add_brushed_metal_grain(img, strength=5):
 
 
 def _stylize_metal_from_mask(mask, mode="chrome"):
-    """Окрашивает маску в объёмный шлифованный металл (хром, тёмный титан или неоновый изумруд) с фаской."""
+    """Окрашивает маску в объёмный шлифованный металл (хром или неоновый изумруд) с фаской."""
     W, H = mask.size
     metal = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     m_draw = ImageDraw.Draw(metal)
@@ -52,9 +51,6 @@ def _stylize_metal_from_mask(mask, mode="chrome"):
             g = int(250 - 65 * k)
             b = int(134 - 44 * k)
             col = (r, g, b, 255)
-        elif mode == "dark_titanium":
-            v = int(96 - 48 * t)
-            col = (v, v + 4, v + 6, 255)
         else:
             if t < 0.34:
                 v = int(254 - 34 * (t / 0.34))
@@ -72,7 +68,7 @@ def _stylize_metal_from_mask(mask, mode="chrome"):
     out.paste(metal, (0, 0), mask)
 
     shifted_down = Image.new("L", (W, H), 0)
-    shifted_down.paste(mask, (0, 9))
+    shifted_down.paste(mask, (0, 10))
     top_rim = ImageChops.subtract(mask, shifted_down)
 
     rim_layer = Image.new("RGBA", (W, H), (255, 255, 255, 225))
@@ -94,7 +90,9 @@ def _load_green_theme_background(S):
                     side = min(sw, sh)
                     left = (sw - side) // 2
                     top = (sh - side) // 2
-                    bg = src.crop((left, top, left + side, top + side)).resize((S, S), Image.LANCZOS)
+                    bg = src.crop((left, top, left + side, top + side)).resize(
+                        (S, S), Image.Resampling.LANCZOS
+                    )
                     bg = ImageEnhance.Contrast(bg).enhance(1.12)
                     bg = ImageEnhance.Color(bg).enhance(1.15)
                     break
@@ -124,22 +122,8 @@ def _load_green_theme_background(S):
     return bg
 
 
-def _draw_phillips_screw(draw, sx, sy, r):
-    """Рисует студийный винт под крест."""
-    draw.ellipse([sx - r - 6, sy - r - 6, sx + r + 6, sy + r + 6], fill=(6, 12, 10, 235))
-    draw.ellipse(
-        [sx - r, sy - r, sx + r, sy + r],
-        fill=(112, 122, 128, 255),
-        outline=(195, 206, 212, 195),
-        width=4,
-    )
-    half = int(r * 0.54)
-    draw.line([(sx - half, sy), (sx + half, sy)], fill=(20, 26, 28, 245), width=7)
-    draw.line([(sx, sy - half), (sx, sy + half)], fill=(20, 26, 28, 245), width=7)
-
-
-def _draw_detailed_guitar_mask(S, cx, cy, scale=0.82):
-    """Рисует детализированную маску акустической гитары без перекрытий."""
+def _draw_detailed_guitar_mask(S, cx, cy, scale=1.52, angle=-45):
+    """Рисует крупную диагональную маску акустической гитары по центру иконки."""
     W, T = 255, 0
     g = Image.new("L", (S, S), 0)
     gd = ImageDraw.Draw(g)
@@ -147,138 +131,157 @@ def _draw_detailed_guitar_mask(S, cx, cy, scale=0.82):
     def sc(v):
         return int(round(v * scale))
 
-    gd.ellipse([cx - sc(245), cy + sc(20), cx + sc(245), cy + sc(455)], fill=W)
-    gd.ellipse([cx - sc(188), cy - sc(178), cx + sc(188), cy + sc(168)], fill=W)
-    gd.rectangle([cx - sc(165), cy - sc(20), cx + sc(165), cy + sc(195)], fill=W)
-    gd.ellipse([cx - sc(315), cy - sc(46), cx - sc(148), cy + sc(122)], fill=T)
-    gd.ellipse([cx + sc(148), cy - sc(46), cx + sc(315), cy + sc(122)], fill=T)
+    oy = cy + sc(95)
 
-    gd.rectangle([cx - sc(34), cy - sc(510), cx + sc(34), cy - sc(150)], fill=W)
-    gd.rounded_rectangle([cx - sc(56), cy - sc(640), cx + sc(56), cy - sc(492)], radius=sc(22), fill=W)
-    for peg_y in (cy - sc(606), cy - sc(562), cy - sc(518)):
-        gd.rounded_rectangle([cx - sc(90), peg_y - sc(10), cx - sc(50), peg_y + sc(10)], radius=sc(7), fill=W)
-        gd.rounded_rectangle([cx + sc(50), peg_y - sc(10), cx + sc(90), peg_y + sc(10)], radius=sc(7), fill=W)
+    gd.ellipse([cx - sc(245), oy + sc(20), cx + sc(245), oy + sc(455)], fill=W)
+    gd.ellipse([cx - sc(188), oy - sc(178), cx + sc(188), oy + sc(168)], fill=W)
+    gd.rectangle([cx - sc(165), oy - sc(20), cx + sc(165), oy + sc(195)], fill=W)
+    gd.ellipse([cx - sc(315), oy - sc(46), cx - sc(148), oy + sc(122)], fill=T)
+    gd.ellipse([cx + sc(148), oy - sc(46), cx + sc(315), oy + sc(122)], fill=T)
 
-    gd.ellipse([cx - sc(76), cy - sc(68), cx + sc(76), cy + sc(76)], fill=T)
-    gd.ellipse([cx - sc(54), cy - sc(46), cx + sc(54), cy + sc(54)], fill=W)
-    gd.ellipse([cx - sc(38), cy - sc(30), cx + sc(38), cy + sc(38)], fill=T)
-    gd.rounded_rectangle([cx - sc(112), cy + sc(248), cx + sc(112), cy + sc(292)], radius=sc(14), fill=T)
+    gd.rectangle([cx - sc(34), oy - sc(510), cx + sc(34), oy - sc(150)], fill=W)
+    gd.rounded_rectangle(
+        [cx - sc(56), oy - sc(640), cx + sc(56), oy - sc(492)], radius=sc(22), fill=W
+    )
+    for peg_y in (oy - sc(606), oy - sc(562), oy - sc(518)):
+        gd.rounded_rectangle(
+            [cx - sc(90), peg_y - sc(10), cx - sc(50), peg_y + sc(10)], radius=sc(7), fill=W
+        )
+        gd.rounded_rectangle(
+            [cx + sc(50), peg_y - sc(10), cx + sc(90), peg_y + sc(10)], radius=sc(7), fill=W
+        )
+
+    gd.ellipse([cx - sc(76), oy - sc(68), cx + sc(76), oy + sc(76)], fill=T)
+    gd.ellipse([cx - sc(54), oy - sc(46), cx + sc(54), oy + sc(54)], fill=W)
+    gd.ellipse([cx - sc(38), oy - sc(30), cx + sc(38), oy + sc(38)], fill=T)
+    gd.rounded_rectangle(
+        [cx - sc(112), oy + sc(248), cx + sc(112), oy + sc(292)], radius=sc(14), fill=T
+    )
 
     for sx_off in (-16, -5, 5, 16):
-        gd.line([(cx + sc(sx_off), cy - sc(495)), (cx + sc(sx_off), cy - sc(82))], fill=T, width=3)
+        gd.line([(cx + sc(sx_off), oy - sc(495)), (cx + sc(sx_off), oy - sc(82))], fill=T, width=5)
 
-    return g.rotate(-36, resample=Image.BICUBIC, center=(cx, cy))
+    return g.rotate(angle, resample=Image.BICUBIC, center=(cx, cy))
 
 
-def _draw_compact_gf_masks(S, center_x, center_y, cw=128, ch=166):
-    """Рисует компактную 3D-монограмму GF рядом с гитарой (не перекрывая её)."""
-    g_mask = Image.new("L", (S, S), 0)
-    f_mask = Image.new("L", (S, S), 0)
-    dg = ImageDraw.Draw(g_mask)
-    df = ImageDraw.Draw(f_mask)
-
+def _draw_diagonal_word_mask(S, text, center_x, center_y, cw=152, ch=240, gap=22, angle=45):
+    """Рисует крупную геометрическую 3D-надпись в фирменном стиле со скосами по диагонали."""
+    mask = Image.new("L", (S, S), 0)
+    d = ImageDraw.Draw(mask)
     W = 255
-    stroke = int(cw * 0.25)
+    stroke = int(cw * 0.28)
     c = int(stroke * 0.72)
-    gap = int(cw * 0.20)
 
-    total_w = cw * 2 + gap
-    gx0 = center_x - total_w // 2
-    gx1 = gx0 + cw
-    gy0 = center_y - ch // 2
-    gy1 = gy0 + ch
-    g_mid = gy0 + ch // 2
-
-    dg.polygon([(gx0 + c, gy0), (gx1 - c, gy0), (gx1, gy0 + c), (gx1, gy0 + stroke), (gx0 + stroke, gy0 + stroke), (gx0 + c, gy0)], fill=W)
-    dg.polygon([(gx0, gy0 + c), (gx0 + stroke, gy0 + stroke), (gx0 + stroke, gy1 - stroke), (gx0, gy1 - c)], fill=W)
-    dg.polygon([(gx0 + c, gy1), (gx0 + stroke, gy1 - stroke), (gx1 - stroke, gy1 - stroke), (gx1 - c, gy1)], fill=W)
-    dg.polygon([(gx1 - stroke, g_mid), (gx1, g_mid), (gx1, gy1 - c), (gx1 - c, gy1), (gx1 - stroke, gy1 - stroke)], fill=W)
-    dg.polygon([(gx0 + int(cw * 0.44), g_mid - stroke // 2), (gx1, g_mid - stroke // 2), (gx1, g_mid + stroke // 2), (gx0 + int(cw * 0.44), g_mid + stroke // 2)], fill=W)
-
-    fx0 = gx1 + gap
-    fx1 = fx0 + cw
-    fy0 = gy0
-    fy1 = gy1
-    f_mid = g_mid
-
-    df.polygon([(fx0, fy0), (fx0 + stroke, fy0), (fx0 + stroke, fy1), (fx0, fy1)], fill=W)
-    df.polygon([(fx0 + stroke, fy0), (fx1, fy0), (fx1 - c // 2, fy0 + stroke), (fx0 + stroke, fy0 + stroke)], fill=W)
-    df.polygon([(fx0 + stroke, f_mid - stroke // 2), (fx1 - c, f_mid - stroke // 2), (fx1 - c, f_mid + stroke // 2), (fx0 + stroke, f_mid + stroke // 2)], fill=W)
-
-    return g_mask, f_mask
-
-
-def _load_bold_font(px_size):
-    """Загружает жирный шрифт для круговых надписей."""
-    candidates = [
-        "C:/Windows/Fonts/arialbd.ttf",
-        "C:/Windows/Fonts/seguisb.ttf",
-        "C:/Windows/Fonts/calibrib.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-    ]
-    for path in candidates:
-        if os.path.exists(path):
-            try:
-                return ImageFont.truetype(path, px_size)
-            except Exception:
-                pass
-    return ImageFont.load_default()
-
-
-def _draw_curved_ring_text(
-    canvas,
-    text,
-    cx,
-    cy,
-    ring_r,
-    font_px=82,
-    arc="bottom",
-    start_deg=144.0,
-    end_deg=36.0,
-    fill_rgba=(242, 252, 246, 255),
-):
-    """Рисует объёмную надпись по нижней или верхней дуге кольца слева направо."""
-    font = _load_bold_font(font_px)
     n = len(text)
-    step_deg = (end_deg - start_deg) / max(1, n - 1)
+    total_w = n * cw + (n - 1) * gap
+    start_x = center_x - total_w // 2
+    y0 = center_y - ch // 2
+    y1 = center_y + ch // 2
+    mid = center_y
 
-    for idx, ch in enumerate(text):
-        if ch == " ":
-            continue
+    for i, ch_sym in enumerate(text):
+        x0 = start_x + i * (cw + gap)
+        x1 = x0 + cw
+        xm = (x0 + x1) // 2
 
-        ang_deg = start_deg + idx * step_deg
-        ang_rad = math.radians(ang_deg)
+        if ch_sym == "G":
+            d.polygon(
+                [(x0 + c, y0), (x1 - c, y0), (x1, y0 + c), (x1, y0 + stroke),
+                 (x0 + stroke, y0 + stroke), (x0 + c, y0)], fill=W)
+            d.polygon(
+                [(x0, y0 + c), (x0 + stroke, y0 + stroke), (x0 + stroke, y1 - stroke),
+                 (x0, y1 - c)], fill=W)
+            d.polygon(
+                [(x0 + c, y1), (x0 + stroke, y1 - stroke), (x1 - stroke, y1 - stroke),
+                 (x1 - c, y1)], fill=W)
+            d.polygon(
+                [(x1 - stroke, mid), (x1, mid), (x1, y1 - c), (x1 - c, y1),
+                 (x1 - stroke, y1 - stroke)], fill=W)
+            d.polygon(
+                [(x0 + int(cw * 0.44), mid - stroke // 2), (x1, mid - stroke // 2),
+                 (x1, mid + stroke // 2), (x0 + int(cw * 0.44), mid + stroke // 2)], fill=W)
+        elif ch_sym == "U":
+            d.polygon(
+                [(x0, y0), (x0 + stroke, y0), (x0 + stroke, y1 - stroke),
+                 (x0, y1 - c)], fill=W)
+            d.polygon(
+                [(x1 - stroke, y0), (x1, y0), (x1, y1 - c),
+                 (x1 - stroke, y1 - stroke)], fill=W)
+            d.polygon(
+                [(x0 + c, y1), (x0 + stroke, y1 - stroke), (x1 - stroke, y1 - stroke),
+                 (x1 - c, y1)], fill=W)
+        elif ch_sym == "I":
+            d.rectangle([xm - stroke // 2, y0, xm + stroke // 2, y1], fill=W)
+        elif ch_sym == "T":
+            d.polygon(
+                [(x0, y0), (x1, y0), (x1 - c // 2, y0 + stroke), (x0 + c // 2, y0 + stroke)],
+                fill=W)
+            d.rectangle([xm - stroke // 2, y0 + stroke, xm + stroke // 2, y1], fill=W)
+        elif ch_sym == "A":
+            d.polygon(
+                [(x0 + c, y0), (x1 - c, y0), (x1, y0 + c), (x1, y1), (x1 - stroke, y1),
+                 (x1 - stroke, y0 + stroke), (x0 + stroke, y0 + stroke), (x0 + stroke, y1),
+                 (x0, y1), (x0, y0 + c)], fill=W)
+            d.rectangle([x0 + stroke, mid - stroke // 2, x1 - stroke, mid + stroke // 2], fill=W)
+        elif ch_sym == "R":
+            d.rectangle([x0, y0, x0 + stroke, y1], fill=W)
+            d.polygon(
+                [(x0 + stroke, y0), (x1 - c, y0), (x1, y0 + c), (x1, mid - c), (x1 - c, mid),
+                 (x0 + stroke, mid), (x0 + stroke, mid - stroke), (x1 - stroke, mid - stroke),
+                 (x1 - stroke, y0 + stroke), (x0 + stroke, y0 + stroke)], fill=W)
+            d.polygon(
+                [(xm - stroke // 3, mid), (xm + int(stroke * 0.8), mid), (x1, y1),
+                 (x1 - int(stroke * 1.15), y1)], fill=W)
+        elif ch_sym == "F":
+            d.rectangle([x0, y0, x0 + stroke, y1], fill=W)
+            d.polygon(
+                [(x0 + stroke, y0), (x1, y0), (x1 - c // 2, y0 + stroke),
+                 (x0 + stroke, y0 + stroke)], fill=W)
+            d.polygon(
+                [(x0 + stroke, mid - stroke // 2), (x1 - c, mid - stroke // 2),
+                 (x1 - c, mid + stroke // 2), (x0 + stroke, mid + stroke // 2)], fill=W)
+        elif ch_sym == "N":
+            d.rectangle([x0, y0, x0 + stroke, y1], fill=W)
+            d.rectangle([x1 - stroke, y0, x1, y1], fill=W)
+            d.polygon(
+                [(x0, y0), (x0 + int(stroke * 1.05), y0), (x1, y1),
+                 (x1 - int(stroke * 1.05), y1)], fill=W)
+        elif ch_sym == "S":
+            d.polygon(
+                [(x0 + c, y0), (x1, y0), (x1 - c // 2, y0 + stroke),
+                 (x0 + stroke, y0 + stroke), (x0 + stroke, mid - stroke // 2),
+                 (x1 - c, mid - stroke // 2), (x1, mid + c // 2), (x1, y1 - c),
+                 (x1 - c, y1), (x0, y1), (x0 + c // 2, y1 - stroke),
+                 (x1 - stroke, y1 - stroke), (x1 - stroke, mid + stroke // 2),
+                 (x0 + c, mid + stroke // 2), (x0, mid - c // 2), (x0, y0 + c)], fill=W)
 
-        px = cx + ring_r * math.cos(ang_rad)
-        py = cy + ring_r * math.sin(ang_rad)
+    return mask.rotate(angle, resample=Image.BICUBIC, center=(center_x, center_y))
 
-        # Для нижней дуги низ букв смотрит наружу (90 - ang_deg),
-        # для верхней дуги верх букв смотрит наружу (-90 - ang_deg)
-        rot_deg = (90.0 - ang_deg) if arc == "bottom" else (-90.0 - ang_deg)
 
-        tile_s = int(font_px * 1.9)
-        tile = Image.new("RGBA", (tile_s, tile_s), (0, 0, 0, 0))
-        td = ImageDraw.Draw(tile)
+def _render_3d_metal_layer(canvas, mask, mode="chrome", extrude_depth=22, halo_color=None):
+    """Накладывает 3D-экструзию, тень и шлифованную металлическую поверхность."""
+    S = canvas.size[0]
+    if halo_color:
+        halo = mask.filter(ImageFilter.GaussianBlur(radius=24))
+        canvas.paste(Image.new("RGBA", (S, S), halo_color), (0, 0), halo)
 
-        if ch == "•":
-            r_dot = max(10, int(font_px * 0.17))
-            dc = tile_s // 2
-            td.ellipse([dc - r_dot + 2, dc - r_dot + 3, dc + r_dot + 2, dc + r_dot + 3], fill=(6, 12, 10, 235))
-            td.ellipse([dc - r_dot, dc - r_dot, dc + r_dot, dc + r_dot], fill=(72, 252, 146, 255))
-        else:
-            bbox = td.textbbox((0, 0), ch, font=font)
-            tw = bbox[2] - bbox[0]
-            th = bbox[3] - bbox[1]
-            tx = (tile_s - tw) // 2 - bbox[0]
-            ty = (tile_s - th) // 2 - bbox[1]
-            td.text((tx + 4, ty + 5), ch, font=font, fill=(6, 12, 10, 235))
-            td.text((tx, ty), ch, font=font, fill=fill_rgba)
-        rot_tile = tile.rotate(rot_deg, resample=Image.BICUBIC, expand=False)
-        canvas.alpha_composite(rot_tile, (int(px - tile_s // 2), int(py - tile_s // 2)))
+    shadow = mask.filter(ImageFilter.GaussianBlur(radius=22))
+    canvas.paste(Image.new("RGBA", (S, S), (2, 10, 6, 225)), (14, 22), shadow)
+
+    for depth in range(extrude_depth, 0, -2):
+        ext_layer = Image.new("RGBA", (S, S), (6, 16, 12, 240))
+        shifted = Image.new("L", (S, S), 0)
+        shifted.paste(mask, (int(depth * 0.45), depth))
+        tmp = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+        tmp.paste(ext_layer, (0, 0), shifted)
+        canvas = Image.alpha_composite(canvas, tmp)
+
+    metal = _stylize_metal_from_mask(mask, mode=mode)
+    return Image.alpha_composite(canvas, metal)
 
 
 def generate_app_logo_icon(size=512, out_path=ICON_OUT_PATH):
-    """Генерирует фирменную иконку 512x512 с гитарой, PLAY • TUNE • FEEL сверху и GUITARFANS снизу."""
+    """Генерирует иконку 512x512: гитара по диагонали, сверху левее крупно GUITAR, снизу правее FANS."""
     SS = 4
     S = size * SS  # 2048x2048
     cx, cy = S // 2, S // 2
@@ -286,138 +289,78 @@ def generate_app_logo_icon(size=512, out_path=ICON_OUT_PATH):
     # 1. Фирменный зелёный фон из background_jpg со скруглённой маской
     bg = _load_green_theme_background(S)
     canvas = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    outer_pad = 36
-    outer_r = 430
+    outer_pad = 32
+    outer_r = 435
     outer_mask = Image.new("L", (S, S), 0)
     ImageDraw.Draw(outer_mask).rounded_rectangle(
         [outer_pad, outer_pad, S - outer_pad, S - outer_pad], radius=outer_r, fill=255
     )
     canvas.paste(bg, (0, 0), outer_mask)
 
-    # 2. Внешний студийный металлический обод корпуса
+    # 2. ТОЛСТАЯ МЕТАЛЛИЧЕСКАЯ РАМКА В ЦВЕТ ГИТАРЫ (CHROME)
     bezel_mask = Image.new("L", (S, S), 0)
     bd = ImageDraw.Draw(bezel_mask)
-    bd.rounded_rectangle([outer_pad, outer_pad, S - outer_pad, S - outer_pad], radius=outer_r, fill=255)
-    inner_pad = 124
-    inner_r = 360
-    bd.rounded_rectangle([inner_pad, inner_pad, S - inner_pad, S - inner_pad], radius=inner_r, fill=0)
+    bd.rounded_rectangle(
+        [outer_pad, outer_pad, S - outer_pad, S - outer_pad], radius=outer_r, fill=255
+    )
+    inner_pad = 168
+    inner_r = 325
+    bd.rounded_rectangle(
+        [inner_pad, inner_pad, S - inner_pad, S - inner_pad], radius=inner_r, fill=0
+    )
 
-    bezel_metal = _stylize_metal_from_mask(bezel_mask, mode="dark_titanium")
+    bezel_shadow = bezel_mask.filter(ImageFilter.GaussianBlur(radius=26))
+    canvas.paste(Image.new("RGBA", (S, S), (2, 10, 6, 215)), (0, 14), bezel_shadow)
+
+    bezel_metal = _stylize_metal_from_mask(bezel_mask, mode="chrome")
     canvas = Image.alpha_composite(canvas, bezel_metal)
 
     draw = ImageDraw.Draw(canvas)
     draw.rounded_rectangle(
-        [outer_pad + 4, outer_pad + 4, S - outer_pad - 4, S - outer_pad - 4],
-        radius=outer_r - 4,
-        outline=(210, 245, 225, 130),
+        [outer_pad + 3, outer_pad + 3, S - outer_pad - 3, S - outer_pad - 3],
+        radius=outer_r - 3,
+        outline=(255, 255, 255, 190),
         width=6,
     )
     draw.rounded_rectangle(
-        [inner_pad - 4, inner_pad - 4, S - inner_pad + 4, S - inner_pad + 4],
-        radius=inner_r + 4,
-        outline=(56, 245, 132, 210),
+        [inner_pad - 3, inner_pad - 3, S - inner_pad + 3, S - inner_pad + 3],
+        radius=inner_r + 3,
+        outline=(20, 35, 28, 180),
         width=8,
     )
-
-    # 4 аппаратных винта по углам внешней рамы
-    screw_offset = 182
-    for sx, sy in [
-        (screw_offset, screw_offset),
-        (S - screw_offset, screw_offset),
-        (screw_offset, S - screw_offset),
-        (S - screw_offset, S - screw_offset),
-    ]:
-        _draw_phillips_screw(draw, sx, sy, r=28)
-
-    # 3. ТОЛСТОЕ МЕТАЛЛИЧЕСКОЕ КОЛЬЦО-МЕДАЛЬОН В ЦЕНТРЕ
-    r_ring_out = 740
-    r_ring_in = 576
-    r_ring_mid = (r_ring_out + r_ring_in) // 2
-    ring_mask = Image.new("L", (S, S), 0)
-    rm_draw = ImageDraw.Draw(ring_mask)
-    rm_draw.ellipse([cx - r_ring_out, cy - r_ring_out, cx + r_ring_out, cy + r_ring_out], fill=255)
-    rm_draw.ellipse([cx - r_ring_in, cy - r_ring_in, cx + r_ring_in, cy + r_ring_in], fill=0)
-
-    ring_shadow = ring_mask.filter(ImageFilter.GaussianBlur(radius=22))
-    canvas.paste(Image.new("RGBA", (S, S), (2, 10, 6, 210)), (0, 14), ring_shadow)
-    ring_metal = _stylize_metal_from_mask(ring_mask, mode="dark_titanium")
-    canvas = Image.alpha_composite(canvas, ring_metal)
-
-    draw = ImageDraw.Draw(canvas)
-    draw.ellipse(
-        [cx - r_ring_out, cy - r_ring_out, cx + r_ring_out, cy + r_ring_out],
-        outline=(56, 245, 132, 225),
-        width=9,
-    )
-    draw.ellipse(
-        [cx - r_ring_in, cy - r_ring_in, cx + r_ring_in, cy + r_ring_in],
-        outline=(56, 245, 132, 225),
-        width=9,
+    draw.rounded_rectangle(
+        [inner_pad - 9, inner_pad - 9, S - inner_pad + 9, S - inner_pad + 9],
+        radius=inner_r + 9,
+        outline=(255, 255, 255, 165),
+        width=5,
     )
 
-    # Две симметричные неоновые заклёпки-разделители по бокам кольца (слева 180° и справа 0°)
-    for deg in (180.0, 0.0):
-        ang = math.radians(deg)
-        mx = cx + r_ring_mid * math.cos(ang)
-        my = cy + r_ring_mid * math.sin(ang)
-        draw.ellipse([mx - 18, my - 18, mx + 18, my + 18], fill=(6, 14, 10, 235))
-        draw.ellipse([mx - 13, my - 13, mx + 13, my + 13], fill=(68, 250, 142, 245))
-
-    # 4. ВЕРХНИЙ СЛОГАН «PLAY • TUNE • FEEL» ПО ВЕРХНЕЙ ДУГЕ СЛЕВА НАПРАВО (-154° .. -26°)
-    _draw_curved_ring_text(
-        canvas,
-        "PLAY • TUNE • FEEL",
-        cx,
-        cy,
-        r_ring_mid,
-        font_px=70,
-        arc="top",
-        start_deg=-154.0,
-        end_deg=-26.0,
-        fill_rgba=(215, 252, 230, 255),
+    # 3. КРУПНАЯ НАДПИСЬ «GUITAR» ВЫШЕ И ЛЕВЕЕ ГИТАРЫ (БЕЗ КАСАНИЯ)
+    guitar_word_mask = _draw_diagonal_word_mask(
+        S, "GUITAR", center_x=cx - 335, center_y=cy - 385, cw=152, ch=240, gap=22, angle=45
+    )
+    canvas = _render_3d_metal_layer(
+        canvas, guitar_word_mask, mode="chrome", extrude_depth=22, halo_color=(210, 255, 230, 80)
     )
 
-    # 5. НИЖНЯЯ НАДПИСЬ «GUITARFANS» ПО НИЖНЕЙ ДУГЕ СЛЕВА НАПРАВО (144° .. 36°)
-    _draw_curved_ring_text(
-        canvas,
-        "GUITARFANS",
-        cx,
-        cy,
-        r_ring_mid + 2,
-        font_px=86,
-        arc="bottom",
-        start_deg=144.0,
-        end_deg=36.0,
-        fill_rgba=(242, 252, 246, 255),
+    # 4. КРУПНАЯ НАДПИСЬ «FANS» НИЖЕ И ПРАВЕЕ ГИТАРЫ (БЕЗ КАСАНИЯ)
+    fans_word_mask = _draw_diagonal_word_mask(
+        S, "FANS", center_x=cx + 380, center_y=cy + 375, cw=176, ch=275, gap=26, angle=45
+    )
+    canvas = _render_3d_metal_layer(
+        canvas, fans_word_mask, mode="emerald", extrude_depth=24, halo_color=(46, 245, 128, 160)
     )
 
-    # 6. ЧИСТАЯ 3D-МЕТАЛЛИЧЕСКАЯ ГИТАРА В ЦЕНТРЕ (без перекрытия буквами)
-    guitar_mask = _draw_detailed_guitar_mask(S, cx - 56, cy - 34, scale=0.80)
-    g_shadow = guitar_mask.filter(ImageFilter.GaussianBlur(radius=22))
-    canvas.paste(Image.new("RGBA", (S, S), (2, 10, 6, 220)), (16, 24), g_shadow)
+    # 5. КРУПНАЯ ДИАГОНАЛЬНАЯ ГИТАРА ПО ЦЕНТРУ
+    guitar_mask = _draw_detailed_guitar_mask(S, cx, cy, scale=1.52, angle=-45)
+    g_shadow = guitar_mask.filter(ImageFilter.GaussianBlur(radius=30))
+    canvas.paste(Image.new("RGBA", (S, S), (2, 10, 6, 245)), (18, 28), g_shadow)
     guitar_metal = _stylize_metal_from_mask(guitar_mask, mode="chrome")
     canvas = Image.alpha_composite(canvas, guitar_metal)
 
-    # 7. КОМПАКТНАЯ 3D-МОНОГРАММА «GF» СПРАВА ОТ ДЕКИ ГИТАРЫ (не перекрывает гитару)
-    g_let_mask, f_let_mask = _draw_compact_gf_masks(S, cx + 235, cy + 165, cw=118, ch=154)
-    gf_combined = ImageChops.lighter(g_let_mask, f_let_mask)
-    gf_halo = gf_combined.filter(ImageFilter.GaussianBlur(radius=18))
-    canvas.paste(Image.new("RGBA", (S, S), (46, 245, 128, 165)), (0, 0), gf_halo)
-
-    for depth in range(18, 0, -2):
-        ext_layer = Image.new("RGBA", (S, S), (6, 16, 12, 245))
-        shifted = Image.new("L", (S, S), 0)
-        shifted.paste(gf_combined, (int(depth * 0.45), depth))
-        tmp = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-        tmp.paste(ext_layer, (0, 0), shifted)
-        canvas = Image.alpha_composite(canvas, tmp)
-
-    canvas = Image.alpha_composite(canvas, _stylize_metal_from_mask(g_let_mask, mode="chrome"))
-    canvas = Image.alpha_composite(canvas, _stylize_metal_from_mask(f_let_mask, mode="emerald"))
-
-    # 8. Финальный ресайз 2048x2048 -> 512x512 с Lanczos-сглаживанием и сохранение
+    # 6. Финальный ресайз 2048x2048 -> 512x512 с Lanczos-сглаживанием и сохранение
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
-    final_icon = canvas.resize((size, size), Image.LANCZOS)
+    final_icon = canvas.resize((size, size), Image.Resampling.LANCZOS)
     final_icon.save(out_path, format="PNG")
     print(f"[OK] Сгенерирована фирменная иконка приложения ({size}x{size}): {out_path}")
     return out_path
