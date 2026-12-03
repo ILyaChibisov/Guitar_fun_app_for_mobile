@@ -330,7 +330,7 @@ class StatsStudioConsole(MDBoxLayout):
 
 
 class StatsLedCounterBox(AnchorLayout):
-    """Утопленный LED-дисплей для ключевого счётчика (без переносов строк)."""
+    """Утопленный LED-дисплей для ключевого счётчика (с авто-подбором кегля подписи)."""
 
     value_text = StringProperty("0")
     caption_text = StringProperty("")
@@ -360,7 +360,7 @@ class StatsLedCounterBox(AnchorLayout):
             orientation="vertical",
             size_hint=(1, None),
             height=dp(48),
-            padding=[dp(8), 0, dp(8), 0],
+            padding=[dp(6), 0, dp(6), 0],
             spacing=dp(4),
         )
 
@@ -382,6 +382,8 @@ class StatsLedCounterBox(AnchorLayout):
             size_hint=(1, None),
             height=dp(16),
         )
+        self.cap_lbl.bind(width=lambda *args: self._fit_caption_font())
+
         inner.add_widget(self.val_lbl)
         inner.add_widget(self.cap_lbl)
         self.add_widget(inner)
@@ -389,9 +391,23 @@ class StatsLedCounterBox(AnchorLayout):
         self.bind(pos=self._redraw, size=self._redraw, accent_color=self._redraw)
         self.update_theme_colors()
 
+    def _fit_caption_font(self):
+        if not self.cap_lbl or self.cap_lbl.width <= 12:
+            return
+        max_w = self.cap_lbl.width - dp(4)
+        fs = sp(10.5)
+        lbl = CoreLabel(text=self.caption_text, font_size=fs, bold=True)
+        lbl.refresh()
+        while lbl.texture and lbl.texture.width > max_w and fs > sp(7.5):
+            fs -= sp(0.5)
+            lbl = CoreLabel(text=self.caption_text, font_size=fs, bold=True)
+            lbl.refresh()
+        self.cap_lbl.font_size = fs
+
     def set_data(self, caption, val):
         self.caption_text = caption
         self.cap_lbl.text = caption
+        self._fit_caption_font()
         self.value_text = _format_int(val)
         self.val_lbl.text = self.value_text
 
@@ -629,9 +645,7 @@ class StatsTabPaginatedWell(MDBoxLayout):
         self._well_line.rounded_rectangle = (self.well.x, self.well.y, self.well.width, self.well.height, dp(12))
 
     def set_tabs(self, caption_title, tab_items, active_tab=None):
-        """
-        tab_items: список кортежей (tab_id, title_text, sub_text)
-        """
+        """tab_items: список кортежей (tab_id, title_text, sub_text)"""
         self.caption_lbl.text = caption_title
         self.active_tab = active_tab
         self.carousel.clear_widgets()
@@ -899,9 +913,7 @@ class LetterPaginatedWell(MDBoxLayout):
         self._well_line.rounded_rectangle = (self.well.x, self.well.y, self.well.width, self.well.height, dp(12))
 
     def set_cards(self, group_title, cards_data):
-        """
-        cards_data: список кортежей (title_text, sub_text, is_lit)
-        """
+        """cards_data: список кортежей (title_text, sub_text, is_lit)"""
         self.group_lbl.text = group_title
         self.carousel.clear_widgets()
         self.slides = []

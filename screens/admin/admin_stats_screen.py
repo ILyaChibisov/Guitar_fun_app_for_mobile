@@ -47,8 +47,8 @@ class AdminStatsScreen(MDScreen):
         "users": ("account-group-outline", "Статистика пользователей"),
     }
 
-    CONSOLE_HEIGHT_SONGS = dp(492)
-    CONSOLE_HEIGHT_DEFAULT = dp(350)
+    CONSOLE_HEIGHT_EXTENDED = dp(492)  # Для разделов с 3 колодцами (Песни, Аккорды)
+    CONSOLE_HEIGHT_DEFAULT = dp(378)   # Для разделов с 2 колодцами (Термины, Пользователи)
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
@@ -77,8 +77,8 @@ class AdminStatsScreen(MDScreen):
         self.header_title = None
         self.left_counter = None
         self.right_counter = None
-        self.sources_well = None
-        self.sources_divider = None
+        self.extra_well = None
+        self.extra_divider = None
         self.tabs_well = None
         self.paginated_well = None
         self.dividers = []
@@ -150,14 +150,14 @@ class AdminStatsScreen(MDScreen):
 
         # Единая студийная консоль выбранного раздела
         self.console = StatsStudioConsole()
-        self.console.height = self.CONSOLE_HEIGHT_SONGS
+        self.console.height = self.CONSOLE_HEIGHT_EXTENDED
 
         # 1. Заголовок по центру консоли
         title_anchor = AnchorLayout(anchor_x="center", anchor_y="center", size_hint=(1, None), height=dp(24))
         title_row = MDBoxLayout(
             orientation="horizontal",
             size_hint=(None, 1),
-            width=dp(230),
+            width=dp(240),
             spacing=dp(6),
         )
         self.header_icon = MDIcon(
@@ -194,13 +194,13 @@ class AdminStatsScreen(MDScreen):
         self.dividers.append(div1)
         self.console.add_widget(div1)
 
-        # 3. Колодец источников (парсеров) — отображается перед «Наборами» в разделе «Песни»
-        self.sources_well = LetterPaginatedWell()
-        self.console.add_widget(self.sources_well)
+        # 3. Дополнительный колодец (Источники в «Песнях» / Тональности в «Аккордах»)
+        self.extra_well = LetterPaginatedWell()
+        self.console.add_widget(self.extra_well)
 
-        self.sources_divider = StudioSectionDivider()
-        self.dividers.append(self.sources_divider)
-        self.console.add_widget(self.sources_divider)
+        self.extra_divider = StudioSectionDivider()
+        self.dividers.append(self.extra_divider)
+        self.console.add_widget(self.extra_divider)
 
         # 4. Колодец наборов / типов аккордов
         self.tabs_well = StatsTabPaginatedWell(on_select=self.on_subtab_selected)
@@ -219,16 +219,16 @@ class AdminStatsScreen(MDScreen):
         self.add_widget(root_box)
         self.refresh_theme_colors()
 
-    def _set_sources_visible(self, visible: bool):
-        if self.sources_well:
-            self.sources_well.opacity = 1 if visible else 0
-            self.sources_well.disabled = not visible
-            self.sources_well.height = dp(86) if visible else 0
-        if self.sources_divider:
-            self.sources_divider.opacity = 1 if visible else 0
-            self.sources_divider.height = dp(2) if visible else 0
+    def _set_extra_well_visible(self, visible: bool):
+        if self.extra_well:
+            self.extra_well.opacity = 1 if visible else 0
+            self.extra_well.disabled = not visible
+            self.extra_well.height = dp(86) if visible else 0
+        if self.extra_divider:
+            self.extra_divider.opacity = 1 if visible else 0
+            self.extra_divider.height = dp(2) if visible else 0
         if self.console:
-            self.console.height = self.CONSOLE_HEIGHT_SONGS if visible else self.CONSOLE_HEIGHT_DEFAULT
+            self.console.height = self.CONSOLE_HEIGHT_EXTENDED if visible else self.CONSOLE_HEIGHT_DEFAULT
 
     # ============ НАВИГАЦИЯ ПО РАЗДЕЛАМ И ВКЛАДКАМ ============
 
@@ -239,7 +239,7 @@ class AdminStatsScreen(MDScreen):
         icon_name, title = self.CATEGORY_HEADERS.get(cat_id, ("chart-box-outline", "Статистика"))
         self.header_icon.icon = icon_name
         self.header_title.text = title
-        self._set_sources_visible(cat_id == "songs")
+        self._set_extra_well_visible(cat_id in ("songs", "chords"))
 
         if cat_id == "users":
             self._render_users_placeholder()
@@ -291,13 +291,14 @@ class AdminStatsScreen(MDScreen):
         if cat_id == "songs":
             self.left_counter.set_data("ВСЕГО ПЕСЕН", 0)
             self.right_counter.set_data("ИСПОЛНИТЕЛЕЙ", 0)
-            self.sources_well.set_cards("Источники", [])
+            self.extra_well.set_cards("Источники", [])
         elif cat_id == "terms":
             self.left_counter.set_data("ВСЕГО ТЕРМИНОВ", 0)
             self.right_counter.set_data("АЛФАВИТОВ", 2)
         elif cat_id == "chords":
             self.left_counter.set_data("ВСЕГО АККОРДОВ", 0)
             self.right_counter.set_data("ВАРИАНТОВ", 0)
+            self.extra_well.set_cards("Тональности", [])
 
         self.tabs_well.set_tabs("Загрузка...", [])
         self.paginated_well.set_cards("Загрузка...", [])
@@ -319,7 +320,6 @@ class AdminStatsScreen(MDScreen):
             self.left_counter.set_data("ВСЕГО ПЕСЕН", data.get("total_songs", 0))
             self.right_counter.set_data("ИСПОЛНИТЕЛЕЙ", data.get("total_artists", 0))
 
-            # Отрисовка динамических карточек сайтов-источников
             sources_list = data.get("sources", []) or []
             source_cards = [
                 (
@@ -329,7 +329,7 @@ class AdminStatsScreen(MDScreen):
                 )
                 for src in sources_list
             ]
-            self.sources_well.set_cards("Источники", source_cards)
+            self.extra_well.set_cards("Источники", source_cards)
 
             tab_items = [
                 ("ru", "А–Я", _format_ratio_pair(data.get("ru_artists", 0), data.get("ru_total", 0))),
@@ -356,6 +356,18 @@ class AdminStatsScreen(MDScreen):
         elif cat_id == "chords":
             self.left_counter.set_data("ВСЕГО АККОРДОВ", data.get("total_chords", 0))
             self.right_counter.set_data("ВАРИАНТОВ", data.get("total_variants", 0))
+
+            # Тональности с общим количеством аккордов (включая варианты)
+            tonalities_list = data.get("tonalities", []) or []
+            tonality_cards = [
+                (
+                    ton.get("tonality", ""),
+                    _format_int(ton.get("variants_count", 0)),
+                    int(ton.get("variants_count", 0) or 0) > 0,
+                )
+                for ton in tonalities_list
+            ]
+            self.extra_well.set_cards("Тональности", tonality_cards)
 
             types_list = data.get("types", []) or []
             tab_items = [
@@ -436,8 +448,8 @@ class AdminStatsScreen(MDScreen):
             self.left_counter.update_theme_colors()
         if self.right_counter:
             self.right_counter.update_theme_colors()
-        if self.sources_well:
-            self.sources_well.update_theme_colors()
+        if self.extra_well:
+            self.extra_well.update_theme_colors()
         if self.tabs_well:
             self.tabs_well.update_theme_colors()
         for d in self.dividers:
@@ -448,7 +460,7 @@ class AdminStatsScreen(MDScreen):
     def on_enter(self):
         super().on_enter()
         self.refresh_theme_colors()
-        self._set_sources_visible(self.active_category == "songs")
+        self._set_extra_well_visible(self.active_category in ("songs", "chords"))
         if self.active_category != "users":
             self._fetch_category(self.active_category)
         logger.info("Вход на экран статистики")
