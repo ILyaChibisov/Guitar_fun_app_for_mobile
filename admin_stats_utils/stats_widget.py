@@ -7,7 +7,7 @@ from kivy.core.image import Image as CoreImage
 from kivy.core.text import Label as CoreLabel
 from kivy.graphics import Color, Line, Rectangle, RoundedRectangle
 from kivy.metrics import dp, sp
-from kivy.properties import BooleanProperty, ListProperty, NumericProperty, StringProperty
+from kivy.properties import BooleanProperty, ListProperty, StringProperty
 from kivy.uix.anchorlayout import AnchorLayout
 from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.carousel import Carousel
@@ -57,6 +57,203 @@ def _make_single_line_label(**kwargs):
     lbl = MDLabel(**kwargs)
     lbl.bind(size=lambda w, s: setattr(w, "text_size", (s[0], None)))
     return lbl
+
+
+class StatsCategoryKey(ButtonBehavior, Widget):
+    """Однострочная аппаратная клавиша выбора раздела статистики ('Песни', 'Аккорды', 'Термины', 'Пользователи')."""
+
+    cat_id = StringProperty("songs")
+    title_text = StringProperty("")
+    is_active = BooleanProperty(False)
+    is_pressed = BooleanProperty(False)
+    accent_color = ListProperty([0.18, 0.92, 0.40, 1.0])
+
+    def __init__(self, cat_id, title_text, is_active=False, on_select=None, **kwargs):
+        super().__init__(**kwargs)
+        self.cat_id = cat_id
+        self.title_text = title_text
+        self.is_active = is_active
+        self.on_select = on_select
+        self.size_hint = (1, 1)
+
+        self.bind(
+            pos=self._redraw,
+            size=self._redraw,
+            is_active=self._redraw,
+            is_pressed=self._redraw,
+            title_text=self._redraw,
+            accent_color=self._redraw,
+        )
+        self.update_theme_colors()
+
+    def on_press(self):
+        Clock.unschedule(self._reset_press)
+        self.is_pressed = True
+
+    def on_release(self):
+        Clock.schedule_once(self._reset_press, 0.14)
+        if self.on_select:
+            self.on_select(self.cat_id)
+
+    def _reset_press(self, dt):
+        self.is_pressed = False
+
+    def update_theme_colors(self):
+        pal = get_settings_palette(settings_manager.theme)
+        self.accent_color = pal["accent"]
+        self._redraw()
+
+    def _redraw(self, *args):
+        self.canvas.clear()
+        if self.width <= 6 or self.height <= 6:
+            return
+
+        is_light = settings_manager.theme == "light"
+        r, g, b, _ = self.accent_color
+
+        kx, ky, kw, kh = _draw_crisp_hardware_key(
+            self.canvas,
+            self.x,
+            self.y,
+            self.width,
+            self.height,
+            radius=dp(10),
+            is_light=is_light,
+            pressed=self.is_pressed,
+            r=r,
+            g=g,
+            b=b,
+            lit_rim=self.is_active,
+        )
+
+        if self.is_active:
+            t_col = (
+                (0.06, 0.48, 0.24, 1.0)
+                if is_light
+                else (min(1.0, r + 0.26), min(1.0, g + 0.26), min(1.0, b + 0.26), 1.0)
+            )
+        else:
+            t_col = (0.24, 0.30, 0.27, 0.88) if is_light else (0.82, 0.86, 0.90, 0.85)
+
+        max_w = max(dp(20), kw - dp(10))
+        fs = sp(12.5)
+        lbl = CoreLabel(text=self.title_text, font_size=fs, bold=True, color=t_col)
+        lbl.refresh()
+        while lbl.texture and lbl.texture.width > max_w and fs > sp(9.0):
+            fs -= sp(0.5)
+            lbl = CoreLabel(text=self.title_text, font_size=fs, bold=True, color=t_col)
+            lbl.refresh()
+
+        with self.canvas:
+            tex = lbl.texture
+            if tex:
+                Color(1, 1, 1, 1)
+                Rectangle(
+                    texture=tex,
+                    pos=(round(kx + kw * 0.5 - tex.width * 0.5), round(ky + kh * 0.5 - tex.height * 0.5)),
+                    size=tex.size,
+                )
+
+
+class StatsCategorySelectorBar(MDBoxLayout):
+    """Верхний селектор разделов статистики с пагинацией < [Песни | Аккорды] >."""
+
+    PER_PAGE = 2
+    CATEGORIES = [
+        ("songs", "Песни"),
+        ("chords", "Аккорды"),
+        ("terms", "Термины"),
+        ("users", "Пользователи"),
+    ]
+
+    def __init__(self, active_category="songs", on_select=None, **kwargs):
+        super().__init__(**kwargs)
+        self.active_category = active_category
+        self.on_select = on_select
+
+        self.orientation = "horizontal"
+        self.size_hint = (1, None)
+        self.height = dp(52)
+        self.padding = [dp(6), dp(5), dp(6), dp(5)]
+        self.spacing = dp(4)
+
+        with self.canvas.before:
+            self._bg_col = Color(0.08, 0.10, 0.11, 0.96)
+            self._bg_rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(14)])
+        with self.canvas.after:
+            self._line_col = Color(0.2, 0.8, 0.4, 0.4)
+            self._line = Line(
+                rounded_rectangle=(self.x, self.y, self.width, self.height, dp(14)),
+                width=dp(1.1),
+            )
+        self.bind(pos=self._sync_bg, size=self._sync_bg)
+
+        self.left_btn = AlfaArrowPad(direction="left", on_release=lambda: self._step(-1))
+        self.left_btn.width = dp(30)
+
+        self.carousel = Carousel(direction="right", loop=True, size_hint=(1, 1), anim_move_duration=0.20)
+
+        self.right_btn = AlfaArrowPad(direction="right", on_release=lambda: self._step(1))
+        self.right_btn.width = dp(30)
+
+        self.add_widget(self.left_btn)
+        self.add_widget(self.carousel)
+        self.add_widget(self.right_btn)
+
+        self.cat_keys = {}
+        self.slides = []
+        self._build_pages()
+        self.update_theme_colors()
+
+    def _sync_bg(self, *args):
+        self._bg_rect.pos = self.pos
+        self._bg_rect.size = self.size
+        self._line.rounded_rectangle = (self.x, self.y, self.width, self.height, dp(14))
+
+    def _build_pages(self):
+        self.carousel.clear_widgets()
+        self.cat_keys = {}
+        self.slides = []
+
+        chunks = [self.CATEGORIES[i:i + self.PER_PAGE] for i in range(0, len(self.CATEGORIES), self.PER_PAGE)]
+        for idx, chunk in enumerate(chunks):
+            row = MDBoxLayout(orientation="horizontal", size_hint=(1, 1), spacing=dp(6), padding=[dp(2), 0, dp(2), 0])
+            for cat_id, title in chunk:
+                key = StatsCategoryKey(
+                    cat_id=cat_id,
+                    title_text=title,
+                    is_active=(cat_id == self.active_category),
+                    on_select=self._handle_select,
+                )
+                self.cat_keys[cat_id] = key
+                row.add_widget(key)
+            self.carousel.add_widget(row)
+            self.slides.append((idx, row))
+
+    def _handle_select(self, cat_id):
+        self.active_category = cat_id
+        for cid, key in self.cat_keys.items():
+            key.is_active = (cid == cat_id)
+        if self.on_select:
+            self.on_select(cat_id)
+
+    def _step(self, direction):
+        if len(self.slides) <= 1:
+            return
+        if direction > 0:
+            self.carousel.load_next(mode="next")
+        else:
+            self.carousel.load_previous()
+
+    def update_theme_colors(self):
+        pal = get_settings_palette(settings_manager.theme)
+        r, g, b, _ = pal["accent"]
+        self._bg_col.rgba = pal["well_bg"]
+        self._line_col.rgba = (r, g, b, 0.35 if settings_manager.theme != "light" else 0.45)
+        self.left_btn.update_theme_colors()
+        self.right_btn.update_theme_colors()
+        for key in self.cat_keys.values():
+            key.update_theme_colors()
 
 
 class StatsStudioConsole(MDBoxLayout):
@@ -192,6 +389,12 @@ class StatsLedCounterBox(AnchorLayout):
         self.bind(pos=self._redraw, size=self._redraw, accent_color=self._redraw)
         self.update_theme_colors()
 
+    def set_data(self, caption, val):
+        self.caption_text = caption
+        self.cap_lbl.text = caption
+        self.value_text = _format_int(val)
+        self.val_lbl.text = self.value_text
+
     def set_value(self, val):
         self.value_text = _format_int(val)
         self.val_lbl.text = self.value_text
@@ -227,16 +430,16 @@ class StatsLedCounterBox(AnchorLayout):
 
 
 class StatsTabKey(ButtonBehavior, Widget):
-    """Аппаратная клавиша выбора набора букв: сверху название, снизу 'группы / песни'."""
+    """Аппаратная клавиша выбора набора / типа аккорда: сверху название, снизу значение."""
 
     tab_id = StringProperty("ru")
     title_text = StringProperty("")
-    sub_text = StringProperty("0 / 0")
+    sub_text = StringProperty("0")
     is_active = BooleanProperty(False)
     is_pressed = BooleanProperty(False)
     accent_color = ListProperty([0.18, 0.92, 0.40, 1.0])
 
-    def __init__(self, tab_id, title_text, sub_text="0 / 0", is_active=False, on_select=None, **kwargs):
+    def __init__(self, tab_id, title_text, sub_text="0", is_active=False, on_select=None, **kwargs):
         super().__init__(**kwargs)
         self.tab_id = tab_id
         self.title_text = title_text
@@ -268,8 +471,8 @@ class StatsTabKey(ButtonBehavior, Widget):
     def _reset_press(self, dt):
         self.is_pressed = False
 
-    def set_counts(self, artists_val, songs_val):
-        self.sub_text = _format_ratio_pair(artists_val, songs_val)
+    def set_sub_text(self, text):
+        self.sub_text = str(text)
 
     def update_theme_colors(self):
         pal = get_settings_palette(settings_manager.theme)
@@ -311,6 +514,15 @@ class StatsTabKey(ButtonBehavior, Widget):
             s_col = (0.38, 0.44, 0.41, 0.80) if is_light else (0.64, 0.70, 0.75, 0.82)
 
         max_text_w = max(dp(20), kw - dp(10))
+
+        top_fs = sp(13)
+        lbl_top = CoreLabel(text=self.title_text, font_size=top_fs, bold=True, color=t_col)
+        lbl_top.refresh()
+        while lbl_top.texture and lbl_top.texture.width > max_text_w and top_fs > sp(9.0):
+            top_fs -= sp(0.5)
+            lbl_top = CoreLabel(text=self.title_text, font_size=top_fs, bold=True, color=t_col)
+            lbl_top.refresh()
+
         bot_fs = sp(11.5)
         lbl_bot = CoreLabel(text=self.sub_text, font_size=bot_fs, bold=self.is_active, color=s_col)
         lbl_bot.refresh()
@@ -320,8 +532,6 @@ class StatsTabKey(ButtonBehavior, Widget):
             lbl_bot.refresh()
 
         with self.canvas:
-            lbl_top = CoreLabel(text=self.title_text, font_size=sp(13), bold=True, color=t_col)
-            lbl_top.refresh()
             t1 = lbl_top.texture
             if t1:
                 Color(1, 1, 1, 1)
@@ -342,15 +552,14 @@ class StatsTabKey(ButtonBehavior, Widget):
 
 
 class StatsTabPaginatedWell(MDBoxLayout):
-    """Пагинация наборов букв < [2 широкие клавиши] > в стиле настроек."""
+    """Пагинация наборов или типов аккордов < [2 широкие клавиши] >."""
 
     PER_PAGE = 2
 
-    def __init__(self, tab_specs, active_tab="ru", on_select=None, **kwargs):
+    def __init__(self, on_select=None, **kwargs):
         super().__init__(**kwargs)
-        self.tab_specs = tab_specs
-        self.active_tab = active_tab
         self.on_select = on_select
+        self.active_tab = None
         self.orientation = "vertical"
         self.size_hint = (1, None)
         self.height = dp(86)
@@ -366,7 +575,7 @@ class StatsTabPaginatedWell(MDBoxLayout):
             size_hint=(1, 1),
         )
         self.page_lbl = _make_single_line_label(
-            text="1 / 2",
+            text="1 / 1",
             font_size=sp(11),
             bold=True,
             halign="right",
@@ -412,7 +621,6 @@ class StatsTabPaginatedWell(MDBoxLayout):
 
         self.tab_keys = {}
         self.slides = []
-        self._build_pages()
         self.update_theme_colors()
 
     def _sync_well(self, *args):
@@ -420,11 +628,33 @@ class StatsTabPaginatedWell(MDBoxLayout):
         self._well_rect.size = self.well.size
         self._well_line.rounded_rectangle = (self.well.x, self.well.y, self.well.width, self.well.height, dp(12))
 
-    def _build_pages(self):
+    def set_tabs(self, caption_title, tab_items, active_tab=None):
+        """
+        tab_items: список кортежей (tab_id, title_text, sub_text)
+        """
+        self.caption_lbl.text = caption_title
+        self.active_tab = active_tab
         self.carousel.clear_widgets()
         self.tab_keys = {}
         self.slides = []
-        chunks = [self.tab_specs[i:i + self.PER_PAGE] for i in range(0, len(self.tab_specs), self.PER_PAGE)]
+
+        if not tab_items:
+            empty_box = AnchorLayout(anchor_x="center", anchor_y="center", size_hint=(1, 1))
+            empty_lbl = _make_single_line_label(
+                text="Нет данных",
+                font_size=sp(12),
+                halign="center",
+                valign="middle",
+                size_hint=(1, 1),
+            )
+            empty_lbl.text_color = get_settings_palette(settings_manager.theme)["text_secondary"]
+            empty_box.add_widget(empty_lbl)
+            self.carousel.add_widget(empty_box)
+            self.slides.append((0, empty_box))
+            self.page_lbl.text = "0 / 0"
+            return
+
+        chunks = [tab_items[i:i + self.PER_PAGE] for i in range(0, len(tab_items), self.PER_PAGE)]
 
         for page_idx, chunk in enumerate(chunks):
             page_row = MDBoxLayout(
@@ -433,11 +663,11 @@ class StatsTabPaginatedWell(MDBoxLayout):
                 spacing=dp(6),
                 padding=[dp(2), dp(2), dp(2), dp(2)],
             )
-            for tab_id, title in chunk:
+            for tab_id, title, sub_text in chunk:
                 key = StatsTabKey(
                     tab_id=tab_id,
                     title_text=title,
-                    sub_text="0 / 0",
+                    sub_text=sub_text,
                     is_active=(tab_id == self.active_tab),
                     on_select=self._handle_select,
                 )
@@ -450,7 +680,7 @@ class StatsTabPaginatedWell(MDBoxLayout):
             self.carousel.add_widget(page_row)
             self.slides.append((page_idx, page_row))
 
-        self.page_lbl.text = f"1 / {max(1, len(chunks))}"
+        self.page_lbl.text = f"1 / {len(chunks)}"
 
     def _handle_select(self, tab_id):
         self.set_active_tab(tab_id)
@@ -462,11 +692,6 @@ class StatsTabPaginatedWell(MDBoxLayout):
         for tid, key in self.tab_keys.items():
             key.is_active = (tid == tab_id)
 
-    def set_tab_counts(self, tab_id, artists_val, songs_val):
-        key = self.tab_keys.get(tab_id)
-        if key:
-            key.set_counts(artists_val, songs_val)
-
     def _step(self, direction):
         if len(self.slides) <= 1:
             return
@@ -477,6 +702,8 @@ class StatsTabPaginatedWell(MDBoxLayout):
 
     def _on_slide_changed(self, instance, slide):
         total = len(self.slides)
+        if total == 0:
+            return
         for idx, slide_w in self.slides:
             if slide_w is slide:
                 self.page_lbl.text = f"{idx + 1} / {total}"
@@ -495,26 +722,26 @@ class StatsTabPaginatedWell(MDBoxLayout):
 
 
 class LetterStatCell(Widget):
-    """Карточка буквы/символа в том же стиле, что и карточки наборов: сверху буква, снизу 'группы / песни'."""
+    """Карточка буквы/символа/аккорда в едином стиле с клавишами наборов: сверху заголовок, снизу значение."""
 
-    letter_text = StringProperty("")
-    sub_text = StringProperty("0 / 0")
-    has_songs = BooleanProperty(False)
+    title_text = StringProperty("")
+    sub_text = StringProperty("0")
+    is_lit = BooleanProperty(False)
     accent_color = ListProperty([0.18, 0.92, 0.40, 1.0])
 
-    def __init__(self, letter, artists_count, songs_count, **kwargs):
+    def __init__(self, title_text, sub_text, is_lit=False, **kwargs):
         super().__init__(**kwargs)
         self.size_hint = (1, 1)
-        self.letter_text = str(letter)
-        self.sub_text = _format_ratio_pair(artists_count, songs_count)
-        self.has_songs = int(songs_count or 0) > 0
+        self.title_text = str(title_text)
+        self.sub_text = str(sub_text)
+        self.is_lit = bool(is_lit)
 
         self.bind(
             pos=self._redraw,
             size=self._redraw,
-            letter_text=self._redraw,
+            title_text=self._redraw,
             sub_text=self._redraw,
-            has_songs=self._redraw,
+            is_lit=self._redraw,
             accent_color=self._redraw,
         )
         self.update_theme_colors()
@@ -532,7 +759,6 @@ class LetterStatCell(Widget):
         is_light = settings_manager.theme == "light"
         r, g, b, _ = self.accent_color
 
-        # Та же аппаратная заливка и двухтоновый корпус, что и в StatsTabKey
         kx, ky, kw, kh = _draw_crisp_hardware_key(
             self.canvas,
             self.x,
@@ -545,10 +771,10 @@ class LetterStatCell(Widget):
             r=r,
             g=g,
             b=b,
-            lit_rim=self.has_songs,
+            lit_rim=self.is_lit,
         )
 
-        if self.has_songs:
+        if self.is_lit:
             t_col = (
                 (0.06, 0.48, 0.24, 1.0)
                 if is_light
@@ -559,19 +785,25 @@ class LetterStatCell(Widget):
             t_col = (0.24, 0.30, 0.27, 0.88) if is_light else (0.82, 0.86, 0.90, 0.85)
             s_col = (0.38, 0.44, 0.41, 0.80) if is_light else (0.64, 0.70, 0.75, 0.82)
 
-        # Авто-подбор кегля нижней строки 'группы / песни', чтобы влезали числа до 10 млн
         max_text_w = max(dp(20), kw - dp(10))
+
+        top_fs = sp(13.5)
+        lbl_top = CoreLabel(text=self.title_text, font_size=top_fs, bold=True, color=t_col)
+        lbl_top.refresh()
+        while lbl_top.texture and lbl_top.texture.width > max_text_w and top_fs > sp(9.0):
+            top_fs -= sp(0.5)
+            lbl_top = CoreLabel(text=self.title_text, font_size=top_fs, bold=True, color=t_col)
+            lbl_top.refresh()
+
         bot_fs = sp(11.5)
-        lbl_bot = CoreLabel(text=self.sub_text, font_size=bot_fs, bold=self.has_songs, color=s_col)
+        lbl_bot = CoreLabel(text=self.sub_text, font_size=bot_fs, bold=self.is_lit, color=s_col)
         lbl_bot.refresh()
         while lbl_bot.texture and lbl_bot.texture.width > max_text_w and bot_fs > sp(8.0):
             bot_fs -= sp(0.5)
-            lbl_bot = CoreLabel(text=self.sub_text, font_size=bot_fs, bold=self.has_songs, color=s_col)
+            lbl_bot = CoreLabel(text=self.sub_text, font_size=bot_fs, bold=self.is_lit, color=s_col)
             lbl_bot.refresh()
 
         with self.canvas:
-            lbl_top = CoreLabel(text=self.letter_text, font_size=sp(14), bold=True, color=t_col)
-            lbl_top.refresh()
             t1 = lbl_top.texture
             if t1:
                 Color(1, 1, 1, 1)
@@ -592,7 +824,7 @@ class LetterStatCell(Widget):
 
 
 class LetterPaginatedWell(MDBoxLayout):
-    """Утопленный колодец с пагинацией < [2 широкие карточки в 1 ряд] > в едином стиле с наборами."""
+    """Утопленный колодец с пагинацией < [2 широкие карточки в 1 ряд] >."""
 
     PER_PAGE = 2
 
@@ -666,13 +898,16 @@ class LetterPaginatedWell(MDBoxLayout):
         self._well_rect.size = self.well.size
         self._well_line.rounded_rectangle = (self.well.x, self.well.y, self.well.width, self.well.height, dp(12))
 
-    def set_items(self, group_title, items):
+    def set_cards(self, group_title, cards_data):
+        """
+        cards_data: список кортежей (title_text, sub_text, is_lit)
+        """
         self.group_lbl.text = group_title
         self.carousel.clear_widgets()
         self.slides = []
         self.cells = []
 
-        if not items:
+        if not cards_data:
             empty_box = AnchorLayout(anchor_x="center", anchor_y="center", size_hint=(1, 1))
             empty_lbl = _make_single_line_label(
                 text="Нет записей в этой категории",
@@ -689,7 +924,7 @@ class LetterPaginatedWell(MDBoxLayout):
             self.page_lbl.text = "0 / 0"
             return
 
-        chunks = [items[i:i + self.PER_PAGE] for i in range(0, len(items), self.PER_PAGE)]
+        chunks = [cards_data[i:i + self.PER_PAGE] for i in range(0, len(cards_data), self.PER_PAGE)]
 
         for page_idx, chunk in enumerate(chunks):
             page_row = MDBoxLayout(
@@ -698,11 +933,11 @@ class LetterPaginatedWell(MDBoxLayout):
                 spacing=dp(6),
                 padding=[dp(2), dp(2), dp(2), dp(2)],
             )
-            for item in chunk:
+            for title_text, sub_text, is_lit in chunk:
                 cell = LetterStatCell(
-                    letter=item.get("letter", ""),
-                    artists_count=item.get("artists_count", 0),
-                    songs_count=item.get("songs_count", 0),
+                    title_text=title_text,
+                    sub_text=sub_text,
+                    is_lit=is_lit,
                 )
                 page_row.add_widget(cell)
                 self.cells.append(cell)

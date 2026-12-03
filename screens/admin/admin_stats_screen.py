@@ -13,9 +13,12 @@ from kivymd.uix.screen import MDScreen
 
 from admin_stats_utils.stats_widget import (
     LetterPaginatedWell,
+    StatsCategorySelectorBar,
     StatsLedCounterBox,
     StatsStudioConsole,
     StatsTabPaginatedWell,
+    _format_int,
+    _format_ratio_pair,
     _make_single_line_label,
 )
 from api import statistics_client
@@ -35,53 +38,42 @@ logger = screen_logger("AdminStatsScreen")
 
 
 class AdminStatsScreen(MDScreen):
-    """Экран статистики песен в единой студийной консоли с двойной пагинацией."""
+    """Экран статистики админки: Песни / Аккорды / Термины / Пользователи."""
 
-    TAB_SPECS = [
-        ("ru", "А–Я"),
-        ("en", "A–Z"),
-        ("digits", "0–9"),
-        ("other", "# Прочее"),
-    ]
-
-    GROUP_TITLES = {
-        "ru": "А–Я",
-        "en": "A–Z",
-        "digits": "0–9",
-        "other": "# Прочее",
+    CATEGORY_HEADERS = {
+        "songs": ("chart-box-outline", "Статистика песен"),
+        "chords": ("guitar-acoustic", "Статистика аккордов"),
+        "terms": ("book-open-variant", "Статистика терминов"),
+        "users": ("account-group-outline", "Статистика пользователей"),
     }
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.name = "admin_stats"
         self.current_theme = settings_state.theme
-        self.active_tab = "ru"
-        self.stats_data = {
-            "total_songs": 0,
-            "total_artists": 0,
-            "ru_total": 0,
-            "ru_artists": 0,
-            "en_total": 0,
-            "en_artists": 0,
-            "digits_total": 0,
-            "digits_artists": 0,
-            "other_total": 0,
-            "other_artists": 0,
-            "ru": [],
-            "en": [],
-            "digits": [],
-            "other": [],
+
+        self.active_category = "songs"
+        self.active_subtab = {
+            "songs": "ru",
+            "terms": "ru",
+            "chords": None,
+        }
+        self.cache = {
+            "songs": None,
+            "terms": None,
+            "chords": None,
         }
 
         self.bg_color_inst = None
         self.bg_rect = None
         self.texture = None
 
+        self.category_bar = None
         self.console = None
         self.header_icon = None
         self.header_title = None
-        self.songs_counter = None
-        self.artists_counter = None
+        self.left_counter = None
+        self.right_counter = None
         self.tabs_well = None
         self.paginated_well = None
         self.dividers = []
@@ -140,18 +132,27 @@ class AdminStatsScreen(MDScreen):
         root_box = MDBoxLayout(
             orientation="vertical",
             size_hint=(1, 1),
+            spacing=dp(10),
             padding=[side_pad, top_offset + dp(8), side_pad, bottom_offset + dp(10)],
         )
 
+        # 0. Верхний селектор разделов статистики (Песни | Аккорды | Термины | Пользователи)
+        self.category_bar = StatsCategorySelectorBar(
+            active_category=self.active_category,
+            on_select=self.on_category_selected,
+        )
+        root_box.add_widget(self.category_bar)
+
+        # Единая студийная консоль выбранного раздела
         self.console = StatsStudioConsole()
         self.console.height = dp(350)
 
-        # 1. Заголовок строго по центру консоли
+        # 1. Заголовок по центру консоли
         title_anchor = AnchorLayout(anchor_x="center", anchor_y="center", size_hint=(1, None), height=dp(24))
         title_row = MDBoxLayout(
             orientation="horizontal",
             size_hint=(None, 1),
-            width=dp(178),
+            width=dp(230),
             spacing=dp(6),
         )
         self.header_icon = MDIcon(
@@ -176,31 +177,27 @@ class AdminStatsScreen(MDScreen):
         title_anchor.add_widget(title_row)
         self.console.add_widget(title_anchor)
 
-        # 2. Верхний LED-блок: Всего песен и Исполнителей
+        # 2. Верхний LED-блок: 2 ключевых счётчика
         counters_row = MDBoxLayout(orientation="horizontal", size_hint=(1, None), height=dp(68), spacing=dp(10))
-        self.songs_counter = StatsLedCounterBox(caption="ВСЕГО ПЕСЕН", initial_value=0)
-        self.artists_counter = StatsLedCounterBox(caption="ИСПОЛНИТЕЛЕЙ", initial_value=0)
-        counters_row.add_widget(self.songs_counter)
-        counters_row.add_widget(self.artists_counter)
+        self.left_counter = StatsLedCounterBox(caption="ВСЕГО ПЕСЕН", initial_value=0)
+        self.right_counter = StatsLedCounterBox(caption="ИСПОЛНИТЕЛЕЙ", initial_value=0)
+        counters_row.add_widget(self.left_counter)
+        counters_row.add_widget(self.right_counter)
         self.console.add_widget(counters_row)
 
         div1 = StudioSectionDivider()
         self.dividers.append(div1)
         self.console.add_widget(div1)
 
-        # 3. Колодец с пагинацией наборов букв
-        self.tabs_well = StatsTabPaginatedWell(
-            tab_specs=self.TAB_SPECS,
-            active_tab=self.active_tab,
-            on_select=self.on_tab_selected,
-        )
+        # 3. Колодец наборов / типов аккордов
+        self.tabs_well = StatsTabPaginatedWell(on_select=self.on_subtab_selected)
         self.console.add_widget(self.tabs_well)
 
         div2 = StudioSectionDivider()
         self.dividers.append(div2)
         self.console.add_widget(div2)
 
-        # 4. Колодец с пагинацией отдельных букв/символов в том же стиле
+        # 4. Колодец отдельных букв / символов / аккордов
         self.paginated_well = LetterPaginatedWell()
         self.console.add_widget(self.paginated_well)
 
@@ -209,60 +206,198 @@ class AdminStatsScreen(MDScreen):
         self.add_widget(root_box)
         self.refresh_theme_colors()
 
-    def on_tab_selected(self, tab_id):
-        if self.active_tab == tab_id:
+    # ============ НАВИГАЦИЯ ПО РАЗДЕЛАМ И ВКЛАДКАМ ============
+
+    def on_category_selected(self, cat_id):
+        if self.active_category == cat_id:
             return
-        self.active_tab = tab_id
-        if self.tabs_well:
-            self.tabs_well.set_active_tab(tab_id)
-        self._render_active_tab()
+        self.active_category = cat_id
+        icon_name, title = self.CATEGORY_HEADERS.get(cat_id, ("chart-box-outline", "Статистика"))
+        self.header_icon.icon = icon_name
+        self.header_title.text = title
 
-    def _render_active_tab(self):
-        if not self.paginated_well:
+        if cat_id == "users":
+            self._render_users_placeholder()
             return
-        items = self.stats_data.get(self.active_tab, []) or []
-        group_title = self.GROUP_TITLES.get(self.active_tab, "")
-        self.paginated_well.set_items(group_title=group_title, items=items)
 
-    def load_statistics(self):
-        statistics_client.get_songs_statistics(
-            on_success=self._on_stats_loaded,
-            on_failure=self._on_stats_failed,
-        )
+        if self.cache.get(cat_id) is not None:
+            self._render_category(cat_id)
+        else:
+            self._render_loading_state(cat_id)
+            self._fetch_category(cat_id)
 
-    def _on_stats_loaded(self, result):
+    def on_subtab_selected(self, sub_id):
+        self.active_subtab[self.active_category] = sub_id
+        self._render_bottom_cards(self.active_category)
+
+    # ============ ЗАГРУЗКА ДАННЫХ ============
+
+    def _fetch_category(self, cat_id):
+        if cat_id == "songs":
+            statistics_client.get_songs_statistics(
+                on_success=lambda res: self._on_loaded("songs", res),
+                on_failure=lambda err: self._on_failed("songs", err),
+            )
+        elif cat_id == "terms":
+            statistics_client.get_terms_statistics(
+                on_success=lambda res: self._on_loaded("terms", res),
+                on_failure=lambda err: self._on_failed("terms", err),
+            )
+        elif cat_id == "chords":
+            statistics_client.get_chords_statistics(
+                on_success=lambda res: self._on_loaded("chords", res),
+                on_failure=lambda err: self._on_failed("chords", err),
+            )
+
+    def _on_loaded(self, cat_id, result):
         if not isinstance(result, dict):
             return
-        self.stats_data = result
-        self.songs_counter.set_value(result.get("total_songs", 0))
-        self.artists_counter.set_value(result.get("total_artists", 0))
+        self.cache[cat_id] = result
+        if self.active_category == cat_id:
+            self._render_category(cat_id)
 
-        if self.tabs_well:
-            self.tabs_well.set_tab_counts("ru", result.get("ru_artists", 0), result.get("ru_total", 0))
-            self.tabs_well.set_tab_counts("en", result.get("en_artists", 0), result.get("en_total", 0))
-            self.tabs_well.set_tab_counts("digits", result.get("digits_artists", 0), result.get("digits_total", 0))
-            self.tabs_well.set_tab_counts("other", result.get("other_artists", 0), result.get("other_total", 0))
-
-        self._render_active_tab()
-
-    def _on_stats_failed(self, error):
-        logger.error(f"Не удалось загрузить статистику песен: {error}")
+    def _on_failed(self, cat_id, error):
+        logger.error(f"Ошибка загрузки статистики ({cat_id}): {error}")
         notify.error("Не удалось загрузить статистику")
+
+    # ============ ОТРИСОВКА КАТЕГОРИЙ ============
+
+    def _render_loading_state(self, cat_id):
+        if cat_id == "songs":
+            self.left_counter.set_data("ВСЕГО ПЕСЕН", 0)
+            self.right_counter.set_data("ИСПОЛНИТЕЛЕЙ", 0)
+        elif cat_id == "terms":
+            self.left_counter.set_data("ВСЕГО ТЕРМИНОВ", 0)
+            self.right_counter.set_data("АЛФАВИТОВ", 2)
+        elif cat_id == "chords":
+            self.left_counter.set_data("ВСЕГО АККОРДОВ", 0)
+            self.right_counter.set_data("ВАРИАНТОВ", 0)
+
+        self.tabs_well.set_tabs("Загрузка...", [])
+        self.paginated_well.set_cards("Загрузка...", [])
+
+    def _render_users_placeholder(self):
+        self.left_counter.set_data("ПОЛЬЗОВАТЕЛЕЙ", 0)
+        self.right_counter.set_data("С ПОДПИСКОЙ", 0)
+        self.tabs_well.set_tabs(
+            "Группы",
+            [("all", "Все", "Скоро"), ("vip", "Подписка", "Скоро")],
+            active_tab="all",
+        )
+        self.paginated_well.set_cards("Детали", [("Скоро", "В разработке", False)])
+
+    def _render_category(self, cat_id):
+        data = self.cache.get(cat_id) or {}
+
+        if cat_id == "songs":
+            self.left_counter.set_data("ВСЕГО ПЕСЕН", data.get("total_songs", 0))
+            self.right_counter.set_data("ИСПОЛНИТЕЛЕЙ", data.get("total_artists", 0))
+
+            tab_items = [
+                ("ru", "А–Я", _format_ratio_pair(data.get("ru_artists", 0), data.get("ru_total", 0))),
+                ("en", "A–Z", _format_ratio_pair(data.get("en_artists", 0), data.get("en_total", 0))),
+                ("digits", "0–9", _format_ratio_pair(data.get("digits_artists", 0), data.get("digits_total", 0))),
+                ("other", "# Прочее", _format_ratio_pair(data.get("other_artists", 0), data.get("other_total", 0))),
+            ]
+            cur_sub = self.active_subtab.get("songs") or "ru"
+            self.tabs_well.set_tabs("Наборы", tab_items, active_tab=cur_sub)
+            self._render_bottom_cards("songs")
+
+        elif cat_id == "terms":
+            self.left_counter.set_data("ВСЕГО ТЕРМИНОВ", data.get("total_terms", 0))
+            self.right_counter.set_data("АЛФАВИТОВ", 2)
+
+            tab_items = [
+                ("ru", "А–Я", _format_int(data.get("ru_total", 0))),
+                ("en", "A–Z", _format_int(data.get("en_total", 0))),
+            ]
+            cur_sub = self.active_subtab.get("terms") or "ru"
+            self.tabs_well.set_tabs("Наборы", tab_items, active_tab=cur_sub)
+            self._render_bottom_cards("terms")
+
+        elif cat_id == "chords":
+            self.left_counter.set_data("ВСЕГО АККОРДОВ", data.get("total_chords", 0))
+            self.right_counter.set_data("ВАРИАНТОВ", data.get("total_variants", 0))
+
+            types_list = data.get("types", []) or []
+            tab_items = [
+                (
+                    t.get("chord_type", "Other"),
+                    t.get("chord_type", "Other"),
+                    _format_int(t.get("chords_count", 0)),
+                )
+                for t in types_list
+            ]
+            cur_sub = self.active_subtab.get("chords")
+            valid_ids = {t.get("chord_type") for t in types_list}
+            if (not cur_sub or cur_sub not in valid_ids) and types_list:
+                cur_sub = types_list[0].get("chord_type")
+            self.active_subtab["chords"] = cur_sub
+            self.tabs_well.set_tabs("Типы аккордов", tab_items, active_tab=cur_sub)
+            self._render_bottom_cards("chords")
+
+    def _render_bottom_cards(self, cat_id):
+        data = self.cache.get(cat_id) or {}
+        cur_sub = self.active_subtab.get(cat_id)
+
+        if cat_id == "songs":
+            titles = {"ru": "А–Я", "en": "A–Z", "digits": "0–9", "other": "# Прочее"}
+            items = data.get(cur_sub, []) or []
+            cards = [
+                (
+                    item.get("letter", ""),
+                    _format_ratio_pair(item.get("artists_count", 0), item.get("songs_count", 0)),
+                    int(item.get("songs_count", 0) or 0) > 0,
+                )
+                for item in items
+            ]
+            self.paginated_well.set_cards(titles.get(cur_sub, "А–Я"), cards)
+
+        elif cat_id == "terms":
+            titles = {"ru": "А–Я", "en": "A–Z"}
+            items = data.get(cur_sub, []) or []
+            cards = [
+                (
+                    item.get("letter", ""),
+                    _format_int(item.get("count", 0)),
+                    int(item.get("count", 0) or 0) > 0,
+                )
+                for item in items
+            ]
+            self.paginated_well.set_cards(titles.get(cur_sub, "А–Я"), cards)
+
+        elif cat_id == "chords":
+            types_list = data.get("types", []) or []
+            selected = next((t for t in types_list if t.get("chord_type") == cur_sub), None)
+            chords = (selected.get("chords", []) if selected else []) or []
+            cards = [
+                (
+                    ch.get("main_name", ""),
+                    _format_int(ch.get("variants_count", 0)),
+                    int(ch.get("variants_count", 0) or 0) > 0,
+                )
+                for ch in chords
+            ]
+            self.paginated_well.set_cards(cur_sub or "Аккорды", cards)
+
+    # ============ ЖИЗНЕННЫЙ ЦИКЛ И ТЕМЫ ============
 
     def refresh_theme_colors(self):
         self.current_theme = settings_state.theme
         pal = get_settings_palette(self.current_theme)
         self.update_screen_background()
+        if self.category_bar:
+            self.category_bar.update_theme_colors()
         if self.console:
             self.console.update_theme_colors()
         if self.header_icon:
             self.header_icon.text_color = pal["accent"]
         if self.header_title:
             self.header_title.text_color = pal["text_primary"]
-        if self.songs_counter:
-            self.songs_counter.update_theme_colors()
-        if self.artists_counter:
-            self.artists_counter.update_theme_colors()
+        if self.left_counter:
+            self.left_counter.update_theme_colors()
+        if self.right_counter:
+            self.right_counter.update_theme_colors()
         if self.tabs_well:
             self.tabs_well.update_theme_colors()
         for d in self.dividers:
@@ -273,7 +408,8 @@ class AdminStatsScreen(MDScreen):
     def on_enter(self):
         super().on_enter()
         self.refresh_theme_colors()
-        self.load_statistics()
+        if self.active_category != "users":
+            self._fetch_category(self.active_category)
         logger.info("Вход на экран статистики")
 
     def on_leave(self):
