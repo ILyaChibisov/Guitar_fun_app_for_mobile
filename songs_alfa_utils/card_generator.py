@@ -108,18 +108,20 @@ def generate_rack_card_png(W=960, H=148, light_theme=False, green_theme=False):
     b_draw = ImageDraw.Draw(bay)
     if light_theme:
         bay_fill = (196, 202, 208, 255)
+        shadow_alpha = 110
     elif green_theme:
-        bay_fill = (0, 13, 8, 66)
+        bay_fill = (25, 29, 32, 246)
+        shadow_alpha = 215
     else:
         bay_fill = (15, 18, 22, 255)
+        shadow_alpha = 235
     b_draw.rounded_rectangle([bay_x1, bay_y1, bay_x2, bay_y2], radius=bay_r, fill=bay_fill)
 
-    if not green_theme:
-        bay_sh = Image.new("RGBA", (W, H), (0, 0, 0, 110 if light_theme else 235))
-        ImageDraw.Draw(bay_sh).rounded_rectangle(
-            [bay_x1 + 4, bay_y1 + 6, bay_x2 - 2, bay_y2 + 5], radius=bay_r, fill=(0, 0, 0, 0)
-        )
-        bay.alpha_composite(bay_sh.filter(ImageFilter.GaussianBlur(radius=5)))
+    bay_sh = Image.new("RGBA", (W, H), (0, 0, 0, shadow_alpha))
+    ImageDraw.Draw(bay_sh).rounded_rectangle(
+        [bay_x1 + 4, bay_y1 + 6, bay_x2 - 2, bay_y2 + 5], radius=bay_r, fill=(0, 0, 0, 0)
+    )
+    bay.alpha_composite(bay_sh.filter(ImageFilter.GaussianBlur(radius=5)))
 
     bay_mask = Image.new("L", (W, H), 0)
     ImageDraw.Draw(bay_mask).rounded_rectangle([bay_x1, bay_y1, bay_x2, bay_y2], radius=bay_r, fill=255)
