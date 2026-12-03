@@ -42,8 +42,8 @@ def _draw_screw(draw, sx, sy, r=9, light_theme=False):
 
 
 def generate_stats_panel_png(theme="dark"):
-    """Генерирует единую студийную рэковую панель 960x1160 для экрана статистики."""
-    W, H = 960, 1160
+    """Генерирует компактную студийную рэковую панель 960x880 для экрана статистики."""
+    W, H = 960, 880
     light_theme = theme == "light"
     green_theme = theme == "green"
     canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
@@ -53,7 +53,6 @@ def generate_stats_panel_png(theme="dark"):
     x2, y2 = W - pad, H - pad
     radius = 36
 
-    # 1. Шлифованная металлическая плита
     plate = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     p_draw = ImageDraw.Draw(plate)
     for y in range(y1, y2 + 1):
@@ -76,7 +75,6 @@ def generate_stats_panel_png(theme="dark"):
     ImageDraw.Draw(mask).rounded_rectangle([x1, y1, x2, y2], radius=radius, fill=255)
     canvas.paste(plate, (0, 0), mask)
 
-    # 2. Двойная внешняя фаска
     bevel = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     bv_draw = ImageDraw.Draw(bevel)
     bv_draw.rounded_rectangle(
@@ -93,7 +91,6 @@ def generate_stats_panel_png(theme="dark"):
     )
     canvas.paste(Image.alpha_composite(canvas, bevel), (0, 0), mask)
 
-    # 3. Утопленная центральная ниша
     bay_x1, bay_y1 = x1 + 42, y1 + 22
     bay_x2, bay_y2 = x2 - 42, y2 - 22
     bay_r = 24
@@ -129,7 +126,6 @@ def generate_stats_panel_png(theme="dark"):
     ImageDraw.Draw(bay_mask).rounded_rectangle([bay_x1, bay_y1, bay_x2, bay_y2], radius=bay_r, fill=255)
     canvas.paste(bay, (0, 0), bay_mask)
 
-    # 4. Четыре аппаратных винта
     for sx, sy in [
         (x1 + 21, y1 + 30),
         (x2 - 21, y1 + 30),
@@ -170,7 +166,6 @@ def generate_led_window_png(light_theme=False):
     s_draw = ImageDraw.Draw(scr)
     fill_col = (22, 28, 26, 250) if light_theme else (7, 10, 9, 252)
     s_draw.rounded_rectangle([x1, y1, x2, y2], radius=r, fill=fill_col)
-    # Верхний стеклянный блик
     s_draw.rounded_rectangle(
         [x1 + 6, y1 + 4, x2 - 6, y1 + int((y2 - y1) * 0.36)],
         radius=r - 4,
