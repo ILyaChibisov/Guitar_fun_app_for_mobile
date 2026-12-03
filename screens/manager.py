@@ -15,6 +15,7 @@ from .metronome_screen import MetronomeScreen
 from screens.favorite.favorites_screen import FavoritesScreen
 from .profile_screen import ProfileScreen
 from screens.admin.admin_screen import AdminScreen
+from screens.admin.admin_stats_screen import AdminStatsScreen
 from screens.search.search_screen import SearchScreen
 from screens.admin.admin_promo_screen import AdminPromoScreen
 # === ЭКРАНЫ ДЕТАЛЬНОГО ПРОСМОТРА ===
@@ -105,6 +106,7 @@ def setup_screen_manager():
     sm.add_widget(FeedbackScreen(name='feedback'))
     sm.add_widget(AdminPromoScreen(name='admin_promo'))
     sm.add_widget(PaywallScreen(name='paywall'))
+    sm.add_widget(AdminStatsScreen(name='admin_stats'))
 
     # ============================================================
     # 6. ЭКРАНЫ ПАРСЕРОВ
