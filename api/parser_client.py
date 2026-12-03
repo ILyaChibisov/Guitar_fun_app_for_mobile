@@ -50,7 +50,7 @@ class ParserClient:
             response = self._api.session.get(url, headers=self._get_headers(), timeout=10)
             response.raise_for_status()
             return response.json()
-        except Exception as e:
+        except Exception:
             return {"success": True, "data": {"has_active_parser": False}}
 
     # ============ МЕТОДЫ ДЛЯ ПАРСЕРА AMDM ============
@@ -121,6 +121,47 @@ class ParserClient:
             Logger.error(f"Ошибка остановки парсера AMDM: {e}")
             return None
 
+    def test_amdm_parser(self, start_page=0, end_page=54, subdomain="amdm",
+                         on_success=None, on_failure=None):
+        """Тестовый парсинг одной случайной песни AMDM без сохранения (асинхронно)"""
+        url = (
+            f"{self._api.config.API_BASE_URL}/parsers/amdm/test"
+            f"?start_page={start_page}&end_page={end_page}&subdomain={subdomain}"
+        )
+        return self._request(url=url, method='POST', on_success=on_success, on_failure=on_failure)
+
+    def test_amdm_parser_sync(self, start_page=0, end_page=54, subdomain="amdm"):
+        """Тестовый парсинг одной случайной песни AMDM без сохранения (синхронно)"""
+        url = (
+            f"{self._api.config.API_BASE_URL}/parsers/amdm/test"
+            f"?start_page={start_page}&end_page={end_page}&subdomain={subdomain}"
+        )
+        try:
+            response = self._api.session.post(url, headers=self._get_headers(), timeout=45)
+            return response.json()
+        except Exception as e:
+            Logger.error(f"Ошибка тестового парсинга AMDM: {e}")
+            return {
+                "success": False,
+                "error_type": "client_network_error",
+                "error": f"Не удалось связаться с сервером API: {e}",
+            }
+
+    def reset_amdm_parser(self, on_success=None, on_failure=None):
+        """Сброс состояния и статистики парсера AMDM"""
+        url = f"{self._api.config.API_BASE_URL}/parsers/amdm/reset"
+        return self._request(url=url, method='POST', on_success=on_success, on_failure=on_failure)
+
+    def reset_amdm_parser_sync(self):
+        """Сброс состояния и статистики парсера AMDM (синхронно)"""
+        url = f"{self._api.config.API_BASE_URL}/parsers/amdm/reset"
+        try:
+            response = self._api.session.post(url, headers=self._get_headers(), timeout=15)
+            return response.json()
+        except Exception as e:
+            Logger.error(f"Ошибка сброса парсера AMDM: {e}")
+            return None
+
     def get_amdm_parser_status(self, on_success=None, on_failure=None):
         """Получить статус парсера AMDM"""
         url = f"{self._api.config.API_BASE_URL}/parsers/amdm/status"
@@ -143,6 +184,48 @@ class ParserClient:
         return self._request(url=url, method='GET', on_success=on_success, on_failure=on_failure)
 
     # ============ МЕТОДЫ ДЛЯ ПАРСЕРА MYTABS ============
+
+    def test_mytabs_parser(self, start_page=0, end_page=57, subdomain="mytabs",
+                           on_success=None, on_failure=None):
+        """Тестовый парсинг одной случайной песни MyTabs без сохранения (асинхронно)"""
+        url = (
+            f"{self._api.config.API_BASE_URL}/parsers/mytabs/test"
+            f"?start_page={start_page}&end_page={end_page}&subdomain={subdomain}"
+        )
+        return self._request(url=url, method='POST', on_success=on_success, on_failure=on_failure)
+
+    def test_mytabs_parser_sync(self, start_page=0, end_page=57, subdomain="mytabs"):
+        """Тестовый парсинг одной случайной песни MyTabs без сохранения (синхронно)"""
+        url = (
+            f"{self._api.config.API_BASE_URL}/parsers/mytabs/test"
+            f"?start_page={start_page}&end_page={end_page}&subdomain={subdomain}"
+        )
+        try:
+            response = self._api.session.post(url, headers=self._get_headers(), timeout=45)
+            return response.json()
+        except Exception as e:
+            Logger.error(f"Ошибка тестового парсинга MyTabs: {e}")
+            return {
+                "success": False,
+                "error_type": "client_network_error",
+                "error": f"Не удалось связаться с сервером API: {e}",
+            }
+
+    def reset_mytabs_parser(self, on_success=None, on_failure=None):
+        """Сброс состояния и статистики парсера MyTabs"""
+        url = f"{self._api.config.API_BASE_URL}/parsers/mytabs/reset"
+        return self._request(url=url, method='POST', on_success=on_success, on_failure=on_failure)
+
+    def reset_mytabs_parser_sync(self):
+        """Сброс состояния и статистики парсера MyTabs (синхронно)"""
+        url = f"{self._api.config.API_BASE_URL}/parsers/mytabs/reset"
+        try:
+            response = self._api.session.post(url, headers=self._get_headers(), timeout=15)
+            return response.json()
+        except Exception as e:
+            Logger.error(f"Ошибка сброса парсера MyTabs: {e}")
+            return None
+
 
     def start_mytabs_parser(self, start_page, end_page, subdomain, on_success=None, on_failure=None):
         """Запустить парсер MyTabs"""

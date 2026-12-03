@@ -20,6 +20,7 @@ from parser_utils.parser_widget import (
     StudioParserPad,
     StudioParserStatsRow,
     StudioRecentSongCard,
+    TestSongResultCard,
     get_parser_palette,
 )
 from state.settings_state import settings_state
@@ -48,15 +49,21 @@ class MyTabsParserScreen(BaseParserScreen):
         self.update_event = None
         self.is_on_screen = False
         self.last_song = None
+        self._is_testing = False
+        self._test_status_mode = None  # None | 'passed' | 'failed'
 
         self.triple_panel = None
         self.subdomain_field = None
         self.letter_range = None
         self.start_btn = None
         self.stop_btn = None
+        self.test_btn = None
+        self.reset_btn = None
         self.stats_box = None
         self.recent_card = None
         self.status_label = None
+        self.result_container = None
+        self.test_card = None
 
         self.init_ui()
         logger.info('Экран MyTabs парсера создан в студийном дизайне')
@@ -67,15 +74,14 @@ class MyTabsParserScreen(BaseParserScreen):
 
         content = MDBoxLayout(
             orientation='vertical',
-            spacing=dp(10),
-            size_hint_y=None,
-            adaptive_height=True,
-            padding=[side_pad, dp(8), side_pad, dp(12)],
+            spacing=dp(8),
+            size_hint=(1, 1),
+            padding=[side_pad, dp(8), side_pad, dp(10)],
         )
 
         # Объединённая тройная рэковая стойка:
         # 1) Настройки (поддомен + диапазон букв)
-        # 2) Триггер-пэды управления (Play / Stop)
+        # 2) 4 триггер-пэда управления (Play / Stop / Тест / Сброс)
         # 3) LED-табло статистики (ВСЕГО | НОВЫЕ | ПОВТОР | ОШИБКИ)
         self.triple_panel = ParserTripleRackPanel()
 
@@ -97,13 +103,13 @@ class MyTabsParserScreen(BaseParserScreen):
         sec1.add_widget(self.letter_range)
         self.triple_panel.add_widget(sec1)
 
-        # Ниша 2: два аппаратных триггер-пэда Play / Stop
+        # Ниша 2: 4 аппаратных триггер-пэда в ряд (Play / Stop / Тест / Сброс)
         sec2 = MDBoxLayout(
             orientation='horizontal',
             size_hint=(1, None),
             height=dp(66),
             padding=[dp(4), dp(4), dp(4), dp(4)],
-            spacing=dp(12),
+            spacing=dp(6),
         )
         self.start_btn = StudioParserPad(
             role="start",
@@ -114,8 +120,18 @@ class MyTabsParserScreen(BaseParserScreen):
             on_release=self.stop_parser,
             disabled=True,
         )
+        self.test_btn = StudioParserPad(
+            role="test",
+            on_release=self.test_parser,
+        )
+        self.reset_btn = StudioParserPad(
+            role="reset",
+            on_release=self.reset_parser,
+        )
         sec2.add_widget(self.start_btn)
         sec2.add_widget(self.stop_btn)
+        sec2.add_widget(self.test_btn)
+        sec2.add_widget(self.reset_btn)
         self.triple_panel.add_widget(sec2)
 
         # Ниша 3: единое LED-окно статистики
@@ -136,15 +152,34 @@ class MyTabsParserScreen(BaseParserScreen):
             halign="center",
             valign="middle",
             size_hint_y=None,
-            height=dp(26),
+            height=dp(22),
             font_size=sp(12.5),
             bold=True,
             theme_text_color="Custom",
         )
         content.add_widget(self.status_label)
 
-        self.build_ui(content, scroll=True)
+        # 6. Контейнер под карточкой парсера — растягивается до самого BottomNav с отступом снизу
+        self.result_container = MDBoxLayout(
+            orientation='vertical',
+            size_hint=(1, 1),
+        )
+        content.add_widget(self.result_container)
+
+        self.build_ui(content, scroll=False)
         self.update_theme_colors()
+
+    def _hide_test_card(self):
+        self._test_status_mode = None
+        if self.test_card is not None:
+            self.result_container.clear_widgets()
+            self.test_card = None
+
+    def _show_test_card(self) -> TestSongResultCard:
+        if self.test_card is None:
+            self.test_card = TestSongResultCard()
+            self.result_container.add_widget(self.test_card)
+        return self.test_card
 
     def update_theme_colors(self):
         pal = get_parser_palette(settings_state.theme)
@@ -158,12 +193,23 @@ class MyTabsParserScreen(BaseParserScreen):
             self.start_btn.update_theme_colors()
         if self.stop_btn:
             self.stop_btn.update_theme_colors()
+        if self.test_btn:
+            self.test_btn.update_theme_colors()
+        if self.reset_btn:
+            self.reset_btn.update_theme_colors()
         if self.stats_box:
             self.stats_box.update_theme_colors()
         if self.recent_card:
             self.recent_card.update_theme_colors()
+        if self.test_card:
+            self.test_card.update_theme_colors()
         if self.status_label:
-            self.status_label.text_color = pal["text_secondary"]
+            if self._test_status_mode == "passed":
+                self.status_label.text_color = pal["accent"]
+            elif self._test_status_mode == "failed":
+                self.status_label.text_color = [0.95, 0.34, 0.36, 1.0]
+            else:
+                self.status_label.text_color = pal["text_secondary"]
 
     def _get_page_from_letter(self, letter):
         return LETTER_TO_PAGE_MYTABS.get(letter, 0)
@@ -213,20 +259,38 @@ class MyTabsParserScreen(BaseParserScreen):
                 pal = get_parser_palette(settings_state.theme)
 
                 if is_running and not is_paused:
+                    self._test_status_mode = None
                     self.start_btn.disabled = True
                     self.stop_btn.disabled = False
+                    self.test_btn.disabled = True
+                    self.reset_btn.disabled = True
                     self.status_label.text = "ПАРСЕР АКТИВЕН"
                     self.status_label.text_color = pal["accent"]
                 elif is_running and is_paused:
+                    self._test_status_mode = None
                     self.start_btn.disabled = True
                     self.stop_btn.disabled = False
+                    self.test_btn.disabled = True
+                    self.reset_btn.disabled = True
                     self.status_label.text = "ПАРСЕР НА ПАУЗЕ"
                     self.status_label.text_color = [0.96, 0.68, 0.16, 1]
                 else:
-                    self.start_btn.disabled = False
+                    self.start_btn.disabled = self._is_testing
                     self.stop_btn.disabled = True
-                    self.status_label.text = "ПАРСЕР ОСТАНОВЛЕН"
-                    self.status_label.text_color = pal["text_secondary"]
+                    self.test_btn.disabled = self._is_testing
+                    self.reset_btn.disabled = self._is_testing
+                    if self._is_testing:
+                        self.status_label.text = "ТЕСТОВЫЙ ПАРСИНГ..."
+                        self.status_label.text_color = [0.24, 0.72, 0.98, 1.0]
+                    elif self._test_status_mode == "passed":
+                        self.status_label.text = "ТЕСТ ПРОЙДЕН"
+                        self.status_label.text_color = pal["accent"]
+                    elif self._test_status_mode == "failed":
+                        self.status_label.text = "ТЕСТ НЕ ПРОЙДЕН"
+                        self.status_label.text_color = [0.95, 0.34, 0.36, 1.0]
+                    else:
+                        self.status_label.text = "ПАРСЕР ОСТАНОВЛЕН"
+                        self.status_label.text_color = pal["text_secondary"]
 
                 stats = data.get('stats', {})
                 self.stats_box.update_stats(
@@ -240,7 +304,7 @@ class MyTabsParserScreen(BaseParserScreen):
                 filename = last_song.get('filename', '') if last_song else ''
                 status = last_song.get('status', 'unknown') if last_song else 'unknown'
 
-                if last_song and self._is_real_song(filename, status):
+                if last_song and self._is_real_song(filename, status) and self.test_card is None:
                     self.recent_card.opacity = 1
                     self.recent_card.height = dp(64)
                     song_key = (
@@ -263,7 +327,8 @@ class MyTabsParserScreen(BaseParserScreen):
             return
 
         raw_name = song_data.get("filename", "").replace(".txt", "")
-        clean_name = re.sub(r"\s*\(подбор\d+\)\s*$", "", raw_name, flags=re.IGNORECASE).strip()
+        clean_name = re.sub(r"\s*подбор\d+\s*$", "", raw_name, flags=re.IGNORECASE).strip()
+
         if " - " in clean_name:
             artist, title = [p.strip() for p in clean_name.split(" - ", 1)]
         else:
@@ -296,13 +361,13 @@ class MyTabsParserScreen(BaseParserScreen):
             self.manager.current = "parser_song_detail"
 
     def start_parser(self, *args):
+        self._hide_test_card()
         try:
             start_letter = self.letter_range.get_start_letter()
             end_letter = self.letter_range.get_end_letter()
             start_page = self._get_page_from_letter(start_letter)
             end_page = self._get_page_from_letter(end_letter)
             subdomain = self.subdomain_field.text.strip()
-
             if not subdomain:
                 notify.error("Введите поддомен (mytabs)")
                 return
@@ -322,6 +387,7 @@ class MyTabsParserScreen(BaseParserScreen):
             notify.error(f"Ошибка: {e}")
 
     def stop_parser(self, *args):
+        self._hide_test_card()
         try:
             result = parser_client.stop_mytabs_parser_sync()
             if result and result.get('success'):
@@ -329,6 +395,84 @@ class MyTabsParserScreen(BaseParserScreen):
                 self._fetch_status()
         except Exception as e:
             logger.error(f"Ошибка: {e}")
+            notify.error(f"Ошибка: {e}")
+
+    def test_parser(self, *args):
+        self._hide_test_card()
+        self.recent_card.opacity = 0
+        self.recent_card.height = 0
+
+        start_letter = self.letter_range.get_start_letter()
+        end_letter = self.letter_range.get_end_letter()
+        start_page = self._get_page_from_letter(start_letter)
+        end_page = self._get_page_from_letter(end_letter)
+        subdomain = self.subdomain_field.text.strip() or "mytabs"
+
+        self._is_testing = True
+        self.test_btn.disabled = True
+        self.test_btn.set_label_text("...")
+        self.start_btn.disabled = True
+        self.reset_btn.disabled = True
+        pal = get_parser_palette(settings_state.theme)
+        self.status_label.text = "ТЕСТОВЫЙ ПАРСИНГ..."
+        self.status_label.text_color = [0.24, 0.72, 0.98, 1.0]
+
+        def _finish_test_ui(passed: bool):
+            self._is_testing = False
+            self._test_status_mode = "passed" if passed else "failed"
+            self.test_btn.disabled = False
+            self.test_btn.set_label_text("ТЕСТ")
+            self.start_btn.disabled = False
+            self.reset_btn.disabled = False
+            if passed:
+                self.status_label.text = "ТЕСТ ПРОЙДЕН"
+                self.status_label.text_color = pal["accent"]
+            else:
+                self.status_label.text = "ТЕСТ НЕ ПРОЙДЕН"
+                self.status_label.text_color = [0.95, 0.34, 0.36, 1.0]
+
+        def _on_ok(result):
+            card = self._show_test_card()
+            if isinstance(result, dict) and result.get("success"):
+                _finish_test_ui(True)
+                card.show_song(result)
+            else:
+                _finish_test_ui(False)
+                err_payload = result if isinstance(result, dict) else {"error": str(result)}
+                card.show_error(err_payload)
+
+        def _on_fail(req, err):
+            _finish_test_ui(False)
+            card = self._show_test_card()
+            card.show_error({
+                "error_type": "api_unreachable",
+                "error": f"Сервер API недоступен или вернул ошибку: {err}",
+            })
+
+        parser_client.test_mytabs_parser(
+            start_page=start_page,
+            end_page=end_page,
+            subdomain=subdomain,
+            on_success=_on_ok,
+            on_failure=_on_fail,
+        )
+
+    def reset_parser(self, *args):
+        self._hide_test_card()
+        self.last_song = None
+        self.recent_card.opacity = 0
+        self.recent_card.height = 0
+        try:
+            result = parser_client.reset_mytabs_parser_sync()
+            if result and result.get('success'):
+                self.stats_box.update_stats(total=0, new=0, dup=0, err=0)
+                notify.info("Статистика и состояние парсера MyTabs сброшены")
+                self._fetch_status()
+            else:
+                msg = result.get('message') or result.get('error') or 'Не удалось сбросить'
+                notify.warning(msg)
+        except Exception as e:
+            logger.error(f"Ошибка сброса MyTabs: {e}")
             notify.error(f"Ошибка: {e}")
 
     def on_enter(self):
@@ -339,5 +483,6 @@ class MyTabsParserScreen(BaseParserScreen):
 
     def on_leave(self):
         self.is_on_screen = False
+        self._hide_test_card()
         self.stop_auto_update()
         return super().on_leave()

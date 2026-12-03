@@ -314,7 +314,6 @@ class _RangeLetterKey(ButtonBehavior, Widget):
         is_light = settings_manager.theme == "light"
         c = list(self.accent_color)
         r, g, b = float(c[0]), float(c[1]), float(c[2])
-
         bx = round(self.x + dp(0.5))
         by = round(self.y + dp(1.0))
         bw = round(self.width - dp(1.0))
@@ -379,6 +378,7 @@ class ParserLetterRangeSelector(MDBoxLayout):
         self.start_idx = 0
         self.end_idx = 0
         self._awaiting_second = False
+
         self.orientation = "vertical"
         self.size_hint = (1, None)
         self.height = dp(74)
@@ -441,19 +441,17 @@ class ParserLetterRangeSelector(MDBoxLayout):
             padding=[dp(2), 0, dp(2), 0],
         )
         self.container.bind(minimum_width=self.container.setter("width"))
-
         self.buttons = []
         for ch in self.letters:
             btn = _RangeLetterKey(text=ch, on_press=self._on_letter_clicked)
             self.buttons.append(btn)
             self.container.add_widget(btn)
-
         self.scroll.add_widget(self.container)
+
         self.strip.add_widget(self.left_arrow)
         self.strip.add_widget(self.scroll)
         self.strip.add_widget(self.right_arrow)
         self.add_widget(self.strip)
-
         self._refresh_visual_state()
         self.update_theme_colors()
 
@@ -522,11 +520,12 @@ class ParserLetterRangeSelector(MDBoxLayout):
 
 
 class StudioParserPad(ButtonBehavior, Widget):
-    """Студийный триггер-пэд (MPC / Elektron стиль как в метрономе) для Play / Stop парсера."""
+    """Студийный триггер-пэд (MPC / Elektron стиль как в метрономе) для Play / Stop / Test / Reset парсера."""
 
-    role = StringProperty("start")  # 'start' | 'stop'
+    role = StringProperty("start")  # 'start' | 'stop' | 'test' | 'reset'
     is_pressed = BooleanProperty(False)
     accent_color = ListProperty([0.18, 0.88, 0.28, 1.0])
+    label_text = StringProperty("")
 
     _textures_loaded = False
     _well_dark = None
@@ -537,11 +536,17 @@ class StudioParserPad(ButtonBehavior, Widget):
     _down_light = None
     _icon_textures = {}
 
-    def __init__(self, role="start", on_release=None, **kwargs):
+    def __init__(self, role="start", on_release=None, label_text="", **kwargs):
         super().__init__(**kwargs)
         self.role = role
         self._callback = on_release
         self.size_hint = (1, 1)
+        if label_text:
+            self.label_text = label_text
+        elif role == "test":
+            self.label_text = "ТЕСТ"
+        elif role == "reset":
+            self.label_text = "СБРОС"
 
         if not StudioParserPad._textures_loaded:
             def _load_b64(b64_str):
@@ -566,12 +571,20 @@ class StudioParserPad(ButtonBehavior, Widget):
             is_pressed=self.update_canvas,
             disabled=self.update_canvas,
             accent_color=self.update_canvas,
+            label_text=self.update_canvas,
         )
         self.update_theme_colors()
+
+    def set_label_text(self, text: str):
+        self.label_text = text
 
     def update_theme_colors(self):
         if self.role == "stop":
             self.accent_color = [0.95, 0.30, 0.30, 1.0]
+        elif self.role == "test":
+            self.accent_color = [0.24, 0.72, 0.98, 1.0]
+        elif self.role == "reset":
+            self.accent_color = [0.96, 0.70, 0.18, 1.0]
         else:
             pal = get_parser_palette(settings_manager.theme)
             self.accent_color = pal["accent"]
@@ -598,13 +611,16 @@ class StudioParserPad(ButtonBehavior, Widget):
         if self.width <= 4 or self.height <= 4:
             return
 
+        # Для 2 кнопок сохраняем оригинальную пропорцию PAD_SIZE, для 4 узких кнопок растягиваем по ширине слота
         bw_src, bh_src = parser_assets.PAD_SIZE
         aspect = bw_src / bh_src
+
         btn_h = self.height * 0.96
-        btn_w = btn_h * aspect
-        if btn_w > self.width * 0.96:
-            btn_w = self.width * 0.96
-            btn_h = btn_w / aspect
+        if self.width < btn_h * aspect * 0.9:
+            btn_w = self.width * 0.98
+        else:
+            btn_w = min(self.width * 0.96, btn_h * aspect)
+        btn_h = btn_w / aspect
 
         bx = round(self.center_x - btn_w * 0.5)
         by = round(self.center_y - btn_h * 0.5)
@@ -655,13 +671,13 @@ class StudioParserPad(ButtonBehavior, Widget):
                 Color(0.45, 0.48, 0.50, 0.16)
                 Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r), width=dp(1.0))
 
-            # 4. Центральная гравировка иконки
+            # 4. Центральная гравировка иконки или текста (ТЕСТ / СБРОС)
+            icx = bx + btn_w * 0.5
+            icy = by + meta["center_y_norm"] * btn_h
             ico_tex = self._icon_textures.get(self.role)
-            if ico_tex is not None:
-                icx = bx + btn_w * 0.5
-                icy = by + meta["center_y_norm"] * btn_h
-                ico_size = round(min(btn_w, btn_h) * 0.54)
 
+            if ico_tex is not None:
+                ico_size = round(min(btn_w, btn_h) * 0.54)
                 if is_light:
                     Color(1, 1, 1, 0.70 if active else 0.30)
                 else:
@@ -671,7 +687,6 @@ class StudioParserPad(ButtonBehavior, Widget):
                     pos=(round(icx - ico_size * 0.5), round(icy - ico_size * 0.5 - dp(1.1))),
                     size=(ico_size, ico_size),
                 )
-
                 if active:
                     Color(r, g, b, 0.30 if pressed else 0.22)
                     glow_s = round(ico_size * 1.14)
@@ -693,6 +708,27 @@ class StudioParserPad(ButtonBehavior, Widget):
                     pos=(round(icx - ico_size * 0.5), round(icy - ico_size * 0.5)),
                     size=(ico_size, ico_size),
                 )
+            elif self.label_text:
+                if active:
+                    txt_col = (
+                        (0.08, 0.38, 0.62, 1.0)
+                        if (is_light and self.role == "test")
+                        else (0.58, 0.38, 0.04, 1.0)
+                        if is_light
+                        else (min(1.0, r + 0.24), min(1.0, g + 0.24), min(1.0, b + 0.24), 0.98)
+                    )
+                else:
+                    txt_col = (0.32, 0.36, 0.34, 0.35) if is_light else (0.75, 0.78, 0.82, 0.28)
+                lbl = CoreLabel(text=self.label_text, font_size=sp(12.5), bold=True, color=txt_col)
+                lbl.refresh()
+                tex = lbl.texture
+                if tex:
+                    Color(1, 1, 1, 1)
+                    Rectangle(
+                        texture=tex,
+                        pos=(round(icx - tex.width * 0.5), round(icy - tex.height * 0.5)),
+                        size=tex.size,
+                    )
 
 
 class _StatCell(MDBoxLayout):
@@ -731,6 +767,7 @@ class _StatCell(MDBoxLayout):
             theme_text_color="Custom",
         )
         self.title_label.bind(size=lambda inst, val: setattr(inst, "text_size", (val[0], val[1])))
+
         self.add_widget(self.val_label)
         self.add_widget(self.title_label)
         self.update_theme_colors()
@@ -839,6 +876,7 @@ class StudioRecentSongCard(ButtonBehavior, ParserRackPanel):
         self.add_widget(smile_holder)
         self.add_widget(self.name_label)
         self.add_widget(badge_holder)
+
         self.update_theme_colors()
 
     def on_release(self):
@@ -851,9 +889,9 @@ class StudioRecentSongCard(ButtonBehavior, ParserRackPanel):
             self.name_label.text = "Нет загруженных песен"
             self.status_smile_img.texture = self._badge_textures["new"]
             return
-
         name = song_data.get("filename", "").replace(".txt", "")
         self.name_label.text = name
+
         status = song_data.get("status", "new")
         if status in self._badge_textures:
             self.status_smile_img.texture = self._badge_textures[status]
@@ -865,3 +903,81 @@ class StudioRecentSongCard(ButtonBehavior, ParserRackPanel):
         if hasattr(self, "name_label"):
             pal = get_parser_palette(settings_manager.theme)
             self.name_label.text_color = pal["text_primary"]
+
+class TestSongResultCard(MDBoxLayout):
+    """Прокручиваемая карточка с чистым контентом тестовой песни или текстом ошибки (до BottomNav)"""
+
+    def __init__(self, **kwargs):
+        super().__init__(
+            orientation='vertical',
+            size_hint=(1, 1),
+            padding=[dp(12), dp(10), dp(12), dp(10)],
+            **kwargs,
+        )
+        with self.canvas.before:
+            self._bg_col = Color(0.05, 0.08, 0.07, 0.96)
+            self._bg_rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(14)])
+            self._bd_col = Color(0.18, 0.92, 0.40, 0.75)
+            self._bd_line = Line(
+                rounded_rectangle=(self.x, self.y, self.width, self.height, dp(14)),
+                width=dp(1.2),
+            )
+
+        self.bind(pos=self._sync_canvas, size=self._sync_canvas)
+
+        self.scroll = ScrollView(
+            size_hint=(1, 1),
+            do_scroll_x=False,
+            bar_color=[0.55, 0.65, 0.60, 0.45],
+            bar_width=dp(3),
+        )
+        self.body_label = MDLabel(
+            text="",
+            font_size=sp(12.5),
+            theme_text_color="Custom",
+            size_hint_y=None,
+            adaptive_height=True,
+        )
+        self.scroll.add_widget(self.body_label)
+        self.add_widget(self.scroll)
+        self.update_theme_colors()
+
+    def _sync_canvas(self, *args):
+        self._bg_rect.pos = self.pos
+        self._bg_rect.size = self.size
+        self._bd_line.rounded_rectangle = (self.x, self.y, self.width, self.height, dp(14))
+
+    def update_theme_colors(self):
+        pal = get_parser_palette(settings_manager.theme)
+        self._bg_col.rgba = pal["well_bg"]
+        self.body_label.text_color = pal["text_primary"]
+
+    def show_song(self, data: dict):
+        pal = get_parser_palette(settings_manager.theme)
+        self._bg_col.rgba = pal["well_bg"]
+        self._bd_col.rgba = pal["accent"]
+        self.body_label.text_color = pal["text_primary"]
+        self.body_label.text = data.get("content", "")
+        self.scroll.scroll_y = 1.0
+
+    def show_error(self, data: dict):
+        pal = get_parser_palette(settings_manager.theme)
+        err_col = [0.95, 0.34, 0.36, 1.0]
+        self._bg_col.rgba = pal["well_bg"]
+        self._bd_col.rgba = err_col
+
+        err_type = str(data.get("error_type", "error")).upper()
+        page = data.get("page", "?")
+        url = data.get("url", "—")
+        details = data.get("error", "Неизвестная ошибка парсинга")
+
+        text = f"Ошибка ({err_type}) • Стр. #{page}\nURL: {url}\n\n{details}"
+        extra_content = data.get("content", "")
+        if extra_content:
+            text = f"{text}\n\n{extra_content}"
+
+        self.body_label.text_color = (
+            [0.98, 0.65, 0.65, 1.0] if settings_manager.theme != "light" else [0.68, 0.14, 0.16, 1.0]
+        )
+        self.body_label.text = text
+        self.scroll.scroll_y = 1.0
