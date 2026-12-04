@@ -783,7 +783,7 @@ class ParserClient:
     def test_fivelad_parser(self, on_success=None, on_failure=None):
         """Тестовый парсинг одной песни 5Lad без сохранения (асинхронно)"""
         url = f"{self._api.config.API_BASE_URL}/parsers/fivelad/test"
-        return self._request(url=url, method='POST', on_success=on_success, on_failure=on_failure)
+        return self._request(url=url, method='POST', data={}, on_success=on_success, on_failure=on_failure)
 
     def test_fivelad_parser_sync(self):
         """Тестовый парсинг одной песни 5Lad без сохранения (синхронно)"""
