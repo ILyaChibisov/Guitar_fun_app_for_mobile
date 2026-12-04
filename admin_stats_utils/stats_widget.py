@@ -36,7 +36,7 @@ def _format_int(val):
 
 
 def _format_ratio_pair(artists_val, songs_val):
-    """Компактная пара 'группы / песни', чтобы влезало до 10 млн."""
+    """Компактная пара 'группы / песни'."""
     try:
         a = int(artists_val)
     except (TypeError, ValueError):
@@ -48,6 +48,26 @@ def _format_ratio_pair(artists_val, songs_val):
     return f"{a} / {s}"
 
 
+def _format_pct(part, total):
+    """Форматирует долю в процентах от общего количества."""
+    try:
+        p = float(part or 0)
+        t = float(total or 0)
+    except (TypeError, ValueError):
+        return "0%"
+    if t <= 0 or p <= 0:
+        return "0%"
+    pct = (p / t) * 100.0
+    if pct >= 100.0:
+        return "100%"
+    if pct >= 10.0:
+        return f"{pct:.1f}".rstrip("0").rstrip(".") + "%"
+    if pct >= 0.1:
+        return f"{pct:.2f}".rstrip("0").rstrip(".") + "%"
+    return "<0.1%"
+
+
+
 def _make_single_line_label(**kwargs):
     """Создаёт MDLabel, который гарантированно не переносит слова на вторую строку."""
     kwargs.setdefault("shorten", True)
@@ -55,8 +75,153 @@ def _make_single_line_label(**kwargs):
     kwargs.setdefault("max_lines", 1)
     kwargs.setdefault("theme_text_color", "Custom")
     lbl = MDLabel(**kwargs)
-    lbl.bind(size=lambda w, s: setattr(w, "text_size", (s[0], None)))
+    lbl.bind(size=lambda w, s: setattr(w, "text_size", (max(1, s[0]), None)))
     return lbl
+
+
+def _fit_core_label(text, max_w, start_sp, min_sp=7.0, bold=True, color=(1, 1, 1, 1)):
+    """Подбирает кегль так, чтобы текст гарантированно помещался в max_w без выхода за рамки."""
+    safe_w = max(dp(12), max_w)
+    fs = sp(start_sp)
+    min_fs = sp(min_sp)
+    lbl = CoreLabel(text=str(text), font_size=fs, bold=bold, color=color)
+    lbl.refresh()
+    while lbl.texture and lbl.texture.width > safe_w and fs > min_fs:
+        fs -= sp(0.5)
+        lbl = CoreLabel(text=str(text), font_size=fs, bold=bold, color=color)
+        lbl.refresh()
+    if lbl.texture and lbl.texture.width > safe_w:
+        lbl = CoreLabel(
+            text=str(text),
+            font_size=min_fs,
+            bold=bold,
+            color=color,
+            text_size=(safe_w, None),
+            shorten=True,
+            shorten_from="right",
+            max_lines=1,
+        )
+        lbl.refresh()
+    return lbl
+
+
+def _draw_key_content_with_gauge(
+    canvas,
+    kx,
+    ky,
+    kw,
+    kh,
+    title_text,
+    sub_text,
+    progress_pct,
+    t_col,
+    s_col,
+    accent_rgb,
+    is_light,
+    is_lit,
+):
+    """Отрисовывает содержимое клавиши: либо по центру, либо [текст слева | % и шкала справа]."""
+    has_sub = bool(sub_text and str(sub_text).strip())
+    has_gauge = progress_pct is not None and progress_pct >= 0
+    r, g, b = accent_rgb
+
+    if not has_gauge:
+        max_text_w = max(dp(16), kw - dp(16))
+        lbl_top = _fit_core_label(
+            title_text,
+            max_w=max_text_w,
+            start_sp=13.0 if not has_sub else 12.5,
+            min_sp=7.5,
+            bold=True,
+            color=t_col,
+        )
+        with canvas:
+            t1 = lbl_top.texture
+            if t1:
+                Color(1, 1, 1, 1)
+                y1 = ky + kh * (0.65 if has_sub else 0.50) - t1.height * 0.5
+                Rectangle(
+                    texture=t1,
+                    pos=(round(kx + kw * 0.5 - t1.width * 0.5), round(y1)),
+                    size=t1.size,
+                )
+
+            if has_sub:
+                lbl_bot = _fit_core_label(
+                    sub_text,
+                    max_w=max_text_w,
+                    start_sp=11.0,
+                    min_sp=7.0,
+                    bold=is_lit,
+                    color=s_col,
+                )
+                t2 = lbl_bot.texture
+                if t2:
+                    Color(1, 1, 1, 1)
+                    Rectangle(
+                        texture=t2,
+                        pos=(round(kx + kw * 0.5 - t2.width * 0.5), round(ky + kh * 0.27 - t2.height * 0.5)),
+                        size=t2.size,
+                    )
+        return
+
+    # Режим со шкалой прогресса и процентом справа
+    pad_x = dp(9)
+    gap_x = dp(7)
+    inner_w = max(dp(30), kw - pad_x * 2)
+    right_w = max(dp(38), min(dp(56), inner_w * 0.37))
+    left_w = max(dp(24), inner_w - right_w - gap_x)
+
+    left_x = kx + pad_x
+    right_x = left_x + left_w + gap_x
+
+    pct_val = max(0.0, min(100.0, float(progress_pct)))
+    pct_str = _format_pct(pct_val, 100.0)
+
+    lbl_top = _fit_core_label(title_text, max_w=left_w, start_sp=12.0, min_sp=7.5, bold=True, color=t_col)
+    lbl_bot = _fit_core_label(sub_text, max_w=left_w, start_sp=10.5, min_sp=7.0, bold=is_lit, color=s_col) if has_sub else None
+    lbl_pct = _fit_core_label(pct_str, max_w=right_w, start_sp=10.5, min_sp=7.5, bold=True, color=t_col)
+
+    with canvas:
+        # Левая колонка: заголовок + количество
+        t1 = lbl_top.texture
+        if t1:
+            Color(1, 1, 1, 1)
+            y1 = ky + kh * (0.66 if has_sub else 0.50) - t1.height * 0.5
+            Rectangle(texture=t1, pos=(round(left_x), round(y1)), size=t1.size)
+
+        if lbl_bot and lbl_bot.texture:
+            t2 = lbl_bot.texture
+            Color(1, 1, 1, 1)
+            y2 = ky + kh * 0.28 - t2.height * 0.5
+            Rectangle(texture=t2, pos=(round(left_x), round(y2)), size=t2.size)
+
+        # Правая колонка: процент сверху + шкала прогресса снизу
+        tp = lbl_pct.texture
+        if tp:
+            Color(1, 1, 1, 1)
+            px = right_x + right_w - tp.width
+            py = ky + kh * 0.66 - tp.height * 0.5
+            Rectangle(texture=tp, pos=(round(px), round(py)), size=tp.size)
+
+        bar_h = dp(6.5)
+        bar_y = round(ky + kh * 0.28 - bar_h * 0.5)
+        bar_r = bar_h * 0.5
+
+        # Фон трека шкалы
+        Color(*(0.15, 0.22, 0.18, 0.22) if is_light else (0.04, 0.06, 0.08, 0.88))
+        RoundedRectangle(pos=(right_x, bar_y), size=(right_w, bar_h), radius=[bar_r])
+
+        # Заполненная часть шкалы
+        if pct_val > 0:
+            fill_w = max(bar_h, right_w * (pct_val / 100.0))
+            fill_w = min(right_w, fill_w)
+            Color(r, g, b, 0.95 if is_lit else 0.65)
+            RoundedRectangle(pos=(right_x, bar_y), size=(fill_w, bar_h), radius=[bar_r])
+
+        # Контур шкалы
+        Color(*(0.15, 0.25, 0.20, 0.35) if is_light else (r, g, b, 0.35))
+        Line(rounded_rectangle=(right_x, bar_y, right_w, bar_h, bar_r), width=dp(0.9))
 
 
 class StatsCategoryKey(ButtonBehavior, Widget):
@@ -68,7 +233,7 @@ class StatsCategoryKey(ButtonBehavior, Widget):
     is_pressed = BooleanProperty(False)
     accent_color = ListProperty([0.18, 0.92, 0.40, 1.0])
 
-    def __init__(self, cat_id, title_text, is_active=False, on_select=None, font_sp=12.5, **kwargs):
+    def __init__(self, cat_id, title_text, is_active=False, on_select=None, font_sp=12.0, **kwargs):
         kwargs.setdefault("always_release", True)
         super().__init__(**kwargs)
         self.cat_id = cat_id
@@ -137,14 +302,15 @@ class StatsCategoryKey(ButtonBehavior, Widget):
         else:
             t_col = (0.24, 0.30, 0.27, 0.88) if is_light else (0.82, 0.86, 0.90, 0.85)
 
-        max_w = max(dp(16), kw - dp(8))
-        fs = sp(self._base_font_sp)
-        lbl = CoreLabel(text=self.title_text, font_size=fs, bold=True, color=t_col)
-        lbl.refresh()
-        while lbl.texture and lbl.texture.width > max_w and fs > sp(8.5):
-            fs -= sp(0.5)
-            lbl = CoreLabel(text=self.title_text, font_size=fs, bold=True, color=t_col)
-            lbl.refresh()
+        max_w = max(dp(14), kw - dp(12))
+        lbl = _fit_core_label(
+            self.title_text,
+            max_w=max_w,
+            start_sp=self._base_font_sp,
+            min_sp=7.5,
+            bold=True,
+            color=t_col,
+        )
 
         with self.canvas:
             tex = lbl.texture
@@ -158,7 +324,7 @@ class StatsCategoryKey(ButtonBehavior, Widget):
 
 
 class StatsCategorySelectorBar(MDBoxLayout):
-    """Верхний селектор разделов статистики с пагинацией < [Песни | Аккорды] >."""
+    """Верхний селектор разделов статистики < [Песни | Аккорды] > (без свайп-смещения)."""
 
     PER_PAGE = 2
     CATEGORIES = [
@@ -197,8 +363,8 @@ class StatsCategorySelectorBar(MDBoxLayout):
             direction="right",
             loop=True,
             size_hint=(1, 1),
-            anim_move_duration=0.20,
-            scroll_distance=dp(24),
+            anim_move_duration=0.18,
+            scroll_distance=dp(9999),
         )
 
         self.right_btn = AlfaArrowPad(direction="right", on_release=lambda: self._step(1))
@@ -276,7 +442,7 @@ class StatsStudioConsole(MDBoxLayout):
         self.orientation = "vertical"
         self.size_hint = (1, None)
         self.padding = [dp(28), dp(20), dp(28), dp(20)]
-        self.spacing = dp(10)
+        self.spacing = dp(8)
 
         if StatsStudioConsole._dark_tex is None:
             StatsStudioConsole._dark_tex = CoreImage(
@@ -318,8 +484,8 @@ class StatsStudioConsole(MDBoxLayout):
         br = stats_assets.STATS_PANEL_META["bay_radius_norm"] * self.height
         r, g, b, _ = pal["accent"]
 
-        inset_x = dp(12)
-        inset_y = dp(12)
+        inset_x = dp(11)
+        inset_y = dp(10)
         pad_l = bx_n * self.width + inset_x
         pad_r = (1.0 - (bx_n + bw_n)) * self.width + inset_x
         pad_b = by_n * self.height + inset_y
@@ -338,7 +504,7 @@ class StatsStudioConsole(MDBoxLayout):
 
 
 class StatsLedCounterBox(AnchorLayout):
-    """Утопленный LED-дисплей для ключевого счётчика (с авто-подбором кегля подписи)."""
+    """Утопленный LED-дисплей для ключевого счётчика (с жёстким контролем ширины)."""
 
     value_text = StringProperty("0")
     caption_text = StringProperty("")
@@ -352,7 +518,7 @@ class StatsLedCounterBox(AnchorLayout):
         self.anchor_x = "center"
         self.anchor_y = "center"
         self.size_hint = (1, None)
-        self.height = dp(68)
+        self.height = dp(64)
         self.caption_text = caption
         self.value_text = _format_int(initial_value)
 
@@ -364,63 +530,75 @@ class StatsLedCounterBox(AnchorLayout):
                 io.BytesIO(base64.b64decode(stats_assets.LED_LIGHT_B64)), ext="png"
             ).texture
 
-        inner = MDBoxLayout(
+        self.inner = MDBoxLayout(
             orientation="vertical",
-            size_hint=(1, None),
-            height=dp(48),
-            padding=[dp(6), 0, dp(6), 0],
-            spacing=dp(4),
+            size_hint=(None, None),
+            height=dp(46),
+            padding=[dp(8), 0, dp(8), 0],
+            spacing=dp(2),
         )
 
         self.val_lbl = _make_single_line_label(
             text=self.value_text,
-            font_size=sp(20),
+            font_size=sp(19),
             bold=True,
             halign="center",
             valign="middle",
             size_hint=(1, None),
-            height=dp(28),
+            height=dp(26),
         )
         self.cap_lbl = _make_single_line_label(
             text=self.caption_text,
-            font_size=sp(10.5),
+            font_size=sp(10),
             bold=True,
             halign="center",
             valign="middle",
             size_hint=(1, None),
             height=dp(16),
         )
-        self.cap_lbl.bind(width=lambda *args: self._fit_caption_font())
-        inner.add_widget(self.val_lbl)
-        inner.add_widget(self.cap_lbl)
-        self.add_widget(inner)
+        self.inner.add_widget(self.val_lbl)
+        self.inner.add_widget(self.cap_lbl)
+        self.add_widget(self.inner)
 
-        self.bind(pos=self._redraw, size=self._redraw, accent_color=self._redraw)
+        self.bind(pos=self._redraw, size=self._on_box_resize, accent_color=self._redraw)
         self.update_theme_colors()
 
-    def _fit_caption_font(self):
-        if not self.cap_lbl or self.cap_lbl.width <= 12:
-            return
-        max_w = self.cap_lbl.width - dp(4)
-        fs = sp(10.5)
-        lbl = CoreLabel(text=self.caption_text, font_size=fs, bold=True)
-        lbl.refresh()
-        while lbl.texture and lbl.texture.width > max_w and fs > sp(7.5):
-            fs -= sp(0.5)
-            lbl = CoreLabel(text=self.caption_text, font_size=fs, bold=True)
-            lbl.refresh()
-        self.cap_lbl.font_size = fs
+    def _on_box_resize(self, *args):
+        self.inner.width = max(dp(20), self.width - dp(6))
+        self._fit_fonts()
+        self._redraw()
+
+    def _fit_fonts(self):
+        avail_w = max(dp(20), self.width - dp(22))
+        vfs = sp(19)
+        vl = CoreLabel(text=self.value_text, font_size=vfs, bold=True)
+        vl.refresh()
+        while vl.texture and vl.texture.width > avail_w and vfs > sp(11):
+            vfs -= sp(0.5)
+            vl = CoreLabel(text=self.value_text, font_size=vfs, bold=True)
+            vl.refresh()
+        self.val_lbl.font_size = vfs
+
+        cfs = sp(10)
+        cl = CoreLabel(text=self.caption_text, font_size=cfs, bold=True)
+        cl.refresh()
+        while cl.texture and cl.texture.width > avail_w and cfs > sp(7.0):
+            cfs -= sp(0.5)
+            cl = CoreLabel(text=self.caption_text, font_size=cfs, bold=True)
+            cl.refresh()
+        self.cap_lbl.font_size = cfs
 
     def set_data(self, caption, val):
         self.caption_text = caption
         self.cap_lbl.text = caption
-        self._fit_caption_font()
         self.value_text = _format_int(val)
         self.val_lbl.text = self.value_text
+        self._fit_fonts()
 
     def set_value(self, val):
         self.value_text = _format_int(val)
         self.val_lbl.text = self.value_text
+        self._fit_fonts()
 
     def update_theme_colors(self):
         pal = get_settings_palette(settings_manager.theme)
@@ -453,21 +631,32 @@ class StatsLedCounterBox(AnchorLayout):
 
 
 class StatsTabKey(ButtonBehavior, Widget):
-    """Аппаратная клавиша выбора набора / типа аккорда / отчёта."""
+    """Аппаратная клавиша выбора набора / типа аккорда / отчёта (с опциональной шкалой доли)."""
 
     tab_id = StringProperty("ru")
     title_text = StringProperty("")
     sub_text = StringProperty("0")
+    progress_pct = NumericProperty(-1.0)
     is_active = BooleanProperty(False)
     is_pressed = BooleanProperty(False)
     accent_color = ListProperty([0.18, 0.92, 0.40, 1.0])
 
-    def __init__(self, tab_id, title_text, sub_text="0", is_active=False, on_select=None, **kwargs):
+    def __init__(
+        self,
+        tab_id,
+        title_text,
+        sub_text="0",
+        is_active=False,
+        on_select=None,
+        progress_pct=None,
+        **kwargs,
+    ):
         kwargs.setdefault("always_release", True)
         super().__init__(**kwargs)
         self.tab_id = tab_id
         self.title_text = title_text
         self.sub_text = sub_text
+        self.progress_pct = float(progress_pct) if progress_pct is not None else -1.0
         self.is_active = is_active
         self.on_select = on_select
         self.size_hint = (1, 1)
@@ -479,6 +668,7 @@ class StatsTabKey(ButtonBehavior, Widget):
             is_pressed=self._redraw,
             title_text=self._redraw,
             sub_text=self._redraw,
+            progress_pct=self._redraw,
             accent_color=self._redraw,
         )
         self.update_theme_colors()
@@ -537,49 +727,25 @@ class StatsTabKey(ButtonBehavior, Widget):
             t_col = (0.24, 0.30, 0.27, 0.88) if is_light else (0.82, 0.86, 0.90, 0.85)
             s_col = (0.38, 0.44, 0.41, 0.80) if is_light else (0.64, 0.70, 0.75, 0.82)
 
-        max_text_w = max(dp(20), kw - dp(10))
-        has_sub = bool(self.sub_text and str(self.sub_text).strip())
-
-        top_fs = sp(13.5 if not has_sub else 13)
-        lbl_top = CoreLabel(text=self.title_text, font_size=top_fs, bold=True, color=t_col)
-        lbl_top.refresh()
-        while lbl_top.texture and lbl_top.texture.width > max_text_w and top_fs > sp(9.0):
-            top_fs -= sp(0.5)
-            lbl_top = CoreLabel(text=self.title_text, font_size=top_fs, bold=True, color=t_col)
-            lbl_top.refresh()
-
-        with self.canvas:
-            t1 = lbl_top.texture
-            if t1:
-                Color(1, 1, 1, 1)
-                y1 = ky + kh * (0.65 if has_sub else 0.50) - t1.height * 0.5
-                Rectangle(
-                    texture=t1,
-                    pos=(round(kx + kw * 0.5 - t1.width * 0.5), round(y1)),
-                    size=t1.size,
-                )
-
-            if has_sub:
-                bot_fs = sp(11.5)
-                lbl_bot = CoreLabel(text=self.sub_text, font_size=bot_fs, bold=self.is_active, color=s_col)
-                lbl_bot.refresh()
-                while lbl_bot.texture and lbl_bot.texture.width > max_text_w and bot_fs > sp(8.0):
-                    bot_fs -= sp(0.5)
-                    lbl_bot = CoreLabel(text=self.sub_text, font_size=bot_fs, bold=self.is_active, color=s_col)
-                    lbl_bot.refresh()
-
-                t2 = lbl_bot.texture
-                if t2:
-                    Color(1, 1, 1, 1)
-                    Rectangle(
-                        texture=t2,
-                        pos=(round(kx + kw * 0.5 - t2.width * 0.5), round(ky + kh * 0.27 - t2.height * 0.5)),
-                        size=t2.size,
-                    )
+        _draw_key_content_with_gauge(
+            self.canvas,
+            kx=kx,
+            ky=ky,
+            kw=kw,
+            kh=kh,
+            title_text=self.title_text,
+            sub_text=self.sub_text,
+            progress_pct=self.progress_pct if self.progress_pct >= 0 else None,
+            t_col=t_col,
+            s_col=s_col,
+            accent_rgb=(r, g, b),
+            is_light=is_light,
+            is_lit=self.is_active,
+        )
 
 
 class StatsTabPaginatedWell(MDBoxLayout):
-    """Пагинация наборов, типов аккордов или отчётов < [2 широкие клавиши] >."""
+    """Пагинация наборов, типов аккордов или отчётов < [2 широкие клавиши] > (без свайп-смещения)."""
 
     PER_PAGE = 2
 
@@ -589,8 +755,8 @@ class StatsTabPaginatedWell(MDBoxLayout):
         self.active_tab = None
         self.orientation = "vertical"
         self.size_hint = (1, None)
-        self.height = dp(86)
-        self.spacing = dp(4)
+        self.height = dp(82)
+        self.spacing = dp(3)
 
         info_row = MDBoxLayout(orientation="horizontal", size_hint=(1, None), height=dp(16), padding=[dp(4), 0, dp(4), 0])
         self.caption_lbl = _make_single_line_label(
@@ -617,7 +783,7 @@ class StatsTabPaginatedWell(MDBoxLayout):
         self.well = MDBoxLayout(
             orientation="horizontal",
             size_hint=(1, None),
-            height=dp(66),
+            height=dp(63),
             padding=[dp(5), dp(5), dp(5), dp(5)],
             spacing=dp(4),
         )
@@ -633,19 +799,19 @@ class StatsTabPaginatedWell(MDBoxLayout):
         self.well.bind(pos=self._sync_well, size=self._sync_well)
 
         self.left_btn = AlfaArrowPad(direction="left", on_release=lambda: self._step(-1))
-        self.left_btn.width = dp(28)
+        self.left_btn.width = dp(26)
 
         self.carousel = Carousel(
             direction="right",
             loop=True,
             size_hint=(1, 1),
-            anim_move_duration=0.20,
-            scroll_distance=dp(24),
+            anim_move_duration=0.18,
+            scroll_distance=dp(9999),
         )
         self.carousel.bind(current_slide=self._on_slide_changed)
 
         self.right_btn = AlfaArrowPad(direction="right", on_release=lambda: self._step(1))
-        self.right_btn.width = dp(28)
+        self.right_btn.width = dp(26)
 
         self.well.add_widget(self.left_btn)
         self.well.add_widget(self.carousel)
@@ -662,7 +828,7 @@ class StatsTabPaginatedWell(MDBoxLayout):
         self._well_line.rounded_rectangle = (self.well.x, self.well.y, self.well.width, self.well.height, dp(12))
 
     def set_tabs(self, caption_title, tab_items, active_tab=None):
-        """tab_items: список кортежей (tab_id, title_text, sub_text)"""
+        """tab_items: список кортежей (tab_id, title_text, sub_text) или (tab_id, title_text, sub_text, progress_pct)"""
         self.caption_lbl.text = caption_title
         self.active_tab = active_tab
         self.carousel.clear_widgets()
@@ -694,13 +860,16 @@ class StatsTabPaginatedWell(MDBoxLayout):
                 spacing=dp(6),
                 padding=[dp(2), dp(2), dp(2), dp(2)],
             )
-            for tab_id, title, sub_text in chunk:
+            for item in chunk:
+                tab_id, title, sub_text = item[0], item[1], item[2]
+                pct = item[3] if len(item) > 3 else None
                 key = StatsTabKey(
                     tab_id=tab_id,
                     title_text=title,
                     sub_text=sub_text,
                     is_active=(tab_id == self.active_tab),
                     on_select=self._handle_select,
+                    progress_pct=pct,
                 )
                 self.tab_keys[tab_id] = key
                 page_row.add_widget(key)
@@ -753,25 +922,28 @@ class StatsTabPaginatedWell(MDBoxLayout):
 
 
 class LetterStatCell(Widget):
-    """Карточка буквы/символа/аккорда в едином стиле с клавишами наборов: сверху заголовок, снизу значение."""
+    """Карточка буквы/источника/аккорда (поддерживает правую шкалу прогресса и %)."""
 
     title_text = StringProperty("")
     sub_text = StringProperty("0")
+    progress_pct = NumericProperty(-1.0)
     is_lit = BooleanProperty(False)
     accent_color = ListProperty([0.18, 0.92, 0.40, 1.0])
 
-    def __init__(self, title_text, sub_text, is_lit=False, **kwargs):
+    def __init__(self, title_text, sub_text, is_lit=False, progress_pct=None, **kwargs):
         super().__init__(**kwargs)
         self.size_hint = (1, 1)
         self.title_text = str(title_text)
         self.sub_text = str(sub_text)
         self.is_lit = bool(is_lit)
+        self.progress_pct = float(progress_pct) if progress_pct is not None else -1.0
 
         self.bind(
             pos=self._redraw,
             size=self._redraw,
             title_text=self._redraw,
             sub_text=self._redraw,
+            progress_pct=self._redraw,
             is_lit=self._redraw,
             accent_color=self._redraw,
         )
@@ -816,46 +988,25 @@ class LetterStatCell(Widget):
             t_col = (0.24, 0.30, 0.27, 0.88) if is_light else (0.82, 0.86, 0.90, 0.85)
             s_col = (0.38, 0.44, 0.41, 0.80) if is_light else (0.64, 0.70, 0.75, 0.82)
 
-        max_text_w = max(dp(20), kw - dp(10))
-
-        top_fs = sp(13.5)
-        lbl_top = CoreLabel(text=self.title_text, font_size=top_fs, bold=True, color=t_col)
-        lbl_top.refresh()
-        while lbl_top.texture and lbl_top.texture.width > max_text_w and top_fs > sp(9.0):
-            top_fs -= sp(0.5)
-            lbl_top = CoreLabel(text=self.title_text, font_size=top_fs, bold=True, color=t_col)
-            lbl_top.refresh()
-
-        bot_fs = sp(11.5)
-        lbl_bot = CoreLabel(text=self.sub_text, font_size=bot_fs, bold=self.is_lit, color=s_col)
-        lbl_bot.refresh()
-        while lbl_bot.texture and lbl_bot.texture.width > max_text_w and bot_fs > sp(8.0):
-            bot_fs -= sp(0.5)
-            lbl_bot = CoreLabel(text=self.sub_text, font_size=bot_fs, bold=self.is_lit, color=s_col)
-            lbl_bot.refresh()
-
-        with self.canvas:
-            t1 = lbl_top.texture
-            if t1:
-                Color(1, 1, 1, 1)
-                Rectangle(
-                    texture=t1,
-                    pos=(round(kx + kw * 0.5 - t1.width * 0.5), round(ky + kh * 0.65 - t1.height * 0.5)),
-                    size=t1.size,
-                )
-
-            t2 = lbl_bot.texture
-            if t2:
-                Color(1, 1, 1, 1)
-                Rectangle(
-                    texture=t2,
-                    pos=(round(kx + kw * 0.5 - t2.width * 0.5), round(ky + kh * 0.27 - t2.height * 0.5)),
-                    size=t2.size,
-                )
+        _draw_key_content_with_gauge(
+            self.canvas,
+            kx=kx,
+            ky=ky,
+            kw=kw,
+            kh=kh,
+            title_text=self.title_text,
+            sub_text=self.sub_text,
+            progress_pct=self.progress_pct if self.progress_pct >= 0 else None,
+            t_col=t_col,
+            s_col=s_col,
+            accent_rgb=(r, g, b),
+            is_light=is_light,
+            is_lit=self.is_lit,
+        )
 
 
 class LetterPaginatedWell(MDBoxLayout):
-    """Утопленный колодец с пагинацией < [2 широкие карточки в 1 ряд] >."""
+    """Утопленный колодец с пагинацией < [2 широкие карточки в 1 ряд] > (без свайп-смещения)."""
 
     PER_PAGE = 2
 
@@ -863,8 +1014,8 @@ class LetterPaginatedWell(MDBoxLayout):
         super().__init__(**kwargs)
         self.orientation = "vertical"
         self.size_hint = (1, None)
-        self.height = dp(86)
-        self.spacing = dp(4)
+        self.height = dp(82)
+        self.spacing = dp(3)
 
         info_row = MDBoxLayout(orientation="horizontal", size_hint=(1, None), height=dp(16), padding=[dp(4), 0, dp(4), 0])
         self.group_lbl = _make_single_line_label(
@@ -891,7 +1042,7 @@ class LetterPaginatedWell(MDBoxLayout):
         self.well = MDBoxLayout(
             orientation="horizontal",
             size_hint=(1, None),
-            height=dp(66),
+            height=dp(63),
             padding=[dp(5), dp(5), dp(5), dp(5)],
             spacing=dp(4),
         )
@@ -907,19 +1058,19 @@ class LetterPaginatedWell(MDBoxLayout):
         self.well.bind(pos=self._sync_well, size=self._sync_well)
 
         self.left_btn = AlfaArrowPad(direction="left", on_release=lambda: self._step(-1))
-        self.left_btn.width = dp(28)
+        self.left_btn.width = dp(26)
 
         self.carousel = Carousel(
             direction="right",
             loop=True,
             size_hint=(1, 1),
-            anim_move_duration=0.20,
-            scroll_distance=dp(24),
+            anim_move_duration=0.18,
+            scroll_distance=dp(9999),
         )
         self.carousel.bind(current_slide=self._on_slide_changed)
 
         self.right_btn = AlfaArrowPad(direction="right", on_release=lambda: self._step(1))
-        self.right_btn.width = dp(28)
+        self.right_btn.width = dp(26)
 
         self.well.add_widget(self.left_btn)
         self.well.add_widget(self.carousel)
@@ -936,7 +1087,7 @@ class LetterPaginatedWell(MDBoxLayout):
         self._well_line.rounded_rectangle = (self.well.x, self.well.y, self.well.width, self.well.height, dp(12))
 
     def set_cards(self, group_title, cards_data):
-        """cards_data: список кортежей (title_text, sub_text, is_lit)"""
+        """cards_data: список кортежей (title_text, sub_text, is_lit) или (title_text, sub_text, is_lit, progress_pct)"""
         self.group_lbl.text = group_title
         self.carousel.clear_widgets()
         self.slides = []
@@ -968,11 +1119,14 @@ class LetterPaginatedWell(MDBoxLayout):
                 spacing=dp(6),
                 padding=[dp(2), dp(2), dp(2), dp(2)],
             )
-            for title_text, sub_text, is_lit in chunk:
+            for item in chunk:
+                title_text, sub_text, is_lit = item[0], item[1], item[2]
+                pct = item[3] if len(item) > 3 else None
                 cell = LetterStatCell(
                     title_text=title_text,
                     sub_text=sub_text,
                     is_lit=is_lit,
+                    progress_pct=pct,
                 )
                 page_row.add_widget(cell)
                 self.cells.append(cell)
@@ -1031,7 +1185,12 @@ class StatsChartCanvas(Widget):
 
     def set_series(self, points):
         self.points = points or []
-        self.selected_index = len(self.points) - 1 if self.points else -1
+        if not self.points:
+            self.selected_index = -1
+        else:
+            # Выделяем последнюю точку с ненулевым значением, чтобы сразу видеть актуальное событие
+            non_zero = [i for i, p in enumerate(self.points) if int(p.get("value", 0) or 0) > 0]
+            self.selected_index = non_zero[-1] if non_zero else (len(self.points) - 1)
         self._redraw()
         self._notify_selected()
 
@@ -1095,13 +1254,25 @@ class StatsChartCanvas(Widget):
         max_val = max(vals) if vals else 0
         top_val = max(1, max_val)
 
+        # Строим уникальные целые деления шкалы Y без дублирующихся нулей (0, 0)
+        if max_val <= 1:
+            y_ticks = [(0.0, 0), (1.0, 1)]
+        else:
+            mid_val = top_val // 2
+            raw_ticks = [(0.0, 0), (mid_val / top_val, mid_val), (1.0, top_val)]
+            y_ticks = []
+            seen_vals = set()
+            for frac, tv in raw_ticks:
+                if tv not in seen_vals:
+                    seen_vals.add(tv)
+                    y_ticks.append((frac, tv))
+
         with self.canvas:
-            # 1. Горизонтальная сетка (3 уровня: 0, 50%, 100%)
-            for step_i, frac in enumerate((0.0, 0.5, 1.0)):
+            # 1. Горизонтальная сетка без повторяющихся значений
+            for frac, tick_v in y_ticks:
                 ly = gy + gh * frac
                 Color(*grid_col)
                 Line(points=[gx, ly, gx + gw, ly], width=dp(1.0))
-                tick_v = int(round(top_val * frac)) if max_val > 0 else (1 if step_i == 2 else 0)
                 tl = CoreLabel(text=str(tick_v), font_size=sp(9.5), bold=True, color=axis_lbl_col)
                 tl.refresh()
                 if tl.texture:
@@ -1185,7 +1356,7 @@ class StatsChartCanvas(Widget):
 
 
 class StatsUsersAnalyticsPanel(MDBoxLayout):
-    """Панель визуализации отчёта пользователей: 4 периода (День/Месяц/Год/Всё) и График/Гистограмма."""
+    """Панель визуализации отчёта пользователей: растягивается на всю доступную высоту."""
 
     PERIODS = [
         ("day", "День"),
@@ -1201,8 +1372,7 @@ class StatsUsersAnalyticsPanel(MDBoxLayout):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.orientation = "vertical"
-        self.size_hint = (1, None)
-        self.height = dp(212)
+        self.size_hint = (1, 1)
         self.spacing = dp(6)
         self.active_period = "day"
         self.active_mode = "line"
@@ -1240,7 +1410,7 @@ class StatsUsersAnalyticsPanel(MDBoxLayout):
             mode_row.add_widget(k)
         self.add_widget(mode_row)
 
-        # 3. Утопленный дисплей графика с инспектором выбранной точки и итогом за период
+        # 3. Утопленный дисплей графика, занимающий всё оставшееся место до bottom_nav
         self.well = MDBoxLayout(
             orientation="vertical",
             size_hint=(1, 1),

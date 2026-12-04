@@ -5,7 +5,6 @@ from kivy.core.image import Image as CoreImage
 from kivy.graphics import Color, Rectangle
 from kivy.metrics import dp, sp
 from kivy.uix.anchorlayout import AnchorLayout
-from kivy.uix.scrollview import ScrollView
 from kivy.uix.widget import Widget
 from kivymd.app import MDApp
 from kivymd.uix.boxlayout import MDBoxLayout
@@ -39,8 +38,19 @@ except ImportError:
 logger = screen_logger("AdminStatsScreen")
 
 
+def _calc_pct(part, total):
+    try:
+        p = float(part or 0)
+        t = float(total or 0)
+    except (TypeError, ValueError):
+        return 0.0
+    if t <= 0:
+        return 0.0
+    return max(0.0, min(100.0, (p / t) * 100.0))
+
+
 class AdminStatsScreen(MDScreen):
-    """Экран статистики админки: Песни / Аккорды / Термины / Пользователи."""
+    """Экран статистики админки без прокрутки: Песни / Аккорды / Термины / Пользователи."""
 
     CATEGORY_HEADERS = {
         "songs": ("chart-box-outline", "Статистика песен"),
@@ -49,9 +59,8 @@ class AdminStatsScreen(MDScreen):
         "users": ("account-group-outline", "Статистика пользователей"),
     }
 
-    CONSOLE_HEIGHT_EXTENDED = dp(462)  # Песни и Аккорды (LED + 3 колодца)
-    CONSOLE_HEIGHT_DEFAULT = dp(354)   # Термины (LED + 2 колодца)
-    CONSOLE_HEIGHT_USERS = dp(482)     # Пользователи (LED + Отчёты + Периоды/График)
+    CONSOLE_HEIGHT_EXTENDED = dp(432)  # Песни и Аккорды (LED + 3 колодца)
+    CONSOLE_HEIGHT_DEFAULT = dp(332)   # Термины (LED + 2 колодца)
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
@@ -77,6 +86,7 @@ class AdminStatsScreen(MDScreen):
         self.texture = None
 
         self.category_bar = None
+        self.console_holder = None
         self.console = None
         self.title_anchor = None
         self.header_icon = None
@@ -155,14 +165,12 @@ class AdminStatsScreen(MDScreen):
         )
         root_box.add_widget(self.category_bar)
 
-        # Прокручиваемая область для консоли
-        scroll = ScrollView(size_hint=(1, 1), do_scroll_x=False, bar_width=0)
-        scroll_inner = MDBoxLayout(
+        # Фиксированный контейнер без прокрутки (не смещается пальцем/мышью)
+        self.console_holder = MDBoxLayout(
             orientation="vertical",
-            size_hint=(1, None),
+            size_hint=(1, 1),
             spacing=0,
         )
-        scroll_inner.bind(minimum_height=scroll_inner.setter("height"))
 
         # Единая студийная консоль выбранного раздела
         self.console = StatsStudioConsole()
@@ -172,7 +180,7 @@ class AdminStatsScreen(MDScreen):
         title_row = MDBoxLayout(
             orientation="horizontal",
             size_hint=(None, 1),
-            width=dp(256),
+            width=dp(240),
             spacing=dp(6),
         )
         self.header_icon = MDIcon(
@@ -197,7 +205,7 @@ class AdminStatsScreen(MDScreen):
         self.title_anchor.add_widget(title_row)
 
         # 2. Верхний LED-блок: 2 ключевых счётчика
-        self.counters_row = MDBoxLayout(orientation="horizontal", size_hint=(1, None), height=dp(68), spacing=dp(10))
+        self.counters_row = MDBoxLayout(orientation="horizontal", size_hint=(1, None), height=dp(64), spacing=dp(8))
         self.left_counter = StatsLedCounterBox(caption="ВСЕГО ПЕСЕН", initial_value=0)
         self.right_counter = StatsLedCounterBox(caption="ИСПОЛНИТЕЛЕЙ", initial_value=0)
         self.counters_row.add_widget(self.left_counter)
@@ -217,10 +225,7 @@ class AdminStatsScreen(MDScreen):
 
         self._rebuild_console_children(self.active_category)
 
-        scroll_inner.add_widget(self.console)
-        scroll.add_widget(scroll_inner)
-        root_box.add_widget(scroll)
-
+        root_box.add_widget(self.console_holder)
         self.add_widget(root_box)
         self.refresh_theme_colors()
 
@@ -230,9 +235,10 @@ class AdminStatsScreen(MDScreen):
         return d
 
     def _rebuild_console_children(self, cat_id):
-        """Собирает внутри консоли только актуальные для раздела виджеты без лишних spacing-зазоров."""
-        if not self.console:
+        """Собирает внутри консоли актуальные виджеты; в «Пользователях» тянет панель до bottom_nav."""
+        if not self.console or not self.console_holder:
             return
+        self.console_holder.clear_widgets()
         self.console.clear_widgets()
         self.dividers = []
 
@@ -249,13 +255,20 @@ class AdminStatsScreen(MDScreen):
 
         if cat_id == "users":
             self.console.add_widget(self.users_chart_panel)
-            self.console.height = self.CONSOLE_HEIGHT_USERS
+            self.console.size_hint = (1, 1)
+            self.console_holder.add_widget(self.console)
         elif cat_id in ("songs", "chords"):
             self.console.add_widget(self.paginated_well)
+            self.console.size_hint = (1, None)
             self.console.height = self.CONSOLE_HEIGHT_EXTENDED
+            self.console_holder.add_widget(self.console)
+            self.console_holder.add_widget(Widget(size_hint=(1, 1)))
         else:
             self.console.add_widget(self.paginated_well)
+            self.console.size_hint = (1, None)
             self.console.height = self.CONSOLE_HEIGHT_DEFAULT
+            self.console_holder.add_widget(self.console)
+            self.console_holder.add_widget(Widget(size_hint=(1, 1)))
 
     # ============ НАВИГАЦИЯ ПО РАЗДЕЛАМ И ВКЛАДКАМ ============
 
@@ -339,25 +352,49 @@ class AdminStatsScreen(MDScreen):
         data = self.cache.get(cat_id) or {}
 
         if cat_id == "songs":
-            self.left_counter.set_data("ВСЕГО ПЕСЕН", data.get("total_songs", 0))
+            total_songs = int(data.get("total_songs", 0) or 0)
+            self.left_counter.set_data("ВСЕГО ПЕСЕН", total_songs)
             self.right_counter.set_data("ИСПОЛНИТЕЛЕЙ", data.get("total_artists", 0))
 
             sources_list = data.get("sources", []) or []
-            source_cards = [
-                (
-                    src.get("domain", ""),
-                    _format_int(src.get("songs_count", 0)),
-                    int(src.get("songs_count", 0) or 0) > 0,
+            source_cards = []
+            for src in sources_list:
+                cnt = int(src.get("songs_count", 0) or 0)
+                source_cards.append(
+                    (
+                        src.get("domain", ""),
+                        _format_int(cnt),
+                        cnt > 0,
+                        _calc_pct(cnt, total_songs),
+                    )
                 )
-                for src in sources_list
-            ]
             self.extra_well.set_cards("Источники", source_cards)
 
             tab_items = [
-                ("ru", "А–Я", _format_ratio_pair(data.get("ru_artists", 0), data.get("ru_total", 0))),
-                ("en", "A–Z", _format_ratio_pair(data.get("en_artists", 0), data.get("en_total", 0))),
-                ("digits", "0–9", _format_ratio_pair(data.get("digits_artists", 0), data.get("digits_total", 0))),
-                ("other", "# Прочее", _format_ratio_pair(data.get("other_artists", 0), data.get("other_total", 0))),
+                (
+                    "ru",
+                    "А–Я",
+                    _format_ratio_pair(data.get("ru_artists", 0), data.get("ru_total", 0)),
+                    _calc_pct(data.get("ru_total", 0), total_songs),
+                ),
+                (
+                    "en",
+                    "A–Z",
+                    _format_ratio_pair(data.get("en_artists", 0), data.get("en_total", 0)),
+                    _calc_pct(data.get("en_total", 0), total_songs),
+                ),
+                (
+                    "digits",
+                    "0–9",
+                    _format_ratio_pair(data.get("digits_artists", 0), data.get("digits_total", 0)),
+                    _calc_pct(data.get("digits_total", 0), total_songs),
+                ),
+                (
+                    "other",
+                    "# Прочее",
+                    _format_ratio_pair(data.get("other_artists", 0), data.get("other_total", 0)),
+                    _calc_pct(data.get("other_total", 0), total_songs),
+                ),
             ]
             cur_sub = self.active_subtab.get("songs") or "ru"
             self.tabs_well.set_tabs("Наборы", tab_items, active_tab=cur_sub)
