@@ -263,12 +263,15 @@ class AccordProParserScreen(BaseParserScreen):
     def _on_recent_song_click(self, song_data):
         if not song_data:
             return
+
         raw_name = song_data.get("filename", "").replace(".txt", "")
-        clean_name = re.sub(r"\sподбор\d+\s$", "", raw_name, flags=re.IGNORECASE).strip()
+        clean_name = re.sub(r"\s*подбор\d+\s*$", "", raw_name, flags=re.IGNORECASE).strip()
+
         if " - " in clean_name:
             artist, title = [p.strip() for p in clean_name.split(" - ", 1)]
         else:
             artist, title = "", clean_name
+
         song_id = song_data.get("song_id")
         if not song_id and clean_name:
             res = api.search_songs_sync(clean_name, limit=10)
@@ -279,12 +282,14 @@ class AccordProParserScreen(BaseParserScreen):
                     break
             if not song_id and results:
                 song_id = results[0].get("song_id")
+
         if not song_id:
             if song_data.get("status") == "error":
                 notify.warning("Песня загрузилась с ошибкой и отсутствует в базе")
             else:
                 notify.warning("Песня пока не найдена в базе")
             return
+
         if self.manager and self.manager.has_screen("parser_song_detail"):
             scr = self.manager.get_screen("parser_song_detail")
             scr.set_return_screen(self.name)
@@ -327,6 +332,7 @@ class AccordProParserScreen(BaseParserScreen):
         self._hide_test_card()
         self.recent_card.opacity = 0
         self.recent_card.height = 0
+
         self._is_testing = True
         self.test_btn.disabled = True
         self.test_btn.set_label_text("...")
@@ -350,33 +356,39 @@ class AccordProParserScreen(BaseParserScreen):
                 self.status_label.text = "ТЕСТ НЕ ПРОЙДЕН"
                 self.status_label.text_color = [0.95, 0.34, 0.36, 1.0]
 
+        timeout_ev = Clock.schedule_once(
+            lambda dt: _on_fail("Таймаут ожидания ответа от сервера (35 сек)"),
+            35.0,
+        )
+
         def _on_ok(result):
+            timeout_ev.cancel()
             card = self._show_test_card()
             if isinstance(result, dict) and result.get("success"):
                 _finish_test_ui(True)
                 card.show_song(result)
             else:
                 _finish_test_ui(False)
-                err_payload = (
-                    {
-                        "error_type": result.get("error") or "test_failed",
-                        "page": 1,
+                if isinstance(result, dict):
+                    card.show_error({
+                        "error_type": result.get("error_type") or result.get("error") or "test_failed",
+                        "page": result.get("page", 1),
                         "url": result.get("url") or "https://akkords.pro",
-                        "error": result.get("message") or "Не удалось спарсить тестовую песню",
-                    }
-                    if isinstance(result, dict)
-                    else {"error": str(result)}
-                )
-                card.show_error(err_payload)
+                        "error": result.get("error") or result.get("message") or "Не удалось спарсить тестовую песню",
+                    })
+                else:
+                    card.show_error({"error": str(result), "url": "https://akkords.pro"})
 
-        def _on_fail(req, err):
+        def _on_fail(*err_args):
+            timeout_ev.cancel()
+            err_text = err_args[-1] if err_args else "Неизвестная сетевая ошибка"
             _finish_test_ui(False)
             card = self._show_test_card()
             card.show_error({
                 "error_type": "api_unreachable",
                 "page": 1,
                 "url": "https://akkords.pro",
-                "error": f"Сервер API недоступен или вернул ошибку: {err}",
+                "error": f"Сервер API недоступен или вернул ошибку: {err_text}",
             })
 
         parser_client.test_accord_pro_parser(
