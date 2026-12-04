@@ -1,451 +1,203 @@
 # screens/parsers_screens/chordie_parser_screen.py
 """
-Экран управления парсером Chordie.com - переведён на BaseParserScreen
+Экран управления парсером Chordie.com в едином студийном рэковом стиле GuitarFans.
 """
+import re
+
 from kivy.clock import Clock
 from kivy.metrics import dp, sp
-from kivy.core.image import Image as CoreImage
-from kivy.uix.image import Image
-from kivy.uix.widget import Widget
-from kivy.uix.behaviors import ButtonBehavior
-from kivy.uix.boxlayout import BoxLayout
-from kivy.uix.popup import Popup
-from kivy.uix.label import Label
-from kivy.uix.gridlayout import GridLayout
-from kivy.uix.scrollview import ScrollView
-from io import BytesIO
+from kivymd.uix.boxlayout import MDBoxLayout
+from kivymd.uix.label import MDLabel
 
-from utils.kivy_imports import (
-    MDBoxLayout, MDLabel, MDCard,
-    MDScrollView, MDRaisedButton
-)
-
-from config.theme import theme
-from config.logger_config import screen_logger
-from config.layout_config import layout_config
-from utils.notifications import notify
 from api import parser_client
+from api.client import api
+from config.layout_config import layout_config
+from config.logger_config import screen_logger
+from parser_utils.parser_widget import (
+    ParserLetterRangeSelector,
+    ParserTripleRackPanel,
+    StudioParserPad,
+    StudioParserStatsRow,
+    StudioRecentSongCard,
+    TestSongResultCard,
+    get_parser_palette,
+)
+from state.settings_state import settings_state
+from utils.notifications import notify
 from .base_parser_screen import BaseParserScreen
 
 logger = screen_logger('ChordieParserScreen')
 
-try:
-    from data import load_asset_as_bytes
-    HAS_ASSETS = True
-except ImportError:
-    HAS_ASSETS = False
-    def load_asset_as_bytes(name):
-        return None
-
-
-CHORDIE_LETTERS = []
-for letter in 'ABCDEFGHIJKLMNOPQRSTUVWXYZ':
-    CHORDIE_LETTERS.append(letter)
-for num in '0123456789':
-    CHORDIE_LETTERS.append(num)
-
+CHORDIE_LETTERS = list('ABCDEFGHIJKLMNOPQRSTUVWXYZ') + list('0123456789')
 LETTER_TO_INDEX = {letter: idx for idx, letter in enumerate(CHORDIE_LETTERS)}
 
 
-class ChordieLetterButton(ButtonBehavior, BoxLayout):
-    def __init__(self, letter, on_select, **kwargs):
-        super().__init__(**kwargs)
-        self.letter = letter
-        self.on_select = on_select
-        self.orientation = 'vertical'
-        self.size_hint = (1, None)
-        self.height = dp(48)
-        letter_label = Label(
-            text=letter, font_size=sp(16), color=[1, 1, 1, 1],
-            bold=True, halign='center', valign='middle'
-        )
-        self.add_widget(letter_label)
-        self.bind(on_release=self._on_release)
-
-    def _on_release(self, instance):
-        self.on_select(self.letter)
-
-
-class ChordieCloseButton(ButtonBehavior, BoxLayout):
-    def __init__(self, on_close, **kwargs):
-        super().__init__(**kwargs)
-        self.on_close = on_close
-        self.orientation = 'vertical'
-        self.size_hint = (None, None)
-        self.size = (dp(40), dp(40))
-        close_label = Label(
-            text="✕", font_size=sp(20), color=[0.9, 0.3, 0.3, 1],
-            bold=True, halign='center', valign='middle'
-        )
-        self.add_widget(close_label)
-        self.bind(on_release=lambda x: self.on_close())
-
-    def _on_release(self, instance):
-        self.on_close()
-
-
-class ChordieLetterSelector(ButtonBehavior, BoxLayout):
-    def __init__(self, title="Буква", on_select=None, **kwargs):
-        super().__init__(**kwargs)
-        self.orientation = 'horizontal'
-        self.size_hint = (0.48, None)
-        self.height = dp(42)
-        self.on_select_callback = on_select
-        self.current_letter = 'A'
-        self.popup = None
-
-        self.title_label = Label(
-            text=title, font_size=sp(11), color=[0.7, 0.7, 0.7, 1],
-            size_hint=(0.4, 1), halign='center', valign='middle'
-        )
-        self.value_label = Label(
-            text=self.current_letter, font_size=sp(16), color=[1, 1, 1, 1],
-            bold=True, size_hint=(0.4, 1), halign='center', valign='middle'
-        )
-        self.arrow_label = Label(
-            text="▼", font_size=sp(12), color=[0.7, 0.7, 0.7, 1],
-            size_hint=(0.2, 1), halign='center', valign='middle'
-        )
-        self.add_widget(self.title_label)
-        self.add_widget(self.value_label)
-        self.add_widget(self.arrow_label)
-        self.bind(on_release=self._open_popup)
-        self._create_popup()
-
-    def _create_popup(self):
-        content = BoxLayout(
-            orientation='vertical', spacing=dp(8),
-            padding=[dp(16), dp(16), dp(16), dp(16)],
-            size_hint=(1, 1)
-        )
-        header = BoxLayout(orientation='horizontal', size_hint=(1, None), height=dp(50), spacing=dp(10))
-        header_title = Label(
-            text="ВЫБЕРИТЕ БУКВУ (CHORDIE)", font_size=sp(16),
-            color=[1, 1, 1, 1], bold=True, size_hint_x=1
-        )
-        close_btn = ChordieCloseButton(on_close=self._close_popup)
-        header.add_widget(header_title)
-        header.add_widget(close_btn)
-        content.add_widget(header)
-
-        grid = GridLayout(cols=9, spacing=dp(6), size_hint_y=None)
-        grid.bind(minimum_height=grid.setter('height'))
-        for letter in CHORDIE_LETTERS:
-            letter_btn = ChordieLetterButton(letter=letter, on_select=self._select_letter)
-            grid.add_widget(letter_btn)
-
-        scroll = ScrollView(size_hint=(1, 1), do_scroll_x=False, do_scroll_y=True)
-        scroll.add_widget(grid)
-        content.add_widget(scroll)
-
-        self.popup = Popup(
-            title="", content=content, size_hint=(1, 1),
-            background_color=[0.08, 0.08, 0.08, 0.98],
-            separator_color=[0, 0, 0, 0], auto_dismiss=True,
-            overlay_color=[0, 0, 0, 0.8]
-        )
-
-    def _close_popup(self):
-        if self.popup:
-            self.popup.dismiss()
-
-    def _open_popup(self, instance):
-        if self.popup:
-            self.popup.open()
-
-    def _select_letter(self, letter):
-        self.current_letter = letter
-        self.value_label.text = letter
-        self._close_popup()
-        if self.on_select_callback:
-            self.on_select_callback(letter)
-
-    def get_letter(self):
-        return self.current_letter
-
-
-class ChordieStatCard(MDCard):
-    def __init__(self, title, value, color, **kwargs):
-        super().__init__(**kwargs)
-        self.orientation = 'vertical'
-        self.size_hint = (0.23, None)
-        self.height = dp(70)
-        self.padding = dp(8)
-        self.spacing = dp(2)
-        self.radius = [12]
-        self.elevation = 2
-        self.md_bg_color = [color[0], color[1], color[2], 0.12]
-        self.line_color = [color[0], color[1], color[2], 0.4]
-        self.line_width = 1
-
-        self.value_label = MDLabel(
-            text=str(value), font_size=sp(28), bold=True, halign="center",
-            size_hint_y=None, height=dp(36), theme_text_color="Custom",
-            text_color=[color[0], color[1], color[2], 1]
-        )
-        self.title_label = MDLabel(
-            text=title, font_size=sp(9), halign="center",
-            size_hint_y=None, height=dp(20), theme_text_color="Custom",
-            text_color=[1, 1, 1, 0.6]
-        )
-        self.add_widget(self.value_label)
-        self.add_widget(self.title_label)
-
-    def update_value(self, value):
-        self.value_label.text = str(value)
-
-
-class ChordieRecentSongCard(MDCard):
-    def __init__(self, song_data=None, icon_data=None, **kwargs):
-        super().__init__(**kwargs)
-        self.orientation = 'horizontal'
-        self.size_hint = (1, None)
-        self.height = dp(75)
-        self.padding = [dp(12), dp(8), dp(12), dp(8)]
-        self.spacing = dp(10)
-        self.radius = [12]
-        self.elevation = 2
-        self.line_width = 1
-        self.song_data = song_data or {}
-        self.icon_data = icon_data
-        self.update_content()
-
-    def update_content(self, song_data=None):
-        if song_data:
-            self.song_data = song_data
-        self.clear_widgets()
-
-        filename = self.song_data.get('filename', '')
-        status = self.song_data.get('status', 'unknown')
-
-        if not filename:
-            empty_label = MDLabel(
-                text="Нет загруженных песен", halign="center",
-                font_size=sp(12), theme_text_color="Custom",
-                text_color=[0.5, 0.5, 0.5, 0.7]
-            )
-            self.add_widget(empty_label)
-            return
-
-        if status == 'new':
-            bg_color = [0.2, 0.7, 0.2, 0.2]
-            line_color = [0.2, 0.8, 0.2, 0.8]
-            status_text = "НОВАЯ"
-        elif status == 'duplicate':
-            bg_color = [0.8, 0.6, 0.1, 0.2]
-            line_color = [0.9, 0.7, 0.2, 0.8]
-            status_text = "ДУБЛИКАТ"
-        elif status == 'error':
-            bg_color = [0.8, 0.2, 0.2, 0.2]
-            line_color = [0.9, 0.3, 0.3, 0.8]
-            status_text = "ОШИБКА"
-        else:
-            bg_color = [0.3, 0.3, 0.3, 0.2]
-            line_color = [0.5, 0.5, 0.5, 0.8]
-            status_text = "ОЖИДАНИЕ"
-
-        self.md_bg_color = bg_color
-        self.line_color = line_color
-
-        icon_image = Image(
-            size_hint=(None, None), size=(dp(32), dp(32)),
-            pos_hint={'center_y': 0.5}, allow_stretch=True, keep_ratio=True
-        )
-        if self.icon_data:
-            try:
-                img = CoreImage(BytesIO(self.icon_data), ext="png")
-                icon_image.texture = img.texture
-            except:
-                pass
-
-        name = filename.replace('.txt', '')
-        if len(name) > 35:
-            name = name[:32] + "..."
-
-        name_label = MDLabel(
-            text=name, font_size=sp(13), bold=True, size_hint_x=1,
-            theme_text_color="Custom", text_color=[1, 1, 1, 0.95], valign="middle"
-        )
-        status_label = MDLabel(
-            text=status_text, font_size=sp(10), size_hint_x=None, width=dp(70),
-            halign="center", bold=True, theme_text_color="Custom",
-            text_color=line_color, valign="middle"
-        )
-
-        self.add_widget(icon_image)
-        self.add_widget(name_label)
-        self.add_widget(status_label)
-
-
 class ChordieParserScreen(BaseParserScreen):
+    """Экран управления парсером CHORDIE.COM."""
+
     def __init__(self, **kwargs):
+        kwargs.setdefault("name", "chordie_parser")
         super().__init__(**kwargs)
-        self.name = 'chordie_parser'
         self.update_event = None
         self.is_on_screen = False
         self.last_song = None
-        self.song_icon_data = None
-        self.load_icon()
+        self._is_testing = False
+        self._test_status_mode = None  # None | 'passed' | 'failed'
+
+        self.triple_panel = None
+        self.letter_range = None
+        self.start_btn = None
+        self.stop_btn = None
+        self.test_btn = None
+        self.reset_btn = None
+        self.stats_box = None
+        self.recent_card = None
+        self.status_label = None
+        self.result_container = None
+        self.test_card = None
+
         self.init_ui()
-        logger.info('Экран Chordie парсера создан (BaseParserScreen)')
-
-    def load_icon(self):
-        if HAS_ASSETS:
-            try:
-                self.song_icon_data = load_asset_as_bytes('song_png')
-            except Exception as e:
-                logger.error(f"Ошибка загрузки иконки: {e}")
-
-    def exit_to_admin(self, *args):
-        try:
-            self.manager.current = 'admin'
-            logger.info("Возврат в админ панель")
-        except Exception as e:
-            logger.error(f"Ошибка возврата: {e}")
-            notify.error("Ошибка возврата")
+        logger.info('Экран Chordie парсера создан в студийном дизайне')
 
     def init_ui(self):
+        pad_val = layout_config.get_content_padding()
+        side_pad = pad_val[0] if isinstance(pad_val, (list, tuple)) else pad_val
+
         content = MDBoxLayout(
             orientation='vertical',
-            spacing=dp(12),
-            size_hint_y=None,
-            adaptive_height=True,
-            padding=[dp(16), dp(0), dp(16), dp(0)]
+            spacing=dp(8),
+            size_hint=(1, 1),
+            padding=[side_pad, dp(8), side_pad, dp(10)],
         )
 
-        # Заголовок
-        title_card = MDCard(
+        # Объединённая рэковая стойка:
+        # 1) Выбор диапазона букв (A — 9)
+        # 2) 4 триггер-пэда управления (Play / Stop / Тест / Сброс)
+        # 3) LED-табло статистики (ВСЕГО | НОВЫЕ | ПОВТОР | ОШИБКИ)
+        self.triple_panel = ParserTripleRackPanel()
+
+        # Ниша 1: лента букв A — 9
+        sec1 = MDBoxLayout(
             orientation='vertical',
             size_hint=(1, None),
-            height=dp(65),
-            padding=[dp(16), dp(8), dp(16), dp(8)],
-            radius=[16, 16, 16, 16],
-            md_bg_color=[0.15, 0.25, 0.35, 0.5],
-            elevation=0
+            height=dp(138),
+            padding=[dp(4), dp(22), dp(4), dp(22)],
         )
-        title_label = MDLabel(
-            text="CHORDIE ПАРСЕР", font_size=sp(22), halign="center",
-            bold=True, theme_text_color="Custom", text_color=[0.3, 0.8, 0.5, 1]
-        )
-        subtitle_label = MDLabel(
-            text="загрузка аккордов с chordie.com", font_size=sp(11),
-            halign="center", theme_text_color="Custom", text_color=[1, 1, 1, 0.5]
-        )
-        title_card.add_widget(title_label)
-        title_card.add_widget(subtitle_label)
-        content.add_widget(title_card)
+        self.letter_range = ParserLetterRangeSelector(letters=CHORDIE_LETTERS)
+        sec1.add_widget(self.letter_range)
+        self.triple_panel.add_widget(sec1)
 
-        # Настройки (выбор букв)
-        settings_card = MDCard(
-            orientation='vertical',
-            size_hint=(1, None),
-            height=dp(130),
-            padding=[dp(16), dp(12), dp(16), dp(12)],
-            spacing=dp(12),
-            radius=[16],
-            md_bg_color=[0, 0, 0, 0.2],
-            elevation=0,
-            line_color=[1, 1, 1, 0.05],
-            line_width=1
-        )
-        letters_layout = MDBoxLayout(orientation='horizontal', spacing=dp(12), size_hint_y=None, height=dp(50))
-        self.start_letter_selector = ChordieLetterSelector(title="ОТ", on_select=self.on_start_letter_selected)
-        self.end_letter_selector = ChordieLetterSelector(title="ДО", on_select=self.on_end_letter_selected)
-        letters_layout.add_widget(self.start_letter_selector)
-        letters_layout.add_widget(self.end_letter_selector)
-        settings_card.add_widget(letters_layout)
-        content.add_widget(settings_card)
-
-        # Кнопки управления
-        buttons_card = MDCard(
-            orientation='vertical',
-            size_hint=(1, None),
-            height=dp(85),
-            padding=[dp(12), dp(8), dp(12), dp(8)],
-            radius=[12],
-            md_bg_color=[0, 0, 0, 0.2],
-            elevation=0
-        )
-        buttons_layout = MDBoxLayout(orientation='horizontal', spacing=dp(8), size_hint_y=None, height=dp(48))
-
-        self.start_btn = MDRaisedButton(
-            text="ЗАПУСТИТЬ", size_hint_x=0.45,
-            md_bg_color=[0.2, 0.6, 0.2, 1], font_size=sp(13)
-        )
-        self.start_btn.bind(on_release=self.start_parser)
-
-        self.stop_btn = MDRaisedButton(
-            text="ОСТАНОВИТЬ", size_hint_x=0.45,
-            disabled=True, md_bg_color=[0.6, 0.2, 0.2, 1], font_size=sp(13)
-        )
-        self.stop_btn.bind(on_release=self.stop_parser)
-
-        self.exit_btn = MDRaisedButton(
-            text="ВЫХОД", size_hint_x=0.45,
-            md_bg_color=[0.4, 0.4, 0.8, 1], font_size=sp(13)
-        )
-        self.exit_btn.bind(on_release=self.exit_to_admin)
-
-        buttons_layout.add_widget(self.start_btn)
-        buttons_layout.add_widget(self.stop_btn)
-        buttons_layout.add_widget(self.exit_btn)
-        buttons_card.add_widget(buttons_layout)
-        content.add_widget(buttons_card)
-
-        # Статистика
-        stats_grid = MDBoxLayout(orientation='horizontal', spacing=dp(8), size_hint_y=None, height=dp(85))
-        self.total_card = ChordieStatCard("ВСЕГО", 0, [0.4, 0.7, 0.9])
-        self.new_card = ChordieStatCard("НОВЫЕ", 0, [0.3, 0.8, 0.3])
-        self.dup_card = ChordieStatCard("ПОВТОР", 0, [0.9, 0.7, 0.2])
-        self.err_card = ChordieStatCard("ОШИБКИ", 0, [0.9, 0.4, 0.4])
-        stats_grid.add_widget(self.total_card)
-        stats_grid.add_widget(self.new_card)
-        stats_grid.add_widget(self.dup_card)
-        stats_grid.add_widget(self.err_card)
-        content.add_widget(stats_grid)
-
-        # Текущая буква
-        self.letter_card = MDCard(
+        # Ниша 2: 4 аппаратных триггер-пэда в ряд (Play / Stop / Тест / Сброс)
+        sec2 = MDBoxLayout(
             orientation='horizontal',
             size_hint=(1, None),
-            height=dp(50),
-            padding=[dp(16), dp(8), dp(16), dp(8)],
-            radius=[12],
-            md_bg_color=[0.2, 0.3, 0.4, 0.3],
-            elevation=0
+            height=dp(66),
+            padding=[dp(4), dp(4), dp(4), dp(4)],
+            spacing=dp(6),
         )
-        self.letter_label = MDLabel(
-            text="Текущая буква: --", font_size=sp(13), halign="center",
-            theme_text_color="Custom", text_color=[1, 1, 1, 0.8]
+        self.start_btn = StudioParserPad(
+            role="start",
+            on_release=self.start_parser,
         )
-        self.letter_card.add_widget(self.letter_label)
-        content.add_widget(self.letter_card)
+        self.stop_btn = StudioParserPad(
+            role="stop",
+            on_release=self.stop_parser,
+            disabled=True,
+        )
+        self.test_btn = StudioParserPad(
+            role="test",
+            on_release=self.test_parser,
+        )
+        self.reset_btn = StudioParserPad(
+            role="reset",
+            on_release=self.reset_parser,
+        )
+        sec2.add_widget(self.start_btn)
+        sec2.add_widget(self.stop_btn)
+        sec2.add_widget(self.test_btn)
+        sec2.add_widget(self.reset_btn)
+        self.triple_panel.add_widget(sec2)
 
-        # Последняя песня
-        self.last_song_container = MDBoxLayout(orientation='vertical', size_hint_y=None, height=dp(0))
-        content.add_widget(self.last_song_container)
+        # Ниша 3: единое LED-окно статистики
+        self.stats_box = StudioParserStatsRow()
+        self.triple_panel.add_widget(self.stats_box)
 
-        # Статус
+        content.add_widget(self.triple_panel)
+
+        # 4. Кликабельная карточка последней загруженной песни
+        self.recent_card = StudioRecentSongCard(on_click=self._on_recent_song_click)
+        self.recent_card.opacity = 0
+        self.recent_card.height = 0
+        content.add_widget(self.recent_card)
+
+        # 5. Строка статуса
         self.status_label = MDLabel(
-            text="Готов к работе", halign="center", size_hint_y=None,
-            height=dp(35), font_size=sp(11), theme_text_color="Custom",
-            text_color=[1, 1, 1, 0.7]
+            text="ПАРСЕР ОСТАНОВЛЕН",
+            halign="center",
+            valign="middle",
+            size_hint_y=None,
+            height=dp(22),
+            font_size=sp(12.5),
+            bold=True,
+            theme_text_color="Custom",
         )
         content.add_widget(self.status_label)
 
-        self.build_ui(content, scroll=True)
+        # 6. Контейнер под карточкой парсера — растягивается до самого BottomNav с отступом снизу
+        self.result_container = MDBoxLayout(
+            orientation='vertical',
+            size_hint=(1, 1),
+        )
+        content.add_widget(self.result_container)
 
-    def on_start_letter_selected(self, letter):
-        pass
+        self.build_ui(content, scroll=False)
+        self.update_theme_colors()
 
-    def on_end_letter_selected(self, letter):
-        pass
+    def _hide_test_card(self):
+        self._test_status_mode = None
+        if self.test_card is not None:
+            self.result_container.clear_widgets()
+            self.test_card = None
+
+    def _show_test_card(self) -> TestSongResultCard:
+        if self.test_card is None:
+            self.test_card = TestSongResultCard()
+            self.result_container.add_widget(self.test_card)
+        return self.test_card
+
+    def update_theme_colors(self):
+        pal = get_parser_palette(settings_state.theme)
+        if self.triple_panel:
+            self.triple_panel.update_theme_colors()
+        if self.letter_range:
+            self.letter_range.update_theme_colors()
+        if self.start_btn:
+            self.start_btn.update_theme_colors()
+        if self.stop_btn:
+            self.stop_btn.update_theme_colors()
+        if self.test_btn:
+            self.test_btn.update_theme_colors()
+        if self.reset_btn:
+            self.reset_btn.update_theme_colors()
+        if self.stats_box:
+            self.stats_box.update_theme_colors()
+        if self.recent_card:
+            self.recent_card.update_theme_colors()
+        if self.test_card:
+            self.test_card.update_theme_colors()
+        if self.status_label:
+            if self._test_status_mode == "passed":
+                self.status_label.text_color = pal["accent"]
+            elif self._test_status_mode == "failed":
+                self.status_label.text_color = [0.95, 0.34, 0.36, 1.0]
+            else:
+                self.status_label.text_color = pal["text_secondary"]
 
     def _get_page_from_letter(self, letter):
         return LETTER_TO_INDEX.get(letter, 0)
 
     def _is_real_song(self, filename, status):
-        if status not in ['new', 'duplicate', 'error']:
+        if status not in ('new', 'loaded', 'duplicate', 'error'):
             return False
         if not filename:
             return False
@@ -458,33 +210,8 @@ class ChordieParserScreen(BaseParserScreen):
             if pattern.lower() in filename_lower:
                 return False
         if ' - ' in filename or filename.endswith('.txt'):
-            if len(filename) > 5:
-                return True
+            return len(filename) > 5
         return False
-
-    def _update_last_song_display(self, last_song):
-        if not last_song:
-            if self.last_song_container.height != 0:
-                self.last_song_container.height = dp(0)
-                self.last_song_container.clear_widgets()
-                self.last_song = None
-            return
-
-        filename = last_song.get('filename', '')
-        status = last_song.get('status', 'unknown')
-
-        if self._is_real_song(filename, status):
-            if self.last_song != filename:
-                self.last_song = filename
-                self.last_song_container.clear_widgets()
-                self.last_song_container.height = dp(85)
-                song_card = ChordieRecentSongCard(song_data=last_song, icon_data=self.song_icon_data)
-                self.last_song_container.add_widget(song_card)
-        else:
-            if self.last_song_container.height != 0:
-                self.last_song_container.height = dp(0)
-                self.last_song_container.clear_widgets()
-                self.last_song = None
 
     def start_auto_update(self):
         if not self.is_on_screen:
@@ -506,77 +233,254 @@ class ChordieParserScreen(BaseParserScreen):
     def _fetch_status(self):
         try:
             result = parser_client.get_chordie_parser_status_sync()
-            if result and result.get('success'):
+            if isinstance(result, dict):
                 data = result.get('data', result)
-                is_running = data.get('is_running', False)
+                is_running = bool(data.get('is_running', False))
                 current_letter = data.get('current_letter', 0)
-                current_letter_name = CHORDIE_LETTERS[current_letter] if current_letter < len(CHORDIE_LETTERS) else '?'
-                self.letter_label.text = f"Текущая буква: {current_letter_name}"
+                current_letter_name = (
+                    CHORDIE_LETTERS[current_letter]
+                    if 0 <= current_letter < len(CHORDIE_LETTERS)
+                    else '?'
+                )
+                pal = get_parser_palette(settings_state.theme)
 
                 if is_running:
+                    self._test_status_mode = None
                     self.start_btn.disabled = True
-                    self.start_btn.md_bg_color = [0.3, 0.3, 0.3, 1]
                     self.stop_btn.disabled = False
-                    self.status_label.text = "ПАРСЕР АКТИВЕН"
-                    self.status_label.text_color = [0.3, 0.8, 0.3, 1]
+                    self.test_btn.disabled = True
+                    self.reset_btn.disabled = True
+                    self.status_label.text = f"ПАРСЕР АКТИВЕН • БУКВА {current_letter_name}"
+                    self.status_label.text_color = pal["accent"]
                 else:
-                    self.start_btn.disabled = False
-                    self.start_btn.md_bg_color = [0.2, 0.6, 0.2, 1]
+                    self.start_btn.disabled = self._is_testing
                     self.stop_btn.disabled = True
-                    self.status_label.text = "ПАРСЕР ОСТАНОВЛЕН"
-                    self.status_label.text_color = [0.6, 0.6, 0.6, 1]
+                    self.test_btn.disabled = self._is_testing
+                    self.reset_btn.disabled = self._is_testing
+                    if self._is_testing:
+                        self.status_label.text = "ТЕСТОВЫЙ ПАРСИНГ..."
+                        self.status_label.text_color = [0.24, 0.72, 0.98, 1.0]
+                    elif self._test_status_mode == "passed":
+                        self.status_label.text = "ТЕСТ ПРОЙДЕН"
+                        self.status_label.text_color = pal["accent"]
+                    elif self._test_status_mode == "failed":
+                        self.status_label.text = "ТЕСТ НЕ ПРОЙДЕН"
+                        self.status_label.text_color = [0.95, 0.34, 0.36, 1.0]
+                    else:
+                        self.status_label.text = data.get("status_message") or "ПАРСЕР ОСТАНОВЛЕН"
+                        self.status_label.text_color = pal["text_secondary"]
 
-                stats = data.get('stats', {})
-                self.total_card.update_value(stats.get('total_songs', 0))
-                self.new_card.update_value(stats.get('new_songs', 0))
-                self.dup_card.update_value(stats.get('duplicates', 0))
-                self.err_card.update_value(stats.get('errors', 0))
+                stats = data.get('stats') or {}
+                self.stats_box.update_stats(
+                    total=stats.get('total_songs', stats.get('total', 0)),
+                    new=stats.get('new_songs', stats.get('loaded', 0)),
+                    dup=stats.get('duplicates', 0),
+                    err=stats.get('errors', 0),
+                )
 
-                last_song = data.get('last_song', {})
-                self._update_last_song_display(last_song)
-
+                last_song = data.get('last_song')
+                song_name = (
+                    (last_song.get('filename') or last_song.get('title'))
+                    if isinstance(last_song, dict)
+                    else None
+                )
+                raw_status = last_song.get('status', 'unknown') if isinstance(last_song, dict) else 'unknown'
+                if song_name and self._is_real_song(song_name, raw_status) and self.test_card is None:
+                    badge_status = 'new' if raw_status == 'loaded' else raw_status
+                    self.recent_card.opacity = 1
+                    self.recent_card.height = dp(64)
+                    song_key = (
+                        last_song.get('song_id'),
+                        song_name,
+                        badge_status,
+                    )
+                    if self.last_song != song_key:
+                        self.last_song = song_key
+                        self.recent_card.update_song({
+                            'filename': song_name,
+                            'status': badge_status,
+                            'song_id': last_song.get('song_id'),
+                            'url': last_song.get('url'),
+                        })
+                elif self.recent_card.height != 0:
+                    self.recent_card.opacity = 0
+                    self.recent_card.height = 0
+                    self.last_song = None
         except Exception as e:
-            print(f"DEBUG: Error in _fetch_status - {e}")
+            logger.debug(f"Error in _fetch_status: {e}")
+
+    def _on_recent_song_click(self, song_data):
+        if not song_data:
+            return
+        raw_name = song_data.get("filename", "").replace(".txt", "")
+        clean_name = re.sub(r"\sподбор\d+\s$", "", raw_name, flags=re.IGNORECASE).strip()
+        if " - " in clean_name:
+            artist, title = [p.strip() for p in clean_name.split(" - ", 1)]
+        else:
+            artist, title = "", clean_name
+        song_id = song_data.get("song_id")
+        if not song_id and clean_name:
+            res = api.search_songs_sync(clean_name, limit=10)
+            results = res.get("results", []) if isinstance(res, dict) else []
+            for r in results:
+                if r.get("artist", "").lower() == artist.lower() and r.get("title", "").lower() == title.lower():
+                    song_id = r.get("song_id")
+                    break
+            if not song_id and results:
+                song_id = results[0].get("song_id")
+        if not song_id:
+            if song_data.get("status") == "error":
+                notify.warning("Песня загрузилась с ошибкой и отсутствует в базе")
+            else:
+                notify.warning("Песня пока не найдена в базе")
+            return
+        if self.manager and self.manager.has_screen("parser_song_detail"):
+            scr = self.manager.get_screen("parser_song_detail")
+            scr.set_return_screen(self.name)
+            if hasattr(scr, "prepare_clean_screen"):
+                scr.prepare_clean_screen(song_id, artist, title)
+            scr.set_song(song_id, artist, title)
+            self.manager.current = "parser_song_detail"
 
     def start_parser(self, *args):
+        self._hide_test_card()
         try:
-            start_letter = self.start_letter_selector.get_letter()
-            end_letter = self.end_letter_selector.get_letter()
+            start_letter = self.letter_range.get_start_letter()
+            end_letter = self.letter_range.get_end_letter()
             start_page = self._get_page_from_letter(start_letter)
             end_page = self._get_page_from_letter(end_letter)
-
             if start_page > end_page:
                 notify.error("Начальная буква не может быть позже конечной")
                 return
-
             result = parser_client.start_chordie_parser_sync(start_page, end_page)
-            if result and result.get('success'):
-                notify.success(f"Парсер Chordie запущен (буквы {start_letter}-{end_letter})")
+            if isinstance(result, dict) and result.get('success', result.get('started', False)):
+                notify.success(f"Парсер Chordie запущен (буквы {start_letter} — {end_letter})")
                 self.last_song = None
-                self.last_song_container.height = dp(0)
-                self.last_song_container.clear_widgets()
+                self.recent_card.opacity = 0
+                self.recent_card.height = 0
                 self._fetch_status()
             else:
-                msg = result.get('message', 'Ошибка') if result else 'Ошибка соединения'
+                msg = result.get('message', 'Ошибка') if isinstance(result, dict) else 'Ошибка соединения'
                 notify.error(f"Ошибка: {msg}")
         except Exception as e:
-            logger.error(f"Ошибка: {e}")
+            logger.error(f"Ошибка запуска Chordie: {e}")
             notify.error(f"Ошибка: {e}")
 
     def stop_parser(self, *args):
+        self._hide_test_card()
         try:
             result = parser_client.stop_chordie_parser_sync()
-            if result and result.get('success'):
+            if isinstance(result, dict) and result.get('success', result.get('stopped', False)):
                 notify.info("Парсер Chordie остановлен")
                 self._fetch_status()
         except Exception as e:
-            logger.error(f"Ошибка: {e}")
+            logger.error(f"Ошибка остановки Chordie: {e}")
+            notify.error(f"Ошибка: {e}")
+
+    def test_parser(self, *args):
+        self._hide_test_card()
+        self.recent_card.opacity = 0
+        self.recent_card.height = 0
+        start_letter = self.letter_range.get_start_letter()
+        end_letter = self.letter_range.get_end_letter()
+        start_page = self._get_page_from_letter(start_letter)
+        end_page = self._get_page_from_letter(end_letter)
+        self._is_testing = True
+        self.test_btn.disabled = True
+        self.test_btn.set_label_text("...")
+        self.start_btn.disabled = True
+        self.reset_btn.disabled = True
+        pal = get_parser_palette(settings_state.theme)
+        self.status_label.text = "ТЕСТОВЫЙ ПАРСИНГ..."
+        self.status_label.text_color = [0.24, 0.72, 0.98, 1.0]
+
+        def _finish_test_ui(passed: bool):
+            self._is_testing = False
+            self._test_status_mode = "passed" if passed else "failed"
+            self.test_btn.disabled = False
+            self.test_btn.set_label_text("ТЕСТ")
+            self.start_btn.disabled = False
+            self.reset_btn.disabled = False
+            if passed:
+                self.status_label.text = "ТЕСТ ПРОЙДЕН"
+                self.status_label.text_color = pal["accent"]
+            else:
+                self.status_label.text = "ТЕСТ НЕ ПРОЙДЕН"
+                self.status_label.text_color = [0.95, 0.34, 0.36, 1.0]
+
+        def _on_ok(result):
+            card = self._show_test_card()
+            if isinstance(result, dict) and result.get("success"):
+                _finish_test_ui(True)
+                card.show_song(result)
+            else:
+                _finish_test_ui(False)
+                err_payload = (
+                    result
+                    if isinstance(result, dict)
+                    else {"error": str(result), "url": "https://chordie.com"}
+                )
+                card.show_error(err_payload)
+
+        def _on_fail(req, err):
+            _finish_test_ui(False)
+            card = self._show_test_card()
+            card.show_error({
+                "error_type": "api_unreachable",
+                "page": start_page,
+                "url": "https://chordie.com",
+                "error": f"Сервер API недоступен или вернул ошибку: {err}",
+            })
+
+        if hasattr(parser_client, "test_chordie_parser"):
+            parser_client.test_chordie_parser(
+                start_page=start_page,
+                end_page=end_page,
+                on_success=_on_ok,
+                on_failure=_on_fail,
+            )
+        else:
+            url = f"{parser_client._api.config.API_BASE_URL}/parsers/chordie/test"
+            parser_client._request(
+                url=url,
+                method="POST",
+                data={"start_page": start_page, "end_page": end_page},
+                on_success=_on_ok,
+                on_failure=_on_fail,
+            )
+
+    def reset_parser(self, *args):
+        self._hide_test_card()
+        self.last_song = None
+        self.recent_card.opacity = 0
+        self.recent_card.height = 0
+        try:
+            if hasattr(parser_client, "reset_chordie_parser_sync"):
+                result = parser_client.reset_chordie_parser_sync()
+            else:
+                url = f"{parser_client._api.config.API_BASE_URL}/parsers/chordie/reset"
+                resp = parser_client._api.session.post(url, headers=parser_client._get_headers(), timeout=15)
+                result = resp.json()
+            if isinstance(result, dict) and result.get('success', result.get('reset', True)):
+                self.stats_box.update_stats(total=0, new=0, dup=0, err=0)
+                notify.info("Статистика и состояние парсера Chordie сброшены")
+                self._fetch_status()
+            else:
+                msg = result.get('message') or result.get('error') or 'Не удалось сбросить'
+                notify.warning(msg)
+        except Exception as e:
+            logger.error(f"Ошибка сброса Chordie: {e}")
             notify.error(f"Ошибка: {e}")
 
     def on_enter(self):
+        super().on_enter()
         self.is_on_screen = True
+        self.update_theme_colors()
+        self._fetch_status()
         self.start_auto_update()
 
     def on_leave(self):
         self.is_on_screen = False
+        self._hide_test_card()
         self.stop_auto_update()
+        return super().on_leave()

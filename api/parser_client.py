@@ -668,6 +668,46 @@ class ParserClient:
             Logger.error(f"Ошибка остановки парсера Chordie: {e}")
             return None
 
+    def test_chordie_parser(self, start_page=0, end_page=35, on_success=None, on_failure=None):
+        """Тестовый парсинг одной случайной песни Chordie без сохранения (асинхронно)"""
+        url = (
+            f"{self._api.config.API_BASE_URL}/parsers/chordie/test"
+            f"?start_page={start_page}&end_page={end_page}"
+        )
+        return self._request(url=url, method='POST', on_success=on_success, on_failure=on_failure)
+
+    def test_chordie_parser_sync(self, start_page=0, end_page=35):
+        """Тестовый парсинг одной случайной песни Chordie без сохранения (синхронно)"""
+        url = (
+            f"{self._api.config.API_BASE_URL}/parsers/chordie/test"
+            f"?start_page={start_page}&end_page={end_page}"
+        )
+        try:
+            response = self._api.session.post(url, headers=self._get_headers(), timeout=45)
+            return response.json()
+        except Exception as e:
+            Logger.error(f"Ошибка тестового парсинга Chordie: {e}")
+            return {
+                "success": False,
+                "error_type": "client_network_error",
+                "error": f"Не удалось связаться с сервером API: {e}",
+            }
+
+    def reset_chordie_parser(self, on_success=None, on_failure=None):
+        """Сброс состояния и статистики парсера Chordie"""
+        url = f"{self._api.config.API_BASE_URL}/parsers/chordie/reset"
+        return self._request(url=url, method='POST', on_success=on_success, on_failure=on_failure)
+
+    def reset_chordie_parser_sync(self):
+        """Сброс состояния и статистики парсера Chordie (синхронно)"""
+        url = f"{self._api.config.API_BASE_URL}/parsers/chordie/reset"
+        try:
+            response = self._api.session.post(url, headers=self._get_headers(), timeout=15)
+            return response.json()
+        except Exception as e:
+            Logger.error(f"Ошибка сброса парсера Chordie: {e}")
+            return None
+
     def get_chordie_parser_status(self, on_success=None, on_failure=None):
         """Получить статус парсера Chordie"""
         url = f"{self._api.config.API_BASE_URL}/parsers/chordie/status"
@@ -831,6 +871,46 @@ class ParserClient:
             Logger.error(f"Ошибка остановки парсера AkkordBard: {e}")
             return None
 
+    def test_akkordbard_parser(self, start_page=0, end_page=28, on_success=None, on_failure=None):
+        """Тестовый парсинг одной случайной песни AkkordBard без сохранения (асинхронно)"""
+        url = (
+            f"{self._api.config.API_BASE_URL}/parsers/akkordbard/test"
+            f"?start_page={start_page}&end_page={end_page}"
+        )
+        return self._request(url=url, method='POST', on_success=on_success, on_failure=on_failure)
+
+    def test_akkordbard_parser_sync(self, start_page=0, end_page=28):
+        """Тестовый парсинг одной случайной песни AkkordBard без сохранения (синхронно)"""
+        url = (
+            f"{self._api.config.API_BASE_URL}/parsers/akkordbard/test"
+            f"?start_page={start_page}&end_page={end_page}"
+        )
+        try:
+            response = self._api.session.post(url, headers=self._get_headers(), timeout=45)
+            return response.json()
+        except Exception as e:
+            Logger.error(f"Ошибка тестового парсинга AkkordBard: {e}")
+            return {
+                "success": False,
+                "error_type": "client_network_error",
+                "error": f"Не удалось связаться с сервером API: {e}",
+            }
+
+    def reset_akkordbard_parser(self, on_success=None, on_failure=None):
+        """Сброс состояния и статистики парсера AkkordBard"""
+        url = f"{self._api.config.API_BASE_URL}/parsers/akkordbard/reset"
+        return self._request(url=url, method='POST', on_success=on_success, on_failure=on_failure)
+
+    def reset_akkordbard_parser_sync(self):
+        """Сброс состояния и статистики парсера AkkordBard (синхронно)"""
+        url = f"{self._api.config.API_BASE_URL}/parsers/akkordbard/reset"
+        try:
+            response = self._api.session.post(url, headers=self._get_headers(), timeout=15)
+            return response.json()
+        except Exception as e:
+            Logger.error(f"Ошибка сброса парсера AkkordBard: {e}")
+            return None
+
     def get_akkordbard_parser_status(self, on_success=None, on_failure=None):
         """Получить статус парсера AkkordBard"""
         url = f"{self._api.config.API_BASE_URL}/parsers/akkordbard/status"
@@ -992,6 +1072,46 @@ class ParserClient:
             return response.json()
         except Exception as e:
             Logger.error(f"Ошибка остановки парсера RushSound: {e}")
+            return None
+
+    def test_rushsound_parser(self, start_page=0, end_page=55, on_success=None, on_failure=None):
+        """Тестовый парсинг одной случайной песни RushSound без сохранения (асинхронно)"""
+        url = (
+            f"{self._api.config.API_BASE_URL}/parsers/rushsound/test"
+            f"?start_page={start_page}&end_page={end_page}"
+        )
+        return self._request(url=url, method='POST', on_success=on_success, on_failure=on_failure)
+
+    def test_rushsound_parser_sync(self, start_page=0, end_page=55):
+        """Тестовый парсинг одной случайной песни RushSound без сохранения (синхронно)"""
+        url = (
+            f"{self._api.config.API_BASE_URL}/parsers/rushsound/test"
+            f"?start_page={start_page}&end_page={end_page}"
+        )
+        try:
+            response = self._api.session.post(url, headers=self._get_headers(), timeout=45)
+            return response.json()
+        except Exception as e:
+            Logger.error(f"Ошибка тестового парсинга RushSound: {e}")
+            return {
+                "success": False,
+                "error_type": "client_network_error",
+                "error": f"Не удалось связаться с сервером API: {e}",
+            }
+
+    def reset_rushsound_parser(self, on_success=None, on_failure=None):
+        """Сброс состояния и статистики парсера RushSound"""
+        url = f"{self._api.config.API_BASE_URL}/parsers/rushsound/reset"
+        return self._request(url=url, method='POST', on_success=on_success, on_failure=on_failure)
+
+    def reset_rushsound_parser_sync(self):
+        """Сброс состояния и статистики парсера RushSound (синхронно)"""
+        url = f"{self._api.config.API_BASE_URL}/parsers/rushsound/reset"
+        try:
+            response = self._api.session.post(url, headers=self._get_headers(), timeout=15)
+            return response.json()
+        except Exception as e:
+            Logger.error(f"Ошибка сброса парсера RushSound: {e}")
             return None
 
     def get_rushsound_parser_status(self, on_success=None, on_failure=None):
