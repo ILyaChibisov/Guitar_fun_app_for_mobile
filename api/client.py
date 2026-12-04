@@ -1328,6 +1328,17 @@ class APIClient:
 
         threading.Thread(target=worker, daemon=True).start()
 
+    def get_profile_summary(self, on_success=None, on_failure=None):
+        """GET /users/me/profile-summary — полная сводка для экрана профиля."""
+        url = f"{self.config.API_BASE_URL}/users/me/profile-summary"
+        return self._request(
+            url=url,
+            method='GET',
+            on_success=on_success,
+            on_failure=on_failure,
+            include_auth=True,
+        )
+
     def is_authenticated(self):
         return self.access_token is not None and self.user_data is not None
 

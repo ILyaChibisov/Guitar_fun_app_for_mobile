@@ -233,16 +233,13 @@ class AuthLanguagePager(MDBoxLayout):
         self.right_btn.update_theme_colors()
 
 
-class StudioAuthInput(MDBoxLayout):
-    """Утопленное рэковое поле ввода с иконкой, кнопкой глаза и неоновой подсветкой при фокусе."""
+class StudioAuthInput(FloatLayout):
+    """Утопленное рэковое поле ввода, где сам TextInput занимает 100% площади рамки."""
 
     def __init__(self, hint_text="", icon_name="account-outline", password=False, on_validate=None, **kwargs):
         super().__init__(**kwargs)
-        self.orientation = "horizontal"
         self.size_hint = (1, None)
         self.height = dp(48)
-        self.padding = [dp(10), dp(4), dp(8), dp(4)]
-        self.spacing = dp(8)
         self._is_password = password
 
         with self.canvas.before:
@@ -257,27 +254,22 @@ class StudioAuthInput(MDBoxLayout):
 
         self.bind(pos=self._sync_canvas, size=self._sync_canvas)
 
-        icon_box = AnchorLayout(anchor_x="center", anchor_y="center", size_hint=(None, 1), width=dp(24))
-        self.icon_widget = MDIcon(
-            icon=icon_name,
-            font_size=sp(19),
-            halign="center",
-            valign="middle",
-            theme_text_color="Custom",
-        )
-        icon_box.add_widget(self.icon_widget)
-        self.add_widget(icon_box)
-
+        # TextInput растянут на 100% площади контейнера (никаких мёртвых зон)
         self.text_input = TextInput(
             hint_text=hint_text,
             multiline=False,
             password=password,
             size_hint=(1, 1),
+            pos_hint={"x": 0, "y": 0},
             font_size=sp(14.5),
             background_color=[0, 0, 0, 0],
             background_normal="",
             background_active="",
-            padding=[dp(2), dp(8), dp(2), dp(8)],
+            padding=[dp(42), dp(12), dp(44) if password else dp(12), dp(12)],
+            write_tab=False,
+            use_bubble=False,
+            use_handles=False,
+            allow_copy=True,
         )
         if on_validate:
             self.text_input.bind(on_text_validate=on_validate)
@@ -288,13 +280,26 @@ class StudioAuthInput(MDBoxLayout):
         )
         self.add_widget(self.text_input)
 
+        # Иконка слева как декоративный слой (не перехватывает касания)
+        self.icon_widget = MDIcon(
+            icon=icon_name,
+            font_size=sp(19),
+            halign="center",
+            valign="middle",
+            size_hint=(None, None),
+            size=(dp(24), dp(24)),
+            pos_hint={"x": 0, "center_y": 0.5},
+            theme_text_color="Custom",
+        )
+        self.add_widget(self.icon_widget)
+
         self.eye_btn = None
         if password:
             self.eye_btn = MDIconButton(
                 icon="eye-off-outline",
                 size_hint=(None, None),
-                size=(dp(32), dp(32)),
-                pos_hint={"center_y": 0.5},
+                size=(dp(34), dp(34)),
+                pos_hint={"right": 0.985, "center_y": 0.5},
                 theme_icon_color="Custom",
                 md_bg_color=[0, 0, 0, 0],
                 ripple_scale=0,
@@ -322,18 +327,21 @@ class StudioAuthInput(MDBoxLayout):
 
     def _center_text(self, *args):
         pad_y = max(0.0, (self.text_input.height - self.text_input.line_height) * 0.5)
-        self.text_input.padding = [dp(2), pad_y, dp(2), pad_y]
+        pad_r = dp(44) if self._is_password else dp(12)
+        self.text_input.padding = [dp(42), pad_y, pad_r, pad_y]
 
     def _sync_canvas(self, *args):
         self._bg_rect.pos = self.pos
         self._bg_rect.size = self.size
         self._border_line.rounded_rectangle = (self.x, self.y, self.width, self.height, dp(10))
+        self.icon_widget.pos = (self.x + dp(10), self.center_y - self.icon_widget.height * 0.5)
         self._center_text()
 
     def _toggle_password_visibility(self, *args):
         self.text_input.password = not self.text_input.password
         if self.eye_btn:
             self.eye_btn.icon = "eye-off-outline" if self.text_input.password else "eye-outline"
+        self.text_input.focus = True
 
     def _on_focus_change(self, inst, focused):
         pal = get_auth_theme_palette(settings_manager.theme)

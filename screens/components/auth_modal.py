@@ -7,10 +7,9 @@ from kivy.metrics import dp, sp
 from kivy.uix.anchorlayout import AnchorLayout
 from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.modalview import ModalView
-from kivy.uix.widget import Widget
 from kivymd.app import MDApp
 from kivymd.uix.boxlayout import MDBoxLayout
-from kivymd.uix.button import MDFlatButton, MDIconButton, MDRaisedButton
+from kivymd.uix.button import MDFlatButton, MDRaisedButton
 from kivymd.uix.dialog import MDDialog
 from kivymd.uix.label import MDLabel
 from kivymd.uix.textfield import MDTextField
@@ -76,8 +75,7 @@ class AuthModal(ModalView):
         self.card.size_hint = (1, None)
         self.card.height = dp(410)
 
-        # --- ВЕРХНЯЯ ПАНЕЛЬ: ПЕРЕКЛЮЧАТЕЛЬ 3D-ФЛАГОВ ЯЗЫКОВ И ЗАКРЫТИЕ (БЕЗ ИКОНКИ АВАТАРА) ---
-
+        # --- ВЕРХНЯЯ ПАНЕЛЬ: ПЕРЕКЛЮЧАТЕЛЬ 3D-ФЛАГОВ ЯЗЫКОВ ---
         top_bar = AnchorLayout(
             anchor_x="center",
             anchor_y="center",
@@ -186,7 +184,7 @@ class AuthModal(ModalView):
         )
         self.card.add_widget(self.forgot_btn)
 
-        # --- ПЕРЕКЛЮЧАТЕЛЬ РЕЖИМА (БЕЗ "НЕТ АККАУНТА?") ---
+        # --- ПЕРЕКЛЮЧАТЕЛЬ РЕЖИМА ---
         self.switch_btn = _LinkButton(
             text=get_text("register", "Зарегистрироваться"),
             font_size=sp(14),
@@ -206,23 +204,41 @@ class AuthModal(ModalView):
         self.update_theme_colors()
         self.update_language()
 
+    def _reset_form_fields(self):
+        """Полностью очищает поля ввода и сбрасывает режим на Вход."""
+        self._clear_error()
+        self.email_field.text = ""
+        self.username_field.text = ""
+        self.password_field.text = ""
+        self.confirm_field.text = ""
+        self.action_btn.disabled = False
+
+        if not self._is_login_mode:
+            self._is_login_mode = True
+            self.forgot_btn.opacity = 1
+            self.forgot_btn.disabled = False
+            self.forgot_btn.height = dp(24)
+
+            self.username_field.opacity = 0
+            self.username_field.disabled = True
+            self.username_field.height = 0
+
+            self.confirm_field.opacity = 0
+            self.confirm_field.disabled = True
+            self.confirm_field.height = 0
+            self.card.height = dp(410)
+
     def on_open(self):
+        self._reset_form_fields()
         self.lang_pager.sync_from_settings()
         self.update_theme_colors()
         self.update_language()
-        Clock.schedule_once(lambda dt: setattr(self.email_field.text_input, "focus", True), 0.25)
-
-    def on_touch_down(self, touch):
-        # Не даём касаниям мимо окна проваливаться на нижний экран и закрывать модалку
-        super().on_touch_down(touch)
-        return True
 
     def dismiss(self, *largs, **kwargs):
         # Разрешаем закрытие модального окна только после успешной авторизации
         if not api.is_authenticated():
             return
         super().dismiss(*largs, **kwargs)
-
 
     def _close_modal(self, *args):
         self.dismiss()
@@ -292,6 +308,7 @@ class AuthModal(ModalView):
             self.username_field.opacity = 0
             self.username_field.disabled = True
             self.username_field.height = 0
+
             self.confirm_field.opacity = 0
             self.confirm_field.disabled = True
             self.confirm_field.height = 0
@@ -300,13 +317,20 @@ class AuthModal(ModalView):
             self.forgot_btn.opacity = 0
             self.forgot_btn.disabled = True
             self.forgot_btn.height = 0
+
             self.username_field.opacity = 1
             self.username_field.disabled = False
             self.username_field.height = dp(48)
+
             self.confirm_field.opacity = 1
             self.confirm_field.disabled = False
             self.confirm_field.height = dp(48)
             new_height = dp(494)
+
+        self.email_field.text = ""
+        self.username_field.text = ""
+        self.password_field.text = ""
+        self.confirm_field.text = ""
 
         self.update_language()
         Animation(height=new_height, duration=0.2, t="out_quad").start(self.card)
@@ -327,20 +351,16 @@ class AuthModal(ModalView):
             if not username or len(username) < 3:
                 self._show_error("Логин должен быть не менее 3 символов")
                 return
-
             if not re.match(r"[^@]+@[^@]+.[^@]+", email):
                 self._show_error("Введите корректный Email")
                 return
-
             if len(password) < 6:
                 self._show_error("Пароль должен быть не менее 6 символов")
                 return
-
             confirm = self.confirm_field.text
             if password != confirm:
                 self._show_error("Пароли не совпадают")
                 return
-
             self._do_register(username, email, password)
 
     # ============ ЛОГИКА ВХОДА ============
@@ -348,6 +368,7 @@ class AuthModal(ModalView):
     def _do_login(self, username, password):
         self.action_btn.text = "Вход..."
         self.action_btn.disabled = True
+
         api.login(
             username=username,
             password=password,
@@ -362,6 +383,15 @@ class AuthModal(ModalView):
         notify.success(get_text("login_success", "Вход выполнен успешно!"))
         logger.info("✅ Вход выполнен")
 
+    def _on_user_loaded(self, user):
+        api.user_data = user
+        self._reset_form_fields()
+        if self.on_login_success_callback:
+            self.on_login_success_callback()
+        self.dismiss()
+        if self.on_close_callback:
+            self.on_close_callback()
+
     def _on_login_failure(self, req, error):
         self.action_btn.text = get_text("login", "Войти")
         self.action_btn.disabled = False
@@ -370,19 +400,12 @@ class AuthModal(ModalView):
         else:
             self._show_error("Ошибка входа. Проверьте интернет.")
 
-    def _on_user_loaded(self, user):
-        api.user_data = user
-        if self.on_login_success_callback:
-            self.on_login_success_callback()
-        self.dismiss()
-        if self.on_close_callback:
-            self.on_close_callback()
-
     # ============ ЛОГИКА РЕГИСТРАЦИИ ============
 
     def _do_register(self, username, email, password):
         self.action_btn.text = "Отправка кода..."
         self.action_btn.disabled = True
+
         api.send_verification_code(
             email=email,
             on_success=lambda res: self._on_code_sent(username, email, password),
@@ -428,9 +451,11 @@ class AuthModal(ModalView):
         if len(code) != 4:
             notify.warning("Введите 4-значный код")
             return
+
         self.code_dialog.dismiss()
         self.action_btn.text = "Создание аккаунта..."
         self.action_btn.disabled = True
+
         api.register_with_code(
             username=username,
             email=email,
@@ -469,6 +494,7 @@ class AuthModal(ModalView):
 
     def _close_on_success(self, *args):
         self.success_dialog.dismiss()
+        self._reset_form_fields()
         if self.on_login_success_callback:
             self.on_login_success_callback()
         self.dismiss()
@@ -511,6 +537,7 @@ class AuthModal(ModalView):
             if not identifier:
                 notify.warning("Введите Email или Логин")
                 return
+
             dialog.dismiss()
 
             def on_check_success(res):
@@ -518,6 +545,7 @@ class AuthModal(ModalView):
                 if not real_email:
                     notify.error("У пользователя не указан Email")
                     return
+
                 api.send_verification_code(
                     email=real_email,
                     on_success=lambda r: self._on_reset_code_sent(real_email),
@@ -625,4 +653,4 @@ class AuthModal(ModalView):
         dialog.open()
 
     def on_dismiss(self):
-        pass
+        self._reset_form_fields()
