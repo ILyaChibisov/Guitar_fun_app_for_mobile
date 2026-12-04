@@ -37,6 +37,21 @@ except ImportError:
 
 logger = screen_logger("AdminStatsScreen")
 
+SOURCE_DISPLAY_NAMES = {
+    "amdm.ru": "AmDm",
+    "mytabs.ru": "MyTabs",
+    "akkords.pro": "AkkordsPro",
+    "accord.pro": "AkkordsPro",
+    "akkordus.ru": "Akkordus",
+    "muzland.ru": "Muzland",
+    "chordie.com": "Chordie",
+    "5lad.net": "5Lad",
+    "varnava.org": "Domhve",
+    "domhve": "Domhve",
+    "akkordov.net": "Akkordov",
+    "rush-sound.ru": "Akkordov",
+}
+
 
 def _calc_pct(part, total):
     try:
@@ -348,6 +363,29 @@ class AdminStatsScreen(MDScreen):
         self.tabs_well.set_tabs("Загрузка...", [])
         self.paginated_well.set_cards("Загрузка...", [])
 
+    def _format_source_name(self, raw_domain: str) -> str:
+        source_display_names = {
+            "amdm.ru": "AmDm",
+            "mytabs.ru": "MyTabs",
+            "akkords.pro": "AkkordsPro",
+            "accord.pro": "AkkordsPro",
+            "akkordus.ru": "Akkordus",
+            "muzland.ru": "Muzland",
+            "chordie.com": "Chordie",
+            "5lad.net": "5Lad",
+            "varnava.org": "Domhve",
+            "domhve": "Domhve",
+            "akkordov.net": "Akkordov",
+            "rush-sound.ru": "Akkordov",
+        }
+        clean = (raw_domain or "").strip().lower()
+        if clean.startswith("www."):
+            clean = clean[4:]
+        if clean in source_display_names:
+            return source_display_names[clean]
+        base = clean.split(".")[0] if "." in clean else clean
+        return base.capitalize() if base else "Прочее"
+
     def _render_category(self, cat_id):
         data = self.cache.get(cat_id) or {}
 
@@ -362,7 +400,7 @@ class AdminStatsScreen(MDScreen):
                 cnt = int(src.get("songs_count", 0) or 0)
                 source_cards.append(
                     (
-                        src.get("domain", ""),
+                        self._format_source_name(src.get("domain", "")),
                         _format_int(cnt),
                         cnt > 0,
                         _calc_pct(cnt, total_songs),
