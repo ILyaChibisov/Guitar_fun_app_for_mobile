@@ -474,7 +474,7 @@ class ParserClient:
     def test_akkordus_parser(self, on_success=None, on_failure=None):
         """Тестовый парсинг одной песни Akkordus без сохранения (асинхронно)"""
         url = f"{self._api.config.API_BASE_URL}/parsers/akkordus/test"
-        return self._request(url=url, method='POST', on_success=on_success, on_failure=on_failure)
+        return self._request(url=url, method='POST', data={}, on_success=on_success, on_failure=on_failure)
 
     def test_akkordus_parser_sync(self):
         """Тестовый парсинг одной песни Akkordus без сохранения (синхронно)"""
@@ -580,7 +580,7 @@ class ParserClient:
     def test_muzland_parser(self, on_success=None, on_failure=None):
         """Тестовый парсинг одной песни Muzland без сохранения (асинхронно)"""
         url = f"{self._api.config.API_BASE_URL}/parsers/muzland/test"
-        return self._request(url=url, method='POST', on_success=on_success, on_failure=on_failure)
+        return self._request(url=url, method='POST', data={}, on_success=on_success, on_failure=on_failure)
 
     def test_muzland_parser_sync(self):
         """Тестовый парсинг одной песни Muzland без сохранения (синхронно)"""
