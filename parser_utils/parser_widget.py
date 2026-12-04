@@ -993,9 +993,10 @@ class ParserDoubleRackPanel(MDBoxLayout):
         super().__init__(**kwargs)
         self.orientation = "vertical"
         self.size_hint = (1, None)
-        self.height = dp(178)
+        self.height = dp(162)
         self.padding = [dp(20), dp(10), dp(20), dp(10)]
         self.spacing = dp(8)
+
 
         if ParserDoubleRackPanel._textures is None:
             def _load(b64_str):

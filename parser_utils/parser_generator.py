@@ -197,11 +197,11 @@ def generate_triple_rack_box_png(theme="dark"):
 
 def generate_double_rack_box_png(theme="dark"):
     """
-    Двойная студийная рэковая стойка (960x322) для парсеров без выбора диапазона (AccordPro):
-      1) Триггер-пэды управления: y = 18..148 (высота 130)
-      2) Единое LED-табло статистики (4 секции): y = 164..304 (высота 140)
+    Двойная студийная рэковая стойка (960x324) для парсеров без выбора диапазона (AccordPro / Akkordus):
+      1) Триггер-пэды управления (4 кнопки): y = 18..154 (высота 136)
+      2) Единое LED-табло статистики (4 секции с 3 перегородками): y = 168..306 (высота 138)
     """
-    W, H = 960, 322
+    W, H = 960, 324
     light_theme = theme == "light"
     canvas, (x1, y1, x2, y2) = _create_base_plate(W, H, radius=30, light_theme=light_theme)
 
@@ -210,8 +210,8 @@ def generate_double_rack_box_png(theme="dark"):
     bay_r = 20
 
     bay_specs = [
-        ((bx1, 18, bx2, 148), 1, True),
-        ((bx1, 164, bx2, 304), 3, False),
+        ((bx1, 18, bx2, 154), 0, True),
+        ((bx1, 168, bx2, 306), 3, False),
     ]
 
     bays_norm = []
@@ -241,6 +241,7 @@ def generate_double_rack_box_png(theme="dark"):
         "bay_radius_norm": round(bay_r / H, 4),
     }
     return canvas, meta
+
 
 
 def generate_rack_box_png(W, H, theme="dark", bay_pad_x=38, bay_pad_y=14, radius=28, dividers=0):
