@@ -854,16 +854,31 @@ class ParserClient:
 
     # ============ МЕТОДЫ ДЛЯ ПАРСЕРА DOMHVE ============
 
-    def start_domhve_parser(self, start_song, end_song, on_success=None, on_failure=None):
+    def start_domhve_parser(
+            self,
+            start_group: int = 0,
+            end_group: int = 999999,
+            retry_failed: bool = False,
+            on_success=None,
+            on_failure=None,
+    ):
         """Запустить парсер Domhve"""
         url = f"{self._api.config.API_BASE_URL}/parsers/domhve/start"
-        data = {"start_song": start_song, "end_song": end_song}
+        data = {
+            "start_group": start_group,
+            "end_group": end_group,
+            "retry_failed": retry_failed,
+        }
         return self._request(url=url, method='POST', data=data, on_success=on_success, on_failure=on_failure)
 
-    def start_domhve_parser_sync(self, start_song, end_song):
+    def start_domhve_parser_sync(self, start_group: int = 0, end_group: int = 999999, retry_failed: bool = False):
         """Запустить парсер Domhve (синхронно)"""
         url = f"{self._api.config.API_BASE_URL}/parsers/domhve/start"
-        data = {"start_song": start_song, "end_song": end_song}
+        data = {
+            "start_group": start_group,
+            "end_group": end_group,
+            "retry_failed": retry_failed,
+        }
         try:
             response = self._api.session.post(url, json=data, headers=self._get_headers(), timeout=30)
             response.raise_for_status()
@@ -888,14 +903,48 @@ class ParserClient:
             Logger.error(f"Ошибка остановки парсера Domhve: {e}")
             return None
 
-    def get_domhve_parser_status(self, on_success=None, on_failure=None):
+    def test_domhve_parser(self, on_success=None, on_failure=None):
+        """Тестовый парсинг одной песни Domhve без сохранения (асинхронно)"""
+        url = f"{self._api.config.API_BASE_URL}/parsers/domhve/test"
+        return self._request(url=url, method='POST', on_success=on_success, on_failure=on_failure)
+
+    def test_domhve_parser_sync(self):
+        """Тестовый парсинг одной песни Domhve без сохранения (синхронно)"""
+        url = f"{self._api.config.API_BASE_URL}/parsers/domhve/test"
+        try:
+            response = self._api.session.post(url, headers=self._get_headers(), timeout=45)
+            return response.json()
+        except Exception as e:
+            Logger.error(f"Ошибка тестового парсинга Domhve: {e}")
+            return {
+                "success": False,
+                "error": "CLIENT_NETWORK_ERROR",
+                "message": f"Не удалось связаться с сервером API: {e}",
+            }
+
+    def reset_domhve_parser(self, on_success=None, on_failure=None):
+        """Сброс состояния и статистики парсера Domhve"""
+        url = f"{self._api.config.API_BASE_URL}/parsers/domhve/reset"
+        return self._request(url=url, method='POST', on_success=on_success, on_failure=on_failure)
+
+    def reset_domhve_parser_sync(self):
+        """Сброс состояния и статистики парсера Domhve (синхронно)"""
+        url = f"{self._api.config.API_BASE_URL}/parsers/domhve/reset"
+        try:
+            response = self._api.session.post(url, headers=self._get_headers(), timeout=15)
+            return response.json()
+        except Exception as e:
+            Logger.error(f"Ошибка сброса парсера Domhve: {e}")
+            return None
+
+    def get_domhve_parser_status(self, tail: int = 30, on_success=None, on_failure=None):
         """Получить статус парсера Domhve"""
-        url = f"{self._api.config.API_BASE_URL}/parsers/domhve/status"
+        url = f"{self._api.config.API_BASE_URL}/parsers/domhve/status?tail={tail}"
         return self._request(url=url, method='GET', on_success=on_success, on_failure=on_failure)
 
-    def get_domhve_parser_status_sync(self):
+    def get_domhve_parser_status_sync(self, tail: int = 30):
         """Получить статус парсера Domhve (синхронно)"""
-        url = f"{self._api.config.API_BASE_URL}/parsers/domhve/status"
+        url = f"{self._api.config.API_BASE_URL}/parsers/domhve/status?tail={tail}"
         try:
             response = self._api.session.get(url, headers=self._get_headers(), timeout=10)
             response.raise_for_status()
@@ -904,7 +953,7 @@ class ParserClient:
             Logger.error(f"Ошибка получения статуса парсера Domhve: {e}")
             return None
 
-    def get_domhve_recent_songs(self, limit=10, on_success=None, on_failure=None):
+    def get_domhve_recent_songs(self, limit: int = 20, on_success=None, on_failure=None):
         """Получить последние песни из Domhve"""
         url = f"{self._api.config.API_BASE_URL}/parsers/domhve/recent?limit={limit}"
         return self._request(url=url, method='GET', on_success=on_success, on_failure=on_failure)
