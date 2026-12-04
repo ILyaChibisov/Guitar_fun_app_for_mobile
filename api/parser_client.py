@@ -528,16 +528,31 @@ class ParserClient:
 
     # ============ МЕТОДЫ ДЛЯ ПАРСЕРА MUZLAND ============
 
-    def start_muzland_parser(self, start_group, end_group, on_success=None, on_failure=None):
+    def start_muzland_parser(
+            self,
+            start_group: int = 0,
+            end_group: int = 999999,
+            retry_failed: bool = False,
+            on_success=None,
+            on_failure=None,
+    ):
         """Запустить парсер Muzland"""
         url = f"{self._api.config.API_BASE_URL}/parsers/muzland/start"
-        data = {"start_group": start_group, "end_group": end_group}
+        data = {
+            "start_group": start_group,
+            "end_group": end_group,
+            "retry_failed": retry_failed,
+        }
         return self._request(url=url, method='POST', data=data, on_success=on_success, on_failure=on_failure)
 
-    def start_muzland_parser_sync(self, start_group, end_group):
+    def start_muzland_parser_sync(self, start_group: int = 0, end_group: int = 999999, retry_failed: bool = False):
         """Запустить парсер Muzland (синхронно)"""
         url = f"{self._api.config.API_BASE_URL}/parsers/muzland/start"
-        data = {"start_group": start_group, "end_group": end_group}
+        data = {
+            "start_group": start_group,
+            "end_group": end_group,
+            "retry_failed": retry_failed,
+        }
         try:
             response = self._api.session.post(url, json=data, headers=self._get_headers(), timeout=30)
             response.raise_for_status()
@@ -562,14 +577,48 @@ class ParserClient:
             Logger.error(f"Ошибка остановки парсера Muzland: {e}")
             return None
 
-    def get_muzland_parser_status(self, on_success=None, on_failure=None):
+    def test_muzland_parser(self, on_success=None, on_failure=None):
+        """Тестовый парсинг одной песни Muzland без сохранения (асинхронно)"""
+        url = f"{self._api.config.API_BASE_URL}/parsers/muzland/test"
+        return self._request(url=url, method='POST', on_success=on_success, on_failure=on_failure)
+
+    def test_muzland_parser_sync(self):
+        """Тестовый парсинг одной песни Muzland без сохранения (синхронно)"""
+        url = f"{self._api.config.API_BASE_URL}/parsers/muzland/test"
+        try:
+            response = self._api.session.post(url, headers=self._get_headers(), timeout=45)
+            return response.json()
+        except Exception as e:
+            Logger.error(f"Ошибка тестового парсинга Muzland: {e}")
+            return {
+                "success": False,
+                "error": "CLIENT_NETWORK_ERROR",
+                "message": f"Не удалось связаться с сервером API: {e}",
+            }
+
+    def reset_muzland_parser(self, on_success=None, on_failure=None):
+        """Сброс состояния и статистики парсера Muzland"""
+        url = f"{self._api.config.API_BASE_URL}/parsers/muzland/reset"
+        return self._request(url=url, method='POST', on_success=on_success, on_failure=on_failure)
+
+    def reset_muzland_parser_sync(self):
+        """Сброс состояния и статистики парсера Muzland (синхронно)"""
+        url = f"{self._api.config.API_BASE_URL}/parsers/muzland/reset"
+        try:
+            response = self._api.session.post(url, headers=self._get_headers(), timeout=15)
+            return response.json()
+        except Exception as e:
+            Logger.error(f"Ошибка сброса парсера Muzland: {e}")
+            return None
+
+    def get_muzland_parser_status(self, tail: int = 30, on_success=None, on_failure=None):
         """Получить статус парсера Muzland"""
-        url = f"{self._api.config.API_BASE_URL}/parsers/muzland/status"
+        url = f"{self._api.config.API_BASE_URL}/parsers/muzland/status?tail={tail}"
         return self._request(url=url, method='GET', on_success=on_success, on_failure=on_failure)
 
-    def get_muzland_parser_status_sync(self):
+    def get_muzland_parser_status_sync(self, tail: int = 30):
         """Получить статус парсера Muzland (синхронно)"""
-        url = f"{self._api.config.API_BASE_URL}/parsers/muzland/status"
+        url = f"{self._api.config.API_BASE_URL}/parsers/muzland/status?tail={tail}"
         try:
             response = self._api.session.get(url, headers=self._get_headers(), timeout=10)
             response.raise_for_status()
@@ -578,7 +627,7 @@ class ParserClient:
             Logger.error(f"Ошибка получения статуса парсера Muzland: {e}")
             return None
 
-    def get_muzland_recent_songs(self, limit=10, on_success=None, on_failure=None):
+    def get_muzland_recent_songs(self, limit: int = 20, on_success=None, on_failure=None):
         """Получить последние песни из Muzland"""
         url = f"{self._api.config.API_BASE_URL}/parsers/muzland/recent?limit={limit}"
         return self._request(url=url, method='GET', on_success=on_success, on_failure=on_failure)
