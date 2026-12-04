@@ -1,331 +1,179 @@
 # screens/parsers_screens/fivelad_parser_screen.py
 """
-Экран управления парсером 5Lad.Net - переведён на BaseParserScreen
+Экран управления парсером 5Lad.Net в едином студийном рэковом стиле GuitarFans.
 """
+import re
+
 from kivy.clock import Clock
 from kivy.metrics import dp, sp
-from kivy.core.image import Image as CoreImage
-from kivy.uix.image import Image
-from kivy.uix.widget import Widget
-from kivy.uix.boxlayout import BoxLayout
-from io import BytesIO
+from kivymd.uix.boxlayout import MDBoxLayout
+from kivymd.uix.label import MDLabel
 
-from utils.kivy_imports import (
-    MDBoxLayout, MDLabel, MDCard,
-    MDScrollView, MDRaisedButton
-)
-
-from config.theme import theme
-from config.logger_config import screen_logger
-from config.layout_config import layout_config
-from utils.notifications import notify
 from api import parser_client
+from api.client import api
+from config.layout_config import layout_config
+from config.logger_config import screen_logger
+from parser_utils.parser_widget import (
+    ParserDoubleRackPanel,
+    StudioParserPad,
+    StudioParserStatsRow,
+    StudioRecentSongCard,
+    TestSongResultCard,
+    get_parser_palette,
+)
+from state.settings_state import settings_state
+from utils.notifications import notify
 from .base_parser_screen import BaseParserScreen
 
-logger = screen_logger('FiveLadParserScreen')
-
-try:
-    from data import load_asset_as_bytes
-    HAS_ASSETS = True
-except ImportError:
-    HAS_ASSETS = False
-    def load_asset_as_bytes(name):
-        return None
-
-
-class FiveLadStatCard(MDCard):
-    def __init__(self, title, value, color, **kwargs):
-        super().__init__(**kwargs)
-        self.orientation = 'vertical'
-        self.size_hint = (0.23, None)
-        self.height = dp(70)
-        self.padding = dp(8)
-        self.spacing = dp(2)
-        self.radius = [12]
-        self.elevation = 2
-        self.md_bg_color = [color[0], color[1], color[2], 0.12]
-        self.line_color = [color[0], color[1], color[2], 0.4]
-        self.line_width = 1
-
-        self.value_label = MDLabel(
-            text=str(value), font_size=sp(28), bold=True, halign="center",
-            size_hint_y=None, height=dp(36), theme_text_color="Custom",
-            text_color=[color[0], color[1], color[2], 1]
-        )
-        self.title_label = MDLabel(
-            text=title, font_size=sp(9), halign="center",
-            size_hint_y=None, height=dp(20), theme_text_color="Custom",
-            text_color=[1, 1, 1, 0.6]
-        )
-        self.add_widget(self.value_label)
-        self.add_widget(self.title_label)
-
-    def update_value(self, value):
-        self.value_label.text = str(value)
-
-
-class FiveLadRecentSongCard(MDCard):
-    def __init__(self, song_data=None, icon_data=None, **kwargs):
-        super().__init__(**kwargs)
-        self.orientation = 'horizontal'
-        self.size_hint = (1, None)
-        self.height = dp(75)
-        self.padding = [dp(12), dp(8), dp(12), dp(8)]
-        self.spacing = dp(10)
-        self.radius = [12]
-        self.elevation = 2
-        self.line_width = 1
-        self.song_data = song_data or {}
-        self.icon_data = icon_data
-        self.update_content()
-
-    def update_content(self, song_data=None):
-        if song_data:
-            self.song_data = song_data
-        self.clear_widgets()
-
-        filename = self.song_data.get('filename', '')
-        status = self.song_data.get('status', 'unknown')
-
-        if not filename:
-            empty_label = MDLabel(
-                text="Нет загруженных песен", halign="center",
-                font_size=sp(12), theme_text_color="Custom",
-                text_color=[0.5, 0.5, 0.5, 0.7]
-            )
-            self.add_widget(empty_label)
-            return
-
-        if status == 'new':
-            bg_color = [0.2, 0.7, 0.2, 0.2]
-            line_color = [0.2, 0.8, 0.2, 0.8]
-            status_text = "НОВАЯ"
-        elif status == 'duplicate':
-            bg_color = [0.8, 0.6, 0.1, 0.2]
-            line_color = [0.9, 0.7, 0.2, 0.8]
-            status_text = "ДУБЛИКАТ"
-        elif status == 'error':
-            bg_color = [0.8, 0.2, 0.2, 0.2]
-            line_color = [0.9, 0.3, 0.3, 0.8]
-            status_text = "ОШИБКА"
-        else:
-            bg_color = [0.3, 0.3, 0.3, 0.2]
-            line_color = [0.5, 0.5, 0.5, 0.8]
-            status_text = "ОЖИДАНИЕ"
-
-        self.md_bg_color = bg_color
-        self.line_color = line_color
-
-        icon_image = Image(
-            size_hint=(None, None), size=(dp(32), dp(32)),
-            pos_hint={'center_y': 0.5}, allow_stretch=True, keep_ratio=True
-        )
-        if self.icon_data:
-            try:
-                img = CoreImage(BytesIO(self.icon_data), ext="png")
-                icon_image.texture = img.texture
-            except:
-                pass
-
-        name = filename.replace('.txt', '')
-        if len(name) > 35:
-            name = name[:32] + "..."
-
-        name_label = MDLabel(
-            text=name, font_size=sp(13), bold=True, size_hint_x=1,
-            theme_text_color="Custom", text_color=[1, 1, 1, 0.95], valign="middle"
-        )
-        status_label = MDLabel(
-            text=status_text, font_size=sp(10), size_hint_x=None, width=dp(70),
-            halign="center", bold=True, theme_text_color="Custom",
-            text_color=line_color, valign="middle"
-        )
-
-        self.add_widget(icon_image)
-        self.add_widget(name_label)
-        self.add_widget(status_label)
+logger = screen_logger("FiveLadParserScreen")
 
 
 class FiveLadParserScreen(BaseParserScreen):
+    """Экран управления парсером 5LAD.NET."""
+
     def __init__(self, **kwargs):
+        kwargs.setdefault("name", "fivelad_parser")
         super().__init__(**kwargs)
-        self.name = 'fivelad_parser'
         self.update_event = None
         self.is_on_screen = False
         self.last_song = None
-        self.song_icon_data = None
-        self.load_icon()
+        self._is_testing = False
+        self._test_status_mode = None  # None | 'passed' | 'failed'
+
+        self.double_panel = None
+        self.start_btn = None
+        self.stop_btn = None
+        self.test_btn = None
+        self.reset_btn = None
+        self.stats_box = None
+        self.recent_card = None
+        self.status_label = None
+        self.result_container = None
+        self.test_card = None
+
         self.init_ui()
-        logger.info('Экран 5Lad парсера создан (BaseParserScreen)')
-
-    def load_icon(self):
-        if HAS_ASSETS:
-            try:
-                self.song_icon_data = load_asset_as_bytes('song_png')
-            except Exception as e:
-                logger.error(f"Ошибка загрузки иконки: {e}")
-
-    def exit_to_admin(self, *args):
-        try:
-            self.manager.current = 'admin'
-            logger.info("Возврат в админ панель")
-        except Exception as e:
-            logger.error(f"Ошибка возврата: {e}")
-            notify.error("Ошибка возврата")
+        logger.info("Экран 5Lad парсера создан в студийном дизайне")
 
     def init_ui(self):
+        pad_val = layout_config.get_content_padding()
+        side_pad = pad_val[0] if isinstance(pad_val, (list, tuple)) else pad_val
+
         content = MDBoxLayout(
-            orientation='vertical',
-            spacing=dp(12),
-            size_hint_y=None,
-            adaptive_height=True,
-            padding=[dp(16), dp(0), dp(16), dp(0)]
-        )
-
-        # Заголовок
-        title_card = MDCard(
-            orientation='vertical',
-            size_hint=(1, None),
-            height=dp(65),
-            padding=[dp(16), dp(8), dp(16), dp(8)],
-            radius=[16, 16, 16, 16],
-            md_bg_color=[0.15, 0.25, 0.35, 0.5],
-            elevation=0
-        )
-        title_label = MDLabel(
-            text="5LAD ПАРСЕР", font_size=sp(22), halign="center",
-            bold=True, theme_text_color="Custom", text_color=[0.8, 0.6, 0.2, 1]
-        )
-        subtitle_label = MDLabel(
-            text="загрузка аккордов с 5lad.net", font_size=sp(11),
-            halign="center", theme_text_color="Custom", text_color=[1, 1, 1, 0.5]
-        )
-        title_card.add_widget(title_label)
-        title_card.add_widget(subtitle_label)
-        content.add_widget(title_card)
-
-        # Информационная карточка
-        info_card = MDCard(
-            orientation='vertical',
-            size_hint=(1, None),
-            height=dp(100),
-            padding=[dp(16), dp(12), dp(16), dp(12)],
+            orientation="vertical",
             spacing=dp(8),
-            radius=[16],
-            md_bg_color=[0, 0, 0, 0.2],
-            elevation=0
+            size_hint=(1, 1),
+            padding=[side_pad, dp(8), side_pad, dp(10)],
         )
-        info_text = MDLabel(
-            text="Парсер загружает все группы подряд\nот начала до конца. Для остановки\nиспользуйте кнопку ОСТАНОВИТЬ",
-            font_size=sp(12), halign="center", theme_text_color="Custom",
-            text_color=[1, 1, 1, 0.7]
-        )
-        info_card.add_widget(info_text)
-        content.add_widget(info_card)
 
-        # Кнопки управления
-        buttons_card = MDCard(
-            orientation='vertical',
+        # Двойная рэковая стойка:
+        # 1) 4 триггер-пэда управления (Play / Stop / Тест / Сброс)
+        # 2) LED-табло статистики (ВСЕГО | НОВЫЕ | ПОВТОР | ОШИБКИ)
+        self.double_panel = ParserDoubleRackPanel()
+        self.double_panel.height = dp(166)
+
+        sec1 = MDBoxLayout(
+            orientation="horizontal",
             size_hint=(1, None),
-            height=dp(85),
-            padding=[dp(12), dp(8), dp(12), dp(8)],
-            radius=[12],
-            md_bg_color=[0, 0, 0, 0.2],
-            elevation=0
+            height=dp(66),
+            padding=[dp(4), dp(4), dp(4), dp(4)],
+            spacing=dp(6),
         )
-        buttons_layout = MDBoxLayout(orientation='horizontal', spacing=dp(8), size_hint_y=None, height=dp(48))
-
-        self.start_btn = MDRaisedButton(
-            text="ЗАПУСТИТЬ", size_hint_x=0.45,
-            md_bg_color=[0.2, 0.6, 0.2, 1], font_size=sp(13)
+        self.start_btn = StudioParserPad(
+            role="start",
+            on_release=self.start_parser,
         )
-        self.start_btn.bind(on_release=self.start_parser)
-
-        self.stop_btn = MDRaisedButton(
-            text="ОСТАНОВИТЬ", size_hint_x=0.45,
-            disabled=True, md_bg_color=[0.6, 0.2, 0.2, 1], font_size=sp(13)
+        self.stop_btn = StudioParserPad(
+            role="stop",
+            on_release=self.stop_parser,
+            disabled=True,
         )
-        self.stop_btn.bind(on_release=self.stop_parser)
-
-        self.exit_btn = MDRaisedButton(
-            text="ВЫХОД", size_hint_x=0.45,
-            md_bg_color=[0.4, 0.4, 0.8, 1], font_size=sp(13)
+        self.test_btn = StudioParserPad(
+            role="test",
+            on_release=self.test_parser,
         )
-        self.exit_btn.bind(on_release=self.exit_to_admin)
+        self.reset_btn = StudioParserPad(
+            role="reset",
+            on_release=self.reset_parser,
+        )
+        sec1.add_widget(self.start_btn)
+        sec1.add_widget(self.stop_btn)
+        sec1.add_widget(self.test_btn)
+        sec1.add_widget(self.reset_btn)
+        self.double_panel.add_widget(sec1)
 
-        buttons_layout.add_widget(self.start_btn)
-        buttons_layout.add_widget(self.stop_btn)
-        buttons_layout.add_widget(self.exit_btn)
-        buttons_card.add_widget(buttons_layout)
-        content.add_widget(buttons_card)
+        self.stats_box = StudioParserStatsRow()
+        self.double_panel.add_widget(self.stats_box)
 
-        # Статистика
-        stats_grid = MDBoxLayout(orientation='horizontal', spacing=dp(8), size_hint_y=None, height=dp(85))
-        self.total_card = FiveLadStatCard("ВСЕГО", 0, [0.4, 0.7, 0.9])
-        self.new_card = FiveLadStatCard("НОВЫЕ", 0, [0.3, 0.8, 0.3])
-        self.dup_card = FiveLadStatCard("ПОВТОР", 0, [0.9, 0.7, 0.2])
-        self.err_card = FiveLadStatCard("ОШИБКИ", 0, [0.9, 0.4, 0.4])
-        stats_grid.add_widget(self.total_card)
-        stats_grid.add_widget(self.new_card)
-        stats_grid.add_widget(self.dup_card)
-        stats_grid.add_widget(self.err_card)
-        content.add_widget(stats_grid)
+        content.add_widget(self.double_panel)
 
-        # Последняя песня
-        self.last_song_container = MDBoxLayout(orientation='vertical', size_hint_y=None, height=dp(0))
-        content.add_widget(self.last_song_container)
+        # Кликабельная карточка последней загруженной песни (скрыта до появления первой песни)
+        self.recent_card = StudioRecentSongCard(on_click=self._on_recent_song_click)
+        self.recent_card.opacity = 0
+        self.recent_card.height = 0
+        content.add_widget(self.recent_card)
 
-        # Статус
+        # Строка статуса
         self.status_label = MDLabel(
-            text="Готов к работе", halign="center", size_hint_y=None,
-            height=dp(35), font_size=sp(11), theme_text_color="Custom",
-            text_color=[1, 1, 1, 0.7]
+            text="ПАРСЕР ОСТАНОВЛЕН",
+            halign="center",
+            valign="middle",
+            size_hint_y=None,
+            height=dp(22),
+            font_size=sp(12.5),
+            bold=True,
+            theme_text_color="Custom",
         )
         content.add_widget(self.status_label)
 
-        self.build_ui(content, scroll=True)
+        # Контейнер под карточкой парсера — растягивается до самого BottomNav с отступом снизу
+        self.result_container = MDBoxLayout(
+            orientation="vertical",
+            size_hint=(1, 1),
+        )
+        content.add_widget(self.result_container)
 
-    def _is_real_song(self, filename, status):
-        if status not in ['new', 'duplicate', 'error']:
-            return False
-        if not filename:
-            return False
-        service_patterns = [
-            'Группа:', 'Обработка', 'Найдено', 'Запуск',
-            'Завершение', 'Получение', 'Поиск файлов', 'Удаление файлов'
-        ]
-        filename_lower = filename.lower()
-        for pattern in service_patterns:
-            if pattern.lower() in filename_lower:
-                return False
-        if ' - ' in filename or filename.endswith('.txt'):
-            if len(filename) > 5:
-                return True
-        return False
+        self.build_ui(content, scroll=False)
+        self.update_theme_colors()
 
-    def _update_last_song_display(self, last_song):
-        if not last_song:
-            if self.last_song_container.height != 0:
-                self.last_song_container.height = dp(0)
-                self.last_song_container.clear_widgets()
-                self.last_song = None
-            return
+    def _hide_test_card(self):
+        self._test_status_mode = None
+        if self.test_card is not None:
+            self.result_container.clear_widgets()
+            self.test_card = None
 
-        filename = last_song.get('filename', '')
-        status = last_song.get('status', 'unknown')
+    def _show_test_card(self) -> TestSongResultCard:
+        if self.test_card is None:
+            self.test_card = TestSongResultCard()
+            self.result_container.add_widget(self.test_card)
+        return self.test_card
 
-        if self._is_real_song(filename, status):
-            if self.last_song != filename:
-                self.last_song = filename
-                self.last_song_container.clear_widgets()
-                self.last_song_container.height = dp(85)
-                song_card = FiveLadRecentSongCard(song_data=last_song, icon_data=self.song_icon_data)
-                self.last_song_container.add_widget(song_card)
-        else:
-            if self.last_song_container.height != 0:
-                self.last_song_container.height = dp(0)
-                self.last_song_container.clear_widgets()
-                self.last_song = None
+    def update_theme_colors(self):
+        pal = get_parser_palette(settings_state.theme)
+        if self.double_panel:
+            self.double_panel.update_theme_colors()
+        if self.start_btn:
+            self.start_btn.update_theme_colors()
+        if self.stop_btn:
+            self.stop_btn.update_theme_colors()
+        if self.test_btn:
+            self.test_btn.update_theme_colors()
+        if self.reset_btn:
+            self.reset_btn.update_theme_colors()
+        if self.stats_box:
+            self.stats_box.update_theme_colors()
+        if self.recent_card:
+            self.recent_card.update_theme_colors()
+        if self.test_card:
+            self.test_card.update_theme_colors()
+        if self.status_label:
+            if self._test_status_mode == "passed":
+                self.status_label.text_color = pal["accent"]
+            elif self._test_status_mode == "failed":
+                self.status_label.text_color = [0.95, 0.34, 0.36, 1.0]
+            else:
+                self.status_label.text_color = pal["text_secondary"]
+
+    # ============ ОПРОС СТАТУСА ============
 
     def start_auto_update(self):
         if not self.is_on_screen:
@@ -347,65 +195,231 @@ class FiveLadParserScreen(BaseParserScreen):
     def _fetch_status(self):
         try:
             result = parser_client.get_fivelad_parser_status_sync()
-            if result and result.get('success'):
-                data = result.get('data', result)
-                is_running = data.get('is_running', False)
+            if isinstance(result, dict):
+                data = result.get("data", result)
+                is_running = bool(data.get("is_running", False))
+                pal = get_parser_palette(settings_state.theme)
 
                 if is_running:
+                    self._test_status_mode = None
                     self.start_btn.disabled = True
-                    self.start_btn.md_bg_color = [0.3, 0.3, 0.3, 1]
                     self.stop_btn.disabled = False
-                    self.status_label.text = "ПАРСЕР АКТИВЕН"
-                    self.status_label.text_color = [0.3, 0.8, 0.3, 1]
+                    self.test_btn.disabled = True
+                    self.reset_btn.disabled = True
+                    self.status_label.text = data.get("status_message") or "ПАРСЕР АКТИВЕН"
+                    self.status_label.text_color = pal["accent"]
                 else:
-                    self.start_btn.disabled = False
-                    self.start_btn.md_bg_color = [0.2, 0.6, 0.2, 1]
+                    self.start_btn.disabled = self._is_testing
                     self.stop_btn.disabled = True
-                    self.status_label.text = "ПАРСЕР ОСТАНОВЛЕН"
-                    self.status_label.text_color = [0.6, 0.6, 0.6, 1]
+                    self.test_btn.disabled = self._is_testing
+                    self.reset_btn.disabled = self._is_testing
+                    if self._is_testing:
+                        self.status_label.text = "ТЕСТОВЫЙ ПАРСИНГ..."
+                        self.status_label.text_color = [0.24, 0.72, 0.98, 1.0]
+                    elif self._test_status_mode == "passed":
+                        self.status_label.text = "ТЕСТ ПРОЙДЕН"
+                        self.status_label.text_color = pal["accent"]
+                    elif self._test_status_mode == "failed":
+                        self.status_label.text = "ТЕСТ НЕ ПРОЙДЕН"
+                        self.status_label.text_color = [0.95, 0.34, 0.36, 1.0]
+                    else:
+                        self.status_label.text = data.get("status_message") or "ПАРСЕР ОСТАНОВЛЕН"
+                        self.status_label.text_color = pal["text_secondary"]
 
-                stats = data.get('stats', {})
-                self.total_card.update_value(stats.get('total_songs', 0))
-                self.new_card.update_value(stats.get('new_songs', 0))
-                self.dup_card.update_value(stats.get('duplicates', 0))
-                self.err_card.update_value(stats.get('errors', 0))
+                stats = data.get("stats") or {}
+                total_val = stats.get("total", stats.get("total_songs", 0))
+                new_val = stats.get("loaded", stats.get("new_songs", 0))
+                dup_val = stats.get("duplicates", 0)
+                err_val = stats.get("errors", 0)
+                self.stats_box.update_stats(
+                    total=total_val,
+                    new=new_val,
+                    dup=dup_val,
+                    err=err_val,
+                )
 
-                last_song = data.get('last_song', {})
-                self._update_last_song_display(last_song)
-
+                last_song = data.get("last_song")
+                song_name = (
+                    (last_song.get("title") or last_song.get("filename"))
+                    if isinstance(last_song, dict)
+                    else None
+                )
+                if song_name and self.test_card is None:
+                    raw_status = last_song.get("status", "loaded")
+                    badge_status = "new" if raw_status == "loaded" else raw_status
+                    self.recent_card.opacity = 1
+                    self.recent_card.height = dp(64)
+                    song_key = (
+                        last_song.get("song_id"),
+                        song_name,
+                        badge_status,
+                    )
+                    if self.last_song != song_key:
+                        self.last_song = song_key
+                        self.recent_card.update_song({
+                            "filename": song_name,
+                            "status": badge_status,
+                            "song_id": last_song.get("song_id"),
+                            "url": last_song.get("url"),
+                        })
+                elif self.recent_card.height != 0:
+                    self.recent_card.opacity = 0
+                    self.recent_card.height = 0
+                    self.last_song = None
         except Exception as e:
-            print(f"DEBUG: Error in _fetch_status - {e}")
+            logger.debug(f"Error in _fetch_status: {e}")
+
+    def _on_recent_song_click(self, song_data):
+        if not song_data:
+            return
+        raw_name = song_data.get("filename", "").replace(".txt", "")
+        clean_name = re.sub(r"\sподбор\d+\s$", "", raw_name, flags=re.IGNORECASE).strip()
+        if " - " in clean_name:
+            artist, title = [p.strip() for p in clean_name.split(" - ", 1)]
+        else:
+            artist, title = "", clean_name
+        song_id = song_data.get("song_id")
+        if not song_id and clean_name:
+            res = api.search_songs_sync(clean_name, limit=10)
+            results = res.get("results", []) if isinstance(res, dict) else []
+            for r in results:
+                if r.get("artist", "").lower() == artist.lower() and r.get("title", "").lower() == title.lower():
+                    song_id = r.get("song_id")
+                    break
+            if not song_id and results:
+                song_id = results[0].get("song_id")
+        if not song_id:
+            if song_data.get("status") == "error":
+                notify.warning("Песня загрузилась с ошибкой и отсутствует в базе")
+            else:
+                notify.warning("Песня пока не найдена в базе")
+            return
+        if self.manager and self.manager.has_screen("parser_song_detail"):
+            scr = self.manager.get_screen("parser_song_detail")
+            scr.set_return_screen(self.name)
+            if hasattr(scr, "prepare_clean_screen"):
+                scr.prepare_clean_screen(song_id, artist, title)
+            scr.set_song(song_id, artist, title)
+            self.manager.current = "parser_song_detail"
+
+    # ============ ДЕЙСТВИЯ КНОПОК ============
 
     def start_parser(self, *args):
+        self._hide_test_card()
         try:
-            result = parser_client.start_fivelad_parser_sync(0, 999)
-            if result and result.get('success'):
+            result = parser_client.start_fivelad_parser_sync(start_group=0, end_group=999999)
+            if isinstance(result, dict) and result.get("started", result.get("success", False)):
                 notify.success("Парсер 5Lad.Net запущен")
                 self.last_song = None
-                self.last_song_container.height = dp(0)
-                self.last_song_container.clear_widgets()
+                self.recent_card.opacity = 0
+                self.recent_card.height = 0
                 self._fetch_status()
             else:
-                msg = result.get('message', 'Ошибка') if result else 'Ошибка соединения'
+                msg = result.get("message", "Ошибка") if isinstance(result, dict) else "Ошибка соединения"
                 notify.error(f"Ошибка: {msg}")
         except Exception as e:
-            logger.error(f"Ошибка: {e}")
+            logger.error(f"Ошибка запуска 5Lad: {e}")
             notify.error(f"Ошибка: {e}")
 
     def stop_parser(self, *args):
+        self._hide_test_card()
         try:
             result = parser_client.stop_fivelad_parser_sync()
-            if result and result.get('success'):
+            if isinstance(result, dict) and result.get("stopped", result.get("success", False)):
                 notify.info("Парсер 5Lad.Net остановлен")
                 self._fetch_status()
         except Exception as e:
-            logger.error(f"Ошибка: {e}")
+            logger.error(f"Ошибка остановки 5Lad: {e}")
+            notify.error(f"Ошибка: {e}")
+
+    def test_parser(self, *args):
+        self._hide_test_card()
+        self.recent_card.opacity = 0
+        self.recent_card.height = 0
+        self._is_testing = True
+        self.test_btn.disabled = True
+        self.test_btn.set_label_text("...")
+        self.start_btn.disabled = True
+        self.reset_btn.disabled = True
+        pal = get_parser_palette(settings_state.theme)
+        self.status_label.text = "ТЕСТОВЫЙ ПАРСИНГ..."
+        self.status_label.text_color = [0.24, 0.72, 0.98, 1.0]
+
+        def _finish_test_ui(passed: bool):
+            self._is_testing = False
+            self._test_status_mode = "passed" if passed else "failed"
+            self.test_btn.disabled = False
+            self.test_btn.set_label_text("ТЕСТ")
+            self.start_btn.disabled = False
+            self.reset_btn.disabled = False
+            if passed:
+                self.status_label.text = "ТЕСТ ПРОЙДЕН"
+                self.status_label.text_color = pal["accent"]
+            else:
+                self.status_label.text = "ТЕСТ НЕ ПРОЙДЕН"
+                self.status_label.text_color = [0.95, 0.34, 0.36, 1.0]
+
+        def _on_ok(result):
+            card = self._show_test_card()
+            if isinstance(result, dict) and result.get("success"):
+                _finish_test_ui(True)
+                card.show_song(result)
+            else:
+                _finish_test_ui(False)
+                err_payload = (
+                    {
+                        "error_type": result.get("error") or "test_failed",
+                        "page": 1,
+                        "url": result.get("url") or "https://5lad.net",
+                        "error": result.get("message") or "Не удалось спарсить тестовую песню",
+                    }
+                    if isinstance(result, dict)
+                    else {"error": str(result)}
+                )
+                card.show_error(err_payload)
+
+        def _on_fail(req, err):
+            _finish_test_ui(False)
+            card = self._show_test_card()
+            card.show_error({
+                "error_type": "api_unreachable",
+                "page": 1,
+                "url": "https://5lad.net",
+                "error": f"Сервер API недоступен или вернул ошибку: {err}",
+            })
+
+        parser_client.test_fivelad_parser(
+            on_success=_on_ok,
+            on_failure=_on_fail,
+        )
+
+    def reset_parser(self, *args):
+        self._hide_test_card()
+        self.last_song = None
+        self.recent_card.opacity = 0
+        self.recent_card.height = 0
+        try:
+            result = parser_client.reset_fivelad_parser_sync()
+            if isinstance(result, dict) and result.get("reset", result.get("success", False)):
+                self.stats_box.update_stats(total=0, new=0, dup=0, err=0)
+                notify.info("Статистика и состояние парсера 5Lad.Net сброшены")
+                self._fetch_status()
+            else:
+                msg = result.get("message") or "Не удалось сбросить" if isinstance(result, dict) else "Ошибка"
+                notify.warning(msg)
+        except Exception as e:
+            logger.error(f"Ошибка сброса 5Lad: {e}")
             notify.error(f"Ошибка: {e}")
 
     def on_enter(self):
+        super().on_enter()
         self.is_on_screen = True
+        self.update_theme_colors()
+        self._fetch_status()
         self.start_auto_update()
 
     def on_leave(self):
         self.is_on_screen = False
+        self._hide_test_card()
         self.stop_auto_update()
+        return super().on_leave()
