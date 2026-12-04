@@ -149,7 +149,7 @@ def generate_triple_rack_box_png(theme="dark"):
     """
     Объединённая студийная рэковая стойка (960x616) с тремя нишами:
       1) Настройки (поддомен + диапазон букв): y = 18..296 (высота 278)
-      2) Триггер-пэды управления (Play / Stop): y = 312..442 (высота 130)
+      2) Триггер-пэды управления: y = 312..442 (высота 130)
       3) Единое LED-табло статистики (4 секции): y = 458..598 (высота 140)
     """
     W, H = 960, 616
@@ -164,6 +164,54 @@ def generate_triple_rack_box_png(theme="dark"):
         ((bx1, 18, bx2, 296), 0, False),
         ((bx1, 312, bx2, 442), 1, True),
         ((bx1, 458, bx2, 598), 3, False),
+    ]
+
+    bays_norm = []
+    for rect, divs, is_pad in bay_specs:
+        _draw_recessed_bay(canvas, rect, bay_r=bay_r, theme=theme, dividers=divs, is_pad_bay=is_pad)
+        rx1, ry1, rx2, ry2 = rect
+        bays_norm.append([
+            round(rx1 / W, 4),
+            round(1.0 - ry2 / H, 4),
+            round((rx2 - rx1) / W, 4),
+            round((ry2 - ry1) / H, 4),
+        ])
+
+    draw = ImageDraw.Draw(canvas)
+    screw_x_l = x1 + bay_pad_x // 2
+    screw_x_r = x2 - bay_pad_x // 2
+    for sx, sy in [
+        (screw_x_l, y1 + 24),
+        (screw_x_r, y1 + 24),
+        (screw_x_l, y2 - 24),
+        (screw_x_r, y2 - 24),
+    ]:
+        _draw_screw(draw, sx, sy, r=8, light_theme=light_theme)
+
+    meta = {
+        "bays_norm": bays_norm,
+        "bay_radius_norm": round(bay_r / H, 4),
+    }
+    return canvas, meta
+
+
+def generate_double_rack_box_png(theme="dark"):
+    """
+    Двойная студийная рэковая стойка (960x322) для парсеров без выбора диапазона (AccordPro):
+      1) Триггер-пэды управления: y = 18..148 (высота 130)
+      2) Единое LED-табло статистики (4 секции): y = 164..304 (высота 140)
+    """
+    W, H = 960, 322
+    light_theme = theme == "light"
+    canvas, (x1, y1, x2, y2) = _create_base_plate(W, H, radius=30, light_theme=light_theme)
+
+    bay_pad_x = 38
+    bx1, bx2 = x1 + bay_pad_x, x2 - bay_pad_x
+    bay_r = 20
+
+    bay_specs = [
+        ((bx1, 18, bx2, 148), 1, True),
+        ((bx1, 164, bx2, 304), 3, False),
     ]
 
     bays_norm = []
@@ -231,21 +279,15 @@ def generate_rack_box_png(W, H, theme="dark", bay_pad_x=38, bay_pad_y=14, radius
     return canvas, meta
 
 
-
-
-
 def _draw_metallic_guitar_layer(S, cx, cy, angle_deg=40):
     """Рисует детализированную металлизированную гитару в высоком разрешении (4x SSAA)."""
     layer = Image.new("RGBA", (S, S), (0, 0, 0, 0))
 
-    # Маска силуэта гитары (в вертикальной ориентации до поворота)
     sil = Image.new("L", (S, S), 0)
     sd = ImageDraw.Draw(sil)
 
-    # Нижний и верхний овалы деки
     sd.ellipse([cx - 116, cy + 16, cx + 116, cy + 226], fill=255)
     sd.ellipse([cx - 88, cy - 88, cx + 88, cy + 84], fill=255)
-    # Плавная талия корпуса
     sd.polygon(
         [
             (cx - 86, cy - 10),
@@ -255,15 +297,12 @@ def _draw_metallic_guitar_layer(S, cx, cy, angle_deg=40):
         ],
         fill=255,
     )
-    # Гриф и голова грифа
     sd.rectangle([cx - 21, cy - 238, cx + 21, cy - 68], fill=255)
     sd.rounded_rectangle([cx - 32, cy - 306, cx + 32, cy - 232], radius=10, fill=255)
-    # Колки (по 3 с каждой стороны)
     for py in (cy - 288, cy - 266, cy - 244):
         sd.rounded_rectangle([cx - 48, py - 6, cx - 28, py + 6], radius=3, fill=255)
         sd.rounded_rectangle([cx + 28, py - 6, cx + 48, py + 6], radius=3, fill=255)
 
-    # Металлический градиент (шлифованная сталь / титан)
     metal = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     md = ImageDraw.Draw(metal)
     for y in range(cy - 315, cy + 235):
@@ -277,12 +316,9 @@ def _draw_metallic_guitar_layer(S, cx, cy, angle_deg=40):
         else:
             v = int(156 - 30 * ((t - 0.85) / 0.15))
         md.line([(0, y), (S, y)], fill=(v, v + 4, v + 10, 255))
-
-    # Лёгкая горизонтальная шлифовка металла
     metal = _add_brushed_metal_grain(metal, cx - 130, cy - 315, cx + 130, cy + 235, strength=5)
     layer.paste(metal, (0, 0), sil)
 
-    # Внутренний светлый блик фаски по левому/верхнему краю деки
     hi_mask = Image.new("L", (S, S), 0)
     hd = ImageDraw.Draw(hi_mask)
     hd.ellipse([cx - 108, cy + 22, cx + 102, cy + 218], fill=255)
@@ -291,40 +327,32 @@ def _draw_metallic_guitar_layer(S, cx, cy, angle_deg=40):
     hd.ellipse([cx - 70, cy - 72, cx + 80, cy + 80], fill=0)
     layer.paste(Image.new("RGBA", (S, S), (255, 255, 255, 195)), (0, 0), hi_mask)
 
-    # Детали фурнитуры (тёмная воронёная сталь и хром)
     d = ImageDraw.Draw(layer)
     DARK_STEEL = (28, 32, 38, 255)
     MID_STEEL = (68, 74, 84, 255)
     CHROME = (242, 246, 252, 255)
 
-    # Накладка грифа и лады
     d.rectangle([cx - 17, cy - 232, cx + 17, cy - 34], fill=DARK_STEEL)
     for fy in range(cy - 216, cy - 36, 22):
         d.line([(cx - 16, fy), (cx + 16, fy)], fill=(175, 182, 192, 220), width=3)
 
-    # Голова грифа и колки
     d.rounded_rectangle([cx - 26, cy - 300, cx + 26, cy - 234], radius=7, fill=MID_STEEL, outline=DARK_STEEL, width=3)
     for py in (cy - 288, cy - 266, cy - 244):
         d.ellipse([cx - 16, py - 4, cx - 8, py + 4], fill=CHROME)
         d.ellipse([cx + 8, py - 4, cx + 16, py + 4], fill=CHROME)
 
-    # Резонаторное отверстие (розетка) с металлическим ободком
     d.ellipse([cx - 42, cy - 22, cx + 42, cy + 62], fill=CHROME)
     d.ellipse([cx - 35, cy - 15, cx + 35, cy + 55], fill=(18, 22, 26, 255))
 
-    # Нижний струнодержатель (бридж) с белой косточкой
     d.rounded_rectangle([cx - 44, cy + 122, cx + 44, cy + 144], radius=5, fill=DARK_STEEL)
     d.line([(cx - 36, cy + 130), (cx + 36, cy + 130)], fill=CHROME, width=4)
 
-    # Тонкие стальные струны
     for sx in (cx - 10, cx - 4, cx + 4, cx + 10):
         d.line([(sx, cy - 280), (sx, cy + 130)], fill=(230, 236, 244, 150), width=2)
 
-    # Поворачиваем гитару под углом (гриф вправо-вверх, как на 1-м скрине)
     rot = layer.rotate(-angle_deg, resample=Image.BICUBIC, center=(cx, cy))
-
-    # Мягкая падающая тень + чёткая тёмная обводка для читаемости на любом фоне
     alpha = rot.split()[3]
+
     shadow = Image.new("RGBA", (S, S), (0, 0, 0, 165))
     shadow_layer = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     shadow_layer.paste(shadow, (8, 14), alpha)
@@ -345,7 +373,6 @@ def generate_guitar_smile_png():
     SS = 4
     S = OUT * SS
     cx, cy = S // 2, S // 2 + 12
-
     img = _draw_metallic_guitar_layer(S, cx, cy, angle_deg=42)
     return img.resize((OUT, OUT), Image.Resampling.LANCZOS)
 
@@ -353,15 +380,14 @@ def generate_guitar_smile_png():
 def generate_status_badge_smile_png(kind="new"):
     """
     Генерирует 4x SSAA цветные объёмные бейджи статуса в едином студийном стиле:
-      - 'new' (Новая песня): зелёный скруглённый квадрат с галочкой
-      - 'dup' (Повтор): жёлто-янтарный треугольник с восклицательным знаком
-      - 'err' (Ошибка): красный скруглённый квадрат с крестиком
+    - 'new' (Новая песня): зелёный скруглённый квадрат с галочкой
+    - 'dup' (Повтор): жёлто-янтарный треугольник с восклицательным знаком
+    - 'err' (Ошибка): красный скруглённый квадрат с крестиком
     """
     OUT = 144
     SS = 4
     S = OUT * SS
     cx, cy = S // 2, S // 2
-
     img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     INK = (16, 20, 24, 255)
 
@@ -375,23 +401,19 @@ def generate_status_badge_smile_png(kind="new"):
             b = int(c_top[2] + (c_bot[2] - c_top[2]) * t)
             gd.line([(0, y), (S, y)], fill=(r, g, b, 255))
 
-        # Тень под бейджем
         sh = Image.new("RGBA", (S, S), (0, 0, 0, 0))
         sh.paste(Image.new("RGBA", (S, S), (0, 0, 0, 155)), (0, 12), shape_mask)
         sh = sh.filter(ImageFilter.GaussianBlur(radius=9))
         img.alpha_composite(sh)
 
-        # Тёмный внешний контур
         outer = shape_mask.filter(ImageFilter.MaxFilter(15))
         out_rgba = Image.new("RGBA", (S, S), (0, 0, 0, 0))
         out_rgba.paste(Image.new("RGBA", (S, S), INK), (0, 0), outer)
         img.alpha_composite(out_rgba)
 
-        # Основная заливка с градиентом
         body = Image.new("RGBA", (S, S), (0, 0, 0, 0))
         body.paste(grad, (0, 0), shape_mask)
 
-        # Внутренняя светлая кайма (фаска)
         inner1 = shape_mask.filter(ImageFilter.MinFilter(7))
         inner2 = shape_mask.filter(ImageFilter.MinFilter(17))
         rim_mask = Image.new("L", (S, S), 0)
@@ -404,12 +426,10 @@ def generate_status_badge_smile_png(kind="new"):
             t = (y - 60) / float(S - 120)
             col = rim_hi if t < 0.52 else rim_sh
             rgd.line([(0, y), (S, y)], fill=col)
-
         body.paste(rim_grad, (0, 0), rim_mask)
         img.alpha_composite(body)
 
     if kind == "new":
-        # Зелёный скруглённый квадрат + крупная объёмная галочка
         mask = Image.new("L", (S, S), 0)
         ImageDraw.Draw(mask).rounded_rectangle(
             [cx - 196, cy - 196, cx + 196, cy + 196], radius=78, fill=255
@@ -427,15 +447,12 @@ def generate_status_badge_smile_png(kind="new"):
         d.line(pts, fill=(248, 255, 250, 255), width=36, joint="curve")
 
     elif kind == "dup":
-        # Янтарно-жёлтый скруглённый треугольник + восклицательный знак
         tri = Image.new("L", (S, S), 0)
         td = ImageDraw.Draw(tri)
         poly = [(cx, cy - 192), (cx + 212, cy + 174), (cx - 212, cy + 174)]
         td.polygon(poly, fill=255)
-        # Скругляем углы треугольника
         tri = tri.filter(ImageFilter.GaussianBlur(radius=14))
         tri = tri.point(lambda p: 255 if p > 128 else 0)
-
         _apply_vertical_bevel(
             tri,
             c_top=(255, 214, 48),
@@ -444,12 +461,10 @@ def generate_status_badge_smile_png(kind="new"):
             rim_sh=(162, 102, 8, 180),
         )
         d = ImageDraw.Draw(img)
-        # Стержень и точка восклицательного знака
         d.rounded_rectangle([cx - 20, cy - 64, cx + 20, cy + 56], radius=16, fill=(24, 24, 26, 255))
         d.ellipse([cx - 22, cy + 78, cx + 22, cy + 122], fill=(24, 24, 26, 255))
 
     else:
-        # Красный скруглённый квадрат + объёмный белый крестик
         mask = Image.new("L", (S, S), 0)
         ImageDraw.Draw(mask).rounded_rectangle(
             [cx - 196, cy - 196, cx + 196, cy + 196], radius=78, fill=255
@@ -471,13 +486,16 @@ def generate_status_badge_smile_png(kind="new"):
     return img.resize((OUT, OUT), Image.Resampling.LANCZOS)
 
 
-
 def save_parser_assets():
     os.makedirs(OUTPUT_DIR, exist_ok=True)
 
     triple_dark, triple_meta = generate_triple_rack_box_png(theme="dark")
     triple_green, _ = generate_triple_rack_box_png(theme="green")
     triple_light, _ = generate_triple_rack_box_png(theme="light")
+
+    double_dark, double_meta = generate_double_rack_box_png(theme="dark")
+    double_green, _ = generate_double_rack_box_png(theme="green")
+    double_light, _ = generate_double_rack_box_png(theme="light")
 
     song_dark, song_meta = generate_rack_box_png(960, 148, theme="dark", dividers=0)
     song_green, _ = generate_rack_box_png(960, 148, theme="green", dividers=0)
@@ -486,7 +504,6 @@ def save_parser_assets():
     well_dark = generate_button_well_png(light_theme=False)
     up_dark, up_meta = generate_keycap_png(pressed=False, light_theme=False)
     down_dark, down_meta = generate_keycap_png(pressed=True, light_theme=False)
-
     well_light = generate_button_well_png(light_theme=True)
     up_light, _ = generate_keycap_png(pressed=False, light_theme=True)
     down_light, _ = generate_keycap_png(pressed=True, light_theme=True)
@@ -506,8 +523,9 @@ def save_parser_assets():
 
     out_path = os.path.join(OUTPUT_DIR, "parser_assets.py")
     with open(out_path, "w", encoding="utf-8") as f:
-        f.write('"""HD-текстуры тройной стойки парсера, триггер-пэдов и смайлов."""\n\n')
+        f.write('"""HD-текстуры стоек парсеров, триггер-пэдов и смайлов."""\n\n')
         f.write(f"TRIPLE_META = {repr(triple_meta)}\n")
+        f.write(f"DOUBLE_META = {repr(double_meta)}\n")
         f.write(f"SONG_META = {repr(song_meta)}\n")
         f.write(f"PAD_SIZE = {well_dark.size}\n")
         f.write(f"PAD_UP_META = {repr(up_meta)}\n")
@@ -515,6 +533,9 @@ def save_parser_assets():
         f.write(f'TRIPLE_DARK_B64 = "{to_b64(triple_dark)}"\n')
         f.write(f'TRIPLE_GREEN_B64 = "{to_b64(triple_green)}"\n')
         f.write(f'TRIPLE_LIGHT_B64 = "{to_b64(triple_light)}"\n\n')
+        f.write(f'DOUBLE_DARK_B64 = "{to_b64(double_dark)}"\n')
+        f.write(f'DOUBLE_GREEN_B64 = "{to_b64(double_green)}"\n')
+        f.write(f'DOUBLE_LIGHT_B64 = "{to_b64(double_light)}"\n\n')
         f.write(f'SONG_DARK_B64 = "{to_b64(song_dark)}"\n')
         f.write(f'SONG_GREEN_B64 = "{to_b64(song_green)}"\n')
         f.write(f'SONG_LIGHT_B64 = "{to_b64(song_light)}"\n\n')

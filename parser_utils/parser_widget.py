@@ -24,6 +24,7 @@ from state.settings_state import settings_state as settings_manager
 try:
     from data.parser import parser_assets
     _ = parser_assets.TRIPLE_META
+    _ = parser_assets.DOUBLE_META
 except (ImportError, AttributeError):
     from parser_utils.parser_generator import save_parser_assets
     save_parser_assets()
@@ -981,3 +982,62 @@ class TestSongResultCard(MDBoxLayout):
         )
         self.body_label.text = text
         self.scroll.scroll_y = 1.0
+
+
+class ParserDoubleRackPanel(MDBoxLayout):
+    """2-секционная рэковая стойка: пэды запуска и LED-статистика (без выбора диапазона)."""
+
+    _textures = None
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.orientation = "vertical"
+        self.size_hint = (1, None)
+        self.height = dp(178)
+        self.padding = [dp(20), dp(10), dp(20), dp(10)]
+        self.spacing = dp(8)
+
+        if ParserDoubleRackPanel._textures is None:
+            def _load(b64_str):
+                return CoreImage(io.BytesIO(base64.b64decode(b64_str)), ext="png").texture
+
+            ParserDoubleRackPanel._textures = (
+                _load(parser_assets.DOUBLE_DARK_B64),
+                _load(parser_assets.DOUBLE_GREEN_B64),
+                _load(parser_assets.DOUBLE_LIGHT_B64),
+                parser_assets.DOUBLE_META,
+            )
+
+        self.bind(pos=self._redraw, size=self._redraw)
+        self.update_theme_colors()
+
+    def update_theme_colors(self):
+        self._redraw()
+
+    def _redraw(self, *args):
+        self.canvas.before.clear()
+        self.canvas.after.clear()
+        if self.width <= 10 or self.height <= 10:
+            return
+
+        theme_id = settings_manager.theme
+        pal = get_parser_palette(theme_id)
+        dark_t, green_t, light_t, meta = self._textures
+        tex = light_t if theme_id == "light" else (green_t if theme_id == "green" else dark_t)
+        r, g, b, _ = pal["accent"]
+        br = meta["bay_radius_norm"] * self.height
+
+        with self.canvas.before:
+            Color(1, 1, 1, 1)
+            Rectangle(texture=tex, pos=self.pos, size=self.size)
+
+        with self.canvas.after:
+            Color(r, g, b, 0.28 if theme_id != "light" else 0.36)
+            for bx_n, by_n, bw_n, bh_n in meta["bays_norm"]:
+                bx = self.x + bx_n * self.width
+                by = self.y + by_n * self.height
+                bw = bw_n * self.width
+                bh = bh_n * self.height
+                Line(rounded_rectangle=(bx, by, bw, bh, br), width=dp(1.05))
+
+

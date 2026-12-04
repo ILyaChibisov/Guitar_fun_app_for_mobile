@@ -1,6 +1,6 @@
-# parser_utils/__init__.py
 from .parser_widget import (
     ParserRackPanel,
+    ParserDoubleRackPanel,
     ParserTripleRackPanel,
     StudioParserInput,
     ParserLetterRangeSelector,
