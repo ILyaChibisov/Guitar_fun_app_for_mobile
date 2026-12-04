@@ -986,7 +986,7 @@ class ParserClient:
     def test_domhve_parser(self, on_success=None, on_failure=None):
         """Тестовый парсинг одной песни Domhve без сохранения (асинхронно)"""
         url = f"{self._api.config.API_BASE_URL}/parsers/domhve/test"
-        return self._request(url=url, method='POST', on_success=on_success, on_failure=on_failure)
+        return self._request(url=url, method='POST', data={}, on_success=on_success, on_failure=on_failure)
 
     def test_domhve_parser_sync(self):
         """Тестовый парсинг одной песни Domhve без сохранения (синхронно)"""
