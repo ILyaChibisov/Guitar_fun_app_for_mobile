@@ -674,7 +674,7 @@ class ParserClient:
             f"{self._api.config.API_BASE_URL}/parsers/chordie/test"
             f"?start_page={start_page}&end_page={end_page}"
         )
-        return self._request(url=url, method='POST', on_success=on_success, on_failure=on_failure)
+        return self._request(url=url, method='POST', data={}, on_success=on_success, on_failure=on_failure)
 
     def test_chordie_parser_sync(self, start_page=0, end_page=35):
         """Тестовый парсинг одной случайной песни Chordie без сохранения (синхронно)"""
@@ -835,102 +835,103 @@ class ParserClient:
         url = f"{self._api.config.API_BASE_URL}/parsers/fivelad/recent?limit={limit}"
         return self._request(url=url, method='GET', on_success=on_success, on_failure=on_failure)
 
-    # ============ МЕТОДЫ ДЛЯ ПАРСЕРА AKKORDBARD ============
+    # ============ МЕТОДЫ ДЛЯ ПАРСЕРА AKKORDOV (AKKORDOV.NET) ============
 
-    def start_akkordbard_parser(self, start_letter, end_letter, on_success=None, on_failure=None):
-        """Запустить парсер AkkordBard"""
-        url = f"{self._api.config.API_BASE_URL}/parsers/akkordbard/start"
+    def start_akkordov_parser(self, start_letter, end_letter, on_success=None, on_failure=None):
+        """Запустить парсер Akkordov.Net"""
+        url = f"{self._api.config.API_BASE_URL}/parsers/akkordov/start"
         data = {"start_letter": start_letter, "end_letter": end_letter}
         return self._request(url=url, method='POST', data=data, on_success=on_success, on_failure=on_failure)
 
-    def start_akkordbard_parser_sync(self, start_letter, end_letter):
-        """Запустить парсер AkkordBard (синхронно)"""
-        url = f"{self._api.config.API_BASE_URL}/parsers/akkordbard/start"
+    def start_akkordov_parser_sync(self, start_letter, end_letter):
+        """Запустить парсер Akkordov.Net (синхронно)"""
+        url = f"{self._api.config.API_BASE_URL}/parsers/akkordov/start"
         data = {"start_letter": start_letter, "end_letter": end_letter}
         try:
             response = self._api.session.post(url, json=data, headers=self._get_headers(), timeout=30)
             response.raise_for_status()
             return response.json()
         except Exception as e:
-            Logger.error(f"Ошибка запуска парсера AkkordBard: {e}")
+            Logger.error(f"Ошибка запуска парсера Akkordov: {e}")
             return None
 
-    def stop_akkordbard_parser(self, on_success=None, on_failure=None):
-        """Остановить парсер AkkordBard"""
-        url = f"{self._api.config.API_BASE_URL}/parsers/akkordbard/stop"
+    def stop_akkordov_parser(self, on_success=None, on_failure=None):
+        """Остановить парсер Akkordov.Net"""
+        url = f"{self._api.config.API_BASE_URL}/parsers/akkordov/stop"
         return self._request(url=url, method='POST', on_success=on_success, on_failure=on_failure)
 
-    def stop_akkordbard_parser_sync(self):
-        """Остановить парсер AkkordBard (синхронно)"""
-        url = f"{self._api.config.API_BASE_URL}/parsers/akkordbard/stop"
+    def stop_akkordov_parser_sync(self):
+        """Остановить парсер Akkordov.Net (синхронно)"""
+        url = f"{self._api.config.API_BASE_URL}/parsers/akkordov/stop"
         try:
             response = self._api.session.post(url, headers=self._get_headers(), timeout=10)
             response.raise_for_status()
             return response.json()
         except Exception as e:
-            Logger.error(f"Ошибка остановки парсера AkkordBard: {e}")
+            Logger.error(f"Ошибка остановки парсера Akkordov: {e}")
             return None
 
-    def test_akkordbard_parser(self, start_page=0, end_page=28, on_success=None, on_failure=None):
-        """Тестовый парсинг одной случайной песни AkkordBard без сохранения (асинхронно)"""
+    def test_akkordov_parser(self, start_page=0, end_page=55, on_success=None, on_failure=None):
+        """Тестовый парсинг одной случайной песни Akkordov.Net без сохранения (асинхронно)"""
         url = (
-            f"{self._api.config.API_BASE_URL}/parsers/akkordbard/test"
+            f"{self._api.config.API_BASE_URL}/parsers/akkordov/test"
             f"?start_page={start_page}&end_page={end_page}"
         )
-        return self._request(url=url, method='POST', on_success=on_success, on_failure=on_failure)
+        return self._request(url=url, method='POST', data={}, on_success=on_success, on_failure=on_failure)
 
-    def test_akkordbard_parser_sync(self, start_page=0, end_page=28):
-        """Тестовый парсинг одной случайной песни AkkordBard без сохранения (синхронно)"""
+    def test_akkordov_parser_sync(self, start_page=0, end_page=55):
+        """Тестовый парсинг одной случайной песни Akkordov.Net без сохранения (синхронно)"""
         url = (
-            f"{self._api.config.API_BASE_URL}/parsers/akkordbard/test"
+            f"{self._api.config.API_BASE_URL}/parsers/akkordov/test"
             f"?start_page={start_page}&end_page={end_page}"
         )
         try:
             response = self._api.session.post(url, headers=self._get_headers(), timeout=45)
             return response.json()
         except Exception as e:
-            Logger.error(f"Ошибка тестового парсинга AkkordBard: {e}")
+            Logger.error(f"Ошибка тестового парсинга Akkordov: {e}")
             return {
                 "success": False,
                 "error_type": "client_network_error",
                 "error": f"Не удалось связаться с сервером API: {e}",
             }
 
-    def reset_akkordbard_parser(self, on_success=None, on_failure=None):
-        """Сброс состояния и статистики парсера AkkordBard"""
-        url = f"{self._api.config.API_BASE_URL}/parsers/akkordbard/reset"
+    def reset_akkordov_parser(self, on_success=None, on_failure=None):
+        """Сброс состояния и статистики парсера Akkordov.Net"""
+        url = f"{self._api.config.API_BASE_URL}/parsers/akkordov/reset"
         return self._request(url=url, method='POST', on_success=on_success, on_failure=on_failure)
 
-    def reset_akkordbard_parser_sync(self):
-        """Сброс состояния и статистики парсера AkkordBard (синхронно)"""
-        url = f"{self._api.config.API_BASE_URL}/parsers/akkordbard/reset"
+    def reset_akkordov_parser_sync(self):
+        """Сброс состояния и статистики парсера Akkordov.Net (синхронно)"""
+        url = f"{self._api.config.API_BASE_URL}/parsers/akkordov/reset"
         try:
             response = self._api.session.post(url, headers=self._get_headers(), timeout=15)
             return response.json()
         except Exception as e:
-            Logger.error(f"Ошибка сброса парсера AkkordBard: {e}")
+            Logger.error(f"Ошибка сброса парсера Akkordov: {e}")
             return None
 
-    def get_akkordbard_parser_status(self, on_success=None, on_failure=None):
-        """Получить статус парсера AkkordBard"""
-        url = f"{self._api.config.API_BASE_URL}/parsers/akkordbard/status"
+    def get_akkordov_parser_status(self, on_success=None, on_failure=None):
+        """Получить статус парсера Akkordov.Net"""
+        url = f"{self._api.config.API_BASE_URL}/parsers/akkordov/status"
         return self._request(url=url, method='GET', on_success=on_success, on_failure=on_failure)
 
-    def get_akkordbard_parser_status_sync(self):
-        """Получить статус парсера AkkordBard (синхронно)"""
-        url = f"{self._api.config.API_BASE_URL}/parsers/akkordbard/status"
+    def get_akkordov_parser_status_sync(self):
+        """Получить статус парсера Akkordov.Net (синхронно)"""
+        url = f"{self._api.config.API_BASE_URL}/parsers/akkordov/status"
         try:
             response = self._api.session.get(url, headers=self._get_headers(), timeout=10)
             response.raise_for_status()
             return response.json()
         except Exception as e:
-            Logger.error(f"Ошибка получения статуса парсера AkkordBard: {e}")
+            Logger.error(f"Ошибка получения статуса парсера Akkordov: {e}")
             return None
 
-    def get_akkordbard_recent_songs(self, limit=10, on_success=None, on_failure=None):
-        """Получить последние песни из AkkordBard"""
-        url = f"{self._api.config.API_BASE_URL}/parsers/akkordbard/recent?limit={limit}"
+    def get_akkordov_recent_songs(self, limit=10, on_success=None, on_failure=None):
+        """Получить последние песни из Akkordov.Net"""
+        url = f"{self._api.config.API_BASE_URL}/parsers/akkordov/recent?limit={limit}"
         return self._request(url=url, method='GET', on_success=on_success, on_failure=on_failure)
+
 
     # ============ МЕТОДЫ ДЛЯ ПАРСЕРА DOMHVE ============
 
@@ -1038,102 +1039,7 @@ class ParserClient:
         url = f"{self._api.config.API_BASE_URL}/parsers/domhve/recent?limit={limit}"
         return self._request(url=url, method='GET', on_success=on_success, on_failure=on_failure)
 
-    # ============ МЕТОДЫ ДЛЯ ПАРСЕРА RUSHSOUND ============
 
-    def start_rushsound_parser(self, start_letter, end_letter, on_success=None, on_failure=None):
-        """Запустить парсер RushSound"""
-        url = f"{self._api.config.API_BASE_URL}/parsers/rushsound/start"
-        data = {"start_letter": start_letter, "end_letter": end_letter}
-        return self._request(url=url, method='POST', data=data, on_success=on_success, on_failure=on_failure)
-
-    def start_rushsound_parser_sync(self, start_letter, end_letter):
-        """Запустить парсер RushSound (синхронно)"""
-        url = f"{self._api.config.API_BASE_URL}/parsers/rushsound/start"
-        data = {"start_letter": start_letter, "end_letter": end_letter}
-        try:
-            response = self._api.session.post(url, json=data, headers=self._get_headers(), timeout=30)
-            response.raise_for_status()
-            return response.json()
-        except Exception as e:
-            Logger.error(f"Ошибка запуска парсера RushSound: {e}")
-            return None
-
-    def stop_rushsound_parser(self, on_success=None, on_failure=None):
-        """Остановить парсер RushSound"""
-        url = f"{self._api.config.API_BASE_URL}/parsers/rushsound/stop"
-        return self._request(url=url, method='POST', on_success=on_success, on_failure=on_failure)
-
-    def stop_rushsound_parser_sync(self):
-        """Остановить парсер RushSound (синхронно)"""
-        url = f"{self._api.config.API_BASE_URL}/parsers/rushsound/stop"
-        try:
-            response = self._api.session.post(url, headers=self._get_headers(), timeout=10)
-            response.raise_for_status()
-            return response.json()
-        except Exception as e:
-            Logger.error(f"Ошибка остановки парсера RushSound: {e}")
-            return None
-
-    def test_rushsound_parser(self, start_page=0, end_page=55, on_success=None, on_failure=None):
-        """Тестовый парсинг одной случайной песни RushSound без сохранения (асинхронно)"""
-        url = (
-            f"{self._api.config.API_BASE_URL}/parsers/rushsound/test"
-            f"?start_page={start_page}&end_page={end_page}"
-        )
-        return self._request(url=url, method='POST', on_success=on_success, on_failure=on_failure)
-
-    def test_rushsound_parser_sync(self, start_page=0, end_page=55):
-        """Тестовый парсинг одной случайной песни RushSound без сохранения (синхронно)"""
-        url = (
-            f"{self._api.config.API_BASE_URL}/parsers/rushsound/test"
-            f"?start_page={start_page}&end_page={end_page}"
-        )
-        try:
-            response = self._api.session.post(url, headers=self._get_headers(), timeout=45)
-            return response.json()
-        except Exception as e:
-            Logger.error(f"Ошибка тестового парсинга RushSound: {e}")
-            return {
-                "success": False,
-                "error_type": "client_network_error",
-                "error": f"Не удалось связаться с сервером API: {e}",
-            }
-
-    def reset_rushsound_parser(self, on_success=None, on_failure=None):
-        """Сброс состояния и статистики парсера RushSound"""
-        url = f"{self._api.config.API_BASE_URL}/parsers/rushsound/reset"
-        return self._request(url=url, method='POST', on_success=on_success, on_failure=on_failure)
-
-    def reset_rushsound_parser_sync(self):
-        """Сброс состояния и статистики парсера RushSound (синхронно)"""
-        url = f"{self._api.config.API_BASE_URL}/parsers/rushsound/reset"
-        try:
-            response = self._api.session.post(url, headers=self._get_headers(), timeout=15)
-            return response.json()
-        except Exception as e:
-            Logger.error(f"Ошибка сброса парсера RushSound: {e}")
-            return None
-
-    def get_rushsound_parser_status(self, on_success=None, on_failure=None):
-        """Получить статус парсера RushSound"""
-        url = f"{self._api.config.API_BASE_URL}/parsers/rushsound/status"
-        return self._request(url=url, method='GET', on_success=on_success, on_failure=on_failure)
-
-    def get_rushsound_parser_status_sync(self):
-        """Получить статус парсера RushSound (синхронно)"""
-        url = f"{self._api.config.API_BASE_URL}/parsers/rushsound/status"
-        try:
-            response = self._api.session.get(url, headers=self._get_headers(), timeout=10)
-            response.raise_for_status()
-            return response.json()
-        except Exception as e:
-            Logger.error(f"Ошибка получения статуса парсера RushSound: {e}")
-            return None
-
-    def get_rushsound_recent_songs(self, limit=10, on_success=None, on_failure=None):
-        """Получить последние песни из RushSound"""
-        url = f"{self._api.config.API_BASE_URL}/parsers/rushsound/recent?limit={limit}"
-        return self._request(url=url, method='GET', on_success=on_success, on_failure=on_failure)
 
 
 # Создаем экземпляр клиента парсеров

@@ -41,9 +41,8 @@ class AdminScreen(MDScreen):
         ("muzland", "Muzland"),
         ("chordie", "Chordie"),
         ("fivelad", "5Lad"),
-        ("akkordbard", "AkkordBard"),
         ("domhve", "Domhve"),
-        ("rushsound", "RushSound"),
+        ("akkordov", "Akkordov.Net"),
     ]
 
     ACTIONS = [
@@ -168,9 +167,8 @@ class AdminScreen(MDScreen):
             "muzland": "muzland_parser",
             "chordie": "chordie_parser",
             "fivelad": "fivelad_parser",
-            "akkordbard": "akkordbard_parser",
             "domhve": "domhve_parser",
-            "rushsound": "rushsound_parser",
+            "akkordov": "akkordov_parser",
         }
         screen_name = navigation_map.get(parser_id)
         if screen_name and self.manager:

@@ -212,7 +212,7 @@ def _draw_square_tile_base(S, c1, c2):
 
 
 def generate_parser_icon_png(parser_id):
-    """Генерирует уникальную 4x SSAA квадратную плитку для каждого из 10 парсеров."""
+    """Генерирует уникальную 4x SSAA квадратную плитку для каждого из 9 парсеров."""
     OUT = 220
     SS = 4
     S = OUT * SS
@@ -226,9 +226,8 @@ def generate_parser_icon_png(parser_id):
         "muzland": ((26, 138, 68), (74, 224, 128), "eighth_notes"),
         "chordie": ((204, 138, 14), (255, 214, 64), "chord_diagram"),
         "fivelad": ((208, 62, 24), (255, 134, 82), "fret_five"),
-        "akkordbard": ((14, 134, 158), (64, 218, 242), "campfire_wave"),
         "domhve": ((16, 124, 112), (68, 214, 196), "house_chord"),
-        "rushsound": ((198, 34, 38), (255, 102, 106), "equalizer_bolt"),
+        "akkordov": ((198, 34, 38), (255, 102, 106), "equalizer_bolt"),
     }
     c1, c2, motif = styles.get(parser_id, ((60, 70, 80), (120, 135, 150), "pick_strings"))
     img = _draw_square_tile_base(S, c1, c2)
@@ -360,8 +359,9 @@ def save_admin_assets():
 
     parser_ids = [
         "amdm", "mytabs", "accord_pro", "akkordus", "muzland",
-        "chordie", "fivelad", "akkordbard", "domhve", "rushsound",
+        "chordie", "fivelad", "domhve", "akkordov",
     ]
+
     parsers_b64 = {pid: generate_parser_icon_png(pid) for pid in parser_ids}
     actions_b64 = {aid: generate_action_icon_png(aid) for aid in ("statistics", "promocodes")}
 

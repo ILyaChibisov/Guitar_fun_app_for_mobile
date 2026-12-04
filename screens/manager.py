@@ -48,9 +48,8 @@ from .parsers_screens.akkordus_parser_screen import AkkordusParserScreen
 from .parsers_screens.muzland_parser_screen import MuzlandParserScreen
 from .parsers_screens.chordie_parser_screen import ChordieParserScreen
 from .parsers_screens.fivelad_parser_screen import FiveLadParserScreen
-from .parsers_screens.akkordbard_parser_screen import AkkordBardParserScreen
 from .parsers_screens.domhve_parser_screen import DomhveParserScreen
-from .parsers_screens.rushsound_parser_screen import RushSoundParserScreen
+from .parsers_screens.akkordov_parser_screen import AkkordovParserScreen
 from screens.parsers_screens.parser_song_detail_screen import ParserSongDetailScreen
 
 
@@ -118,9 +117,8 @@ def setup_screen_manager():
     sm.add_widget(MuzlandParserScreen(name='muzland_parser'))
     sm.add_widget(ChordieParserScreen(name='chordie_parser'))
     sm.add_widget(FiveLadParserScreen(name='fivelad_parser'))
-    sm.add_widget(AkkordBardParserScreen(name='akkordbard_parser'))
     sm.add_widget(DomhveParserScreen(name='domhve_parser'))
-    sm.add_widget(RushSoundParserScreen(name='rushsound_parser'))
+    sm.add_widget(AkkordovParserScreen(name='rushsound_parser'))
     sm.add_widget(ParserSongDetailScreen(name='parser_song_detail'))
 
     logger.info('=' * 60)

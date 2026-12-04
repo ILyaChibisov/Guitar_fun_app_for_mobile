@@ -313,7 +313,7 @@ class ChordieParserScreen(BaseParserScreen):
         if not song_data:
             return
         raw_name = song_data.get("filename", "").replace(".txt", "")
-        clean_name = re.sub(r"\sподбор\d+\s$", "", raw_name, flags=re.IGNORECASE).strip()
+        clean_name = re.sub(r"\s*подбор\d+\s*$", "", raw_name, flags=re.IGNORECASE).strip()
         if " - " in clean_name:
             artist, title = [p.strip() for p in clean_name.split(" - ", 1)]
         else:
@@ -408,7 +408,13 @@ class ChordieParserScreen(BaseParserScreen):
                 self.status_label.text = "ТЕСТ НЕ ПРОЙДЕН"
                 self.status_label.text_color = [0.95, 0.34, 0.36, 1.0]
 
+        timeout_ev = Clock.schedule_once(
+            lambda dt: _on_fail("Таймаут ожидания ответа от сервера (35 сек)"),
+            35.0,
+        )
+
         def _on_ok(result):
+            timeout_ev.cancel()
             card = self._show_test_card()
             if isinstance(result, dict) and result.get("success"):
                 _finish_test_ui(True)
@@ -422,32 +428,24 @@ class ChordieParserScreen(BaseParserScreen):
                 )
                 card.show_error(err_payload)
 
-        def _on_fail(req, err):
+        def _on_fail(*err_args):
+            timeout_ev.cancel()
+            err_text = err_args[-1] if err_args else "Неизвестная сетевая ошибка"
             _finish_test_ui(False)
             card = self._show_test_card()
             card.show_error({
                 "error_type": "api_unreachable",
                 "page": start_page,
                 "url": "https://chordie.com",
-                "error": f"Сервер API недоступен или вернул ошибку: {err}",
+                "error": f"Сервер API недоступен или вернул ошибку: {err_text}",
             })
 
-        if hasattr(parser_client, "test_chordie_parser"):
-            parser_client.test_chordie_parser(
-                start_page=start_page,
-                end_page=end_page,
-                on_success=_on_ok,
-                on_failure=_on_fail,
-            )
-        else:
-            url = f"{parser_client._api.config.API_BASE_URL}/parsers/chordie/test"
-            parser_client._request(
-                url=url,
-                method="POST",
-                data={"start_page": start_page, "end_page": end_page},
-                on_success=_on_ok,
-                on_failure=_on_fail,
-            )
+        parser_client.test_chordie_parser(
+            start_page=start_page,
+            end_page=end_page,
+            on_success=_on_ok,
+            on_failure=_on_fail,
+        )
 
     def reset_parser(self, *args):
         self._hide_test_card()

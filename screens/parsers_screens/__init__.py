@@ -7,9 +7,8 @@ from .akkordus_parser_screen import AkkordusParserScreen
 from .muzland_parser_screen import MuzlandParserScreen
 from .chordie_parser_screen import ChordieParserScreen
 from .fivelad_parser_screen import FiveLadParserScreen
-from .akkordbard_parser_screen import AkkordBardParserScreen
 from .domhve_parser_screen import DomhveParserScreen
-from .rushsound_parser_screen import RushSoundParserScreen
+from .akkordov_parser_screen import AkkordovParserScreen
 
 
 __all__ = [
@@ -21,7 +20,6 @@ __all__ = [
     'MuzlandParserScreen',
     'ChordieParserScreen',
     'FiveLadParserScreen',
-    'AkkordBardParserScreen',
     'DomhveParserScreen',
-    'RushSoundParserScreen'
+    'AkkordovParserScreen'
 ]
