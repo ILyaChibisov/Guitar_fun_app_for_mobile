@@ -174,7 +174,7 @@ class PendulumOverlay(Widget):
             Ellipse(pos=(pivot_x - r_inner, pivot_y - r_inner), size=(r_inner * 2, r_inner * 2))
 
 
-class MetronomePendulumWidget(FloatLayout):
+class MetronomePendulumWidget(Widget):
     """Готовый виджет метронома: PNG-корпус + 60 FPS маятник с плавной физикой."""
 
     bpm_value = NumericProperty(120)
@@ -199,25 +199,32 @@ class MetronomePendulumWidget(FloatLayout):
             allow_stretch=True,
             keep_ratio=True,
             size_hint=(None, None),
-            pos_hint={},
         )
         self.add_widget(self.body_image)
 
-        self.overlay = PendulumOverlay(size_hint=(1.0, 1.0), pos_hint={"x": 0, "y": 0})
+        self.overlay = PendulumOverlay(size_hint=(None, None))
         self.add_widget(self.overlay)
 
         self.bind(
-            pos=self._sync_geometry,
-            size=self._sync_geometry,
+            pos=self._schedule_sync,
+            size=self._schedule_sync,
             bpm_value=self._on_bpm_updated,
             pendulum_color=self._on_color_updated,
             angle=self._on_angle_updated,
         )
-        self.body_image.bind(pos=self._sync_geometry, size=self._sync_geometry, texture=self._sync_geometry)
+        Clock.schedule_once(self._sync_geometry, 0)
+
+    def _schedule_sync(self, *args):
+        Clock.unschedule(self._sync_geometry)
+        Clock.schedule_once(self._sync_geometry, 0)
 
     def _sync_geometry(self, *args):
         if self.width <= 2 or self.height <= 2:
             return
+
+        self.overlay.pos = self.pos
+        self.overlay.size = self.size
+
         src_w, src_h = classic_graphite.IMAGE_SIZE
         aspect = src_w / float(src_h)
 

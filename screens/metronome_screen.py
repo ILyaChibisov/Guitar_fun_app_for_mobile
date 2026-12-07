@@ -1046,15 +1046,12 @@ class MetronomeScreen(BaseScreen):
                 size=self.pendulum_dual_card.size,
             )
 
-        # Верхняя ниша для маятника (y = 22..446 из 560px)
-        self.pendulum_bay = FloatLayout(size_hint=(None, None))
+        # Виджет маятника напрямую в карточке (y = 22..446 из 560px)
         self.pendulum = MetronomePendulumWidget(
             bpm_value=self.DEFAULT_BPM,
-            size_hint=(1.0, 1.0),
-            pos_hint={'x': 0, 'y': 0},
+            size_hint=(None, None),
         )
-        self.pendulum_bay.add_widget(self.pendulum)
-        self.pendulum_dual_card.add_widget(self.pendulum_bay)
+        self.pendulum_dual_card.add_widget(self.pendulum)
 
         # Нижняя ниша для индикаторов (y = 460..538 из 560px)
         self.indicator_card = AnchorLayout(
@@ -1086,26 +1083,25 @@ class MetronomeScreen(BaseScreen):
             if cw <= 4 or ch <= 4:
                 return
 
-            # Внутренняя ширина ниши (отступ слева/справа по 6% ширины карточки)
             inner_w = cw * 0.88
             inner_x = cx + (cw - inner_w) * 0.5
 
-            # Верхняя ниша маятника: в PNG y сверху = 22..446 из 560
-            # В Kivy (y снизу): низ ниши = (560 - 446)/560 = 0.2036, верх ниши = (560 - 22)/560 = 0.9607
+            # Верхняя ниша маятника: y снизу от 114/560 до 538/560
             bay_bottom = cy + ch * (114.0 / 560.0)
             bay_top = cy + ch * (538.0 / 560.0)
-            self.pendulum_bay.pos = (inner_x, bay_bottom)
-            self.pendulum_bay.size = (inner_w, max(10.0, bay_top - bay_bottom))
+            self.pendulum.pos = (inner_x, bay_bottom)
+            self.pendulum.size = (inner_w, max(10.0, bay_top - bay_bottom))
 
-            # Нижняя ниша лампочек: в PNG y сверху = 460..538 из 560
-            # В Kivy (y снизу): низ ниши = (560 - 538)/560 = 0.0393, верх ниши = (560 - 460)/560 = 0.1786
+            # Нижняя ниша лампочек: y снизу от 22/560 до 100/560
             led_bottom = cy + ch * (22.0 / 560.0)
             led_top = cy + ch * (100.0 / 560.0)
             self.indicator_card.pos = (inner_x, led_bottom)
             self.indicator_card.size = (inner_w, max(10.0, led_top - led_bottom))
 
         self.pendulum_dual_card.bind(pos=_sync_dual_card_bays, size=_sync_dual_card_bays)
+        Clock.schedule_once(_sync_dual_card_bays, 0)
         content_container.add_widget(self.pendulum_dual_card)
+
 
         main_layout.add_widget(content_container)
         self.add_widget(main_layout)
