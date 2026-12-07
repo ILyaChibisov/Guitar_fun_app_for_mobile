@@ -25,40 +25,30 @@ def _add_brushed_metal_grain(img, x1, y1, x2, y2, strength=4):
 
 
 def generate_bottom_divider_bar_png(light_theme=False):
-    """Генерирует тёмную металлическую планку TopNav с приглушёнными светлыми гранями сверху и снизу."""
+    """Генерирует объёмную металлическую планку-разделитель TopNav с симметричной светлой фаской сверху и снизу."""
     W, H = 1080, 14
     canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     b_draw = ImageDraw.Draw(canvas)
 
     for dy in range(H):
         t = dy / max(1, H - 1)
+        # Симметричный выпуклый профиль: светлее к верхнему и нижнему краю, глубже к центру/чуть ниже
+        dist = abs(t - 0.52) / 0.52
         if light_theme:
-            if t < 0.25:
-                v = int(234 - 18 * (t / 0.25))
-            elif t < 0.75:
-                v = int(216 - 20 * ((t - 0.25) / 0.50))
-            else:
-                v = int(196 + 24 * ((t - 0.75) / 0.25))
+            v = int(204 + 34 * (dist ** 1.4))
             col = (v, v + 2, v + 4, 255)
         else:
-            # Тёмный графитовый металл как на карточках HomeScreen
-            if t < 0.25:
-                v = int(76 - 26 * (t / 0.25))
-            elif t < 0.75:
-                v = int(50 - 16 * ((t - 0.25) / 0.50))
-            else:
-                v = int(34 + 28 * ((t - 0.75) / 0.25))
+            v = int(46 + 46 * (dist ** 1.4))
             col = (v, v + 2, v + 5, 255)
         b_draw.line([(0, dy), (W - 1, dy)], fill=col)
 
     canvas = _add_brushed_metal_grain(canvas, 0, 0, W - 1, H - 1, strength=4)
 
     d = ImageDraw.Draw(canvas)
-    # Приглушённые тонкие блики по краям (width=1 и сниженная альфа)
-    d.line([(0, 0), (W - 1, 0)], fill=(255, 255, 255, 130 if light_theme else 48), width=1)
-    d.line([(0, H - 1), (W - 1, H - 1)], fill=(255, 255, 255, 130 if light_theme else 48), width=1)
+    rim_col = (255, 255, 255, 215 if light_theme else 115)
+    d.line([(0, 0), (W - 1, 0)], fill=rim_col, width=2)
+    d.line([(0, H - 2), (W - 1, H - 2)], fill=rim_col, width=2)
     return canvas
-
 
 
 
