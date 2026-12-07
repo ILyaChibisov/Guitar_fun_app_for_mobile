@@ -155,10 +155,8 @@ class TopNav(MDCard):
             self.bg_rect.pos = self.pos
             self.bg_rect.size = self.size
         if hasattr(self, 'bot_bar_rect'):
-            bar_h = dp(4.2)
-            glow_h = dp(1.5)
-            self.bot_bar_rect.pos = (self.x, self.y - glow_h)
-            self.bot_bar_rect.size = (self.width, bar_h + glow_h)
+            self.bot_bar_rect.pos = (self.x, self.y)
+            self.bot_bar_rect.size = (self.width, self.bar_height)
 
     def set_app(self, app):
         self.app = app
