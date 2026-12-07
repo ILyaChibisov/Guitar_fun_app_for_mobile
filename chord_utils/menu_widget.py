@@ -885,6 +885,18 @@ class StudioGriffCard(MDBoxLayout):
     def _redraw_all(self, *args):
         self._bg_rect.pos = self.pos
         self._bg_rect.size = self.size
+
+        if self.width > 10 and self.height > 10:
+            # Точные границы внутренней ниши текстуры 960x640: x=[52..908], y=[26..614]
+            pad_x = self.width * (54.0 / 960.0)
+            pad_y = self.height * (28.0 / 640.0)
+            new_pad = [pad_x, pad_y, pad_x, pad_y]
+            if (
+                abs(self.padding[0] - pad_x) > 0.5
+                or abs(self.padding[1] - pad_y) > 0.5
+            ):
+                self.padding = new_pad
+
         self._draw_side_chevrons()
 
     def _draw_side_chevrons(self):

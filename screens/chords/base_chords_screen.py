@@ -32,6 +32,7 @@ from kivy.uix.carousel import Carousel
 from kivy.graphics import Color, Rectangle
 from kivy.uix.floatlayout import FloatLayout
 from kivy.uix.label import Label
+from kivy.uix.stencilview import StencilView
 from io import BytesIO
 import pkgutil
 import importlib
@@ -749,7 +750,6 @@ class SwipeContainer(MDBoxLayout):
                 on_next_variant=lambda: self._on_swipe_horizontal_from_overlay(1),
                 show_chevrons=True,
             )
-            griff_card.padding = [dp(22), dp(14), dp(22), dp(12)]
             self._overlay_griff_card = griff_card
 
             # Верхний LED-шильдик с основным названием аккорда (без альтернативного названия снизу)
