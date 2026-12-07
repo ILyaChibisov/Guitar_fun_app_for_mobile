@@ -42,27 +42,9 @@ _avatar_textures_cache = {}
 
 
 def get_available_avatars():
-    """Возвращает 12 студийных гитарных аватаров + аватары из data.Assets (если есть)."""
-    studio_list = list(settings_assets.AVATARS_B64.keys())
-    extra_avatars = []
+    """Возвращает только модульные студийные аватары из settings_assets."""
+    return list(settings_assets.AVATARS_B64.keys())
 
-    if HAS_ASSETS:
-        try:
-            from data import Assets
-            all_assets = Assets.list_assets()
-            matched = []
-            for name in all_assets:
-                low = name.lower()
-                if low.startswith("avatar_") and low.endswith("_png"):
-                    num_part = low[len("avatar_"):-len("_png")]
-                    if num_part.isdigit():
-                        matched.append((int(num_part), low))
-            matched.sort(key=lambda x: x[0])
-            extra_avatars = [item[1] for item in matched]
-        except Exception:
-            pass
-
-    return studio_list + extra_avatars
 
 
 def load_avatar_texture(asset_name):
