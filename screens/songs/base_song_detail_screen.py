@@ -1959,26 +1959,24 @@ class BaseSongDetailScreen(BaseScreen):
             return
 
         if self.is_favorite:
-            def confirm(instance):
-                dialog.dismiss()
-                self._remove_from_favorites()
-
-            dialog = MDDialog(
-                title=get_text('remove_from_favorites'),
-                text=f"{self.song_title}",
-                buttons=[
-                    MDRaisedButton(text=get_text('close'), on_release=lambda x: dialog.dismiss()),
-                    MDRaisedButton(text=get_text('reset'), on_release=confirm, md_bg_color=[0.8, 0.3, 0.3, 1]),
-                ]
-            )
-            dialog.open()
+            self._remove_from_favorites()
         else:
             self._add_to_favorites()
+
+    def _notify_favorites_screen_updated(self):
+        """Инвалидирует кэш состояния избранного и обновляет FavoritesScreen в фоне."""
+        from state.favorites_state import favorites_state
+        favorites_state.invalidate()
+        if self.manager and self.manager.has_screen('favorites'):
+            fav_screen = self.manager.get_screen('favorites')
+            if hasattr(fav_screen, 'load_favorites'):
+                fav_screen.load_favorites(force_refresh=True)
 
     def _add_to_favorites(self):
         def on_success(result):
             self.is_favorite = True
             self._on_favorite_status_changed()
+            self._notify_favorites_screen_updated()
             notify.success(get_text('favorite_added'))
 
         def on_failure(req, error):
@@ -1995,11 +1993,12 @@ class BaseSongDetailScreen(BaseScreen):
         def on_success(result):
             self.is_favorite = False
             self._on_favorite_status_changed()
-            notify.success(get_text('no_favorites'))
+            self._notify_favorites_screen_updated()
+            notify.info(get_text('favorite_removed', 'Удалено из избранного'))
 
         def on_failure(req, error):
             self.is_favorite = True
-            notify.error(get_text('search_error'))
+            notify.error(get_text('favorite_error'))
 
         api.remove_from_favorites(
             song_id=self.song_id,

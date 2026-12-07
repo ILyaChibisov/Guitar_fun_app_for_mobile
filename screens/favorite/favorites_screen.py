@@ -769,7 +769,7 @@ class FavoritesScreen(BaseScreen):
                     on_failure=lambda req, err: logger.warning(f"Фон: {err}"),
                     force_refresh=True)
                 return
-            if cached is None:
+            if cached is None and not self._all_favorites:
                 self._show_loading()
             self._attempt_fetch()
 
@@ -865,7 +865,8 @@ class FavoritesScreen(BaseScreen):
         with perf('favorites.on_enter.total'):
             super().on_enter()
             self._register_listener()
-            self.load_favorites(force_refresh=False)
+            need_force = favorites_state.get(allow_stale=False) is None
+            self.load_favorites(force_refresh=need_force)
 
     def on_pre_leave(self):
         with perf('favorites.on_pre_leave', log_every=False):
