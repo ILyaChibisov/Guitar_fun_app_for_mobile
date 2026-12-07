@@ -656,16 +656,16 @@ class MetronomeMenu(MDBoxLayout):
 
 # ============ СВЕТОДИОДНЫЕ ИНДИКАТОРЫ ДОЛЕЙ ============
 class BeatLedIndicator(Widget):
-    """Полуобъёмная стеклянная лампочка микшерного пульта в металлическом ободке."""
-    led_color = ListProperty([0.18, 0.92, 0.34, 1.0])
+    led_color = ListProperty([0.16, 0.96, 0.34, 1.0])
     is_active = BooleanProperty(False)
     is_accent_beat = BooleanProperty(False)
     glow_alpha = NumericProperty(0.0)
 
     def __init__(self, **kwargs):
+        kwargs.setdefault('size_hint', (None, None))
+        kwargs.setdefault('size', (dp(22), dp(22)))
         super().__init__(**kwargs)
-        self.size_hint = (None, None)
-        self.size = (dp(26), dp(26))
+
         self.bind(
             pos=self._redraw,
             size=self._redraw,
@@ -1064,27 +1064,25 @@ class MetronomeScreen(BaseScreen):
         self.pendulum_dual_card.add_widget(pendulum_bay)
 
         # Нижняя компактная ниша — светодиодные индикаторы долей (16.5%)
-        self.indicator_card = MDBoxLayout(
-            orientation='horizontal',
+        self.indicator_card = AnchorLayout(
+            anchor_x='center',
+            anchor_y='center',
             size_hint=(1, 0.165),
-            padding=[dp(12), 0, dp(12), 0],
+            padding=[dp(12), dp(2), dp(12), dp(2)],
         )
-        indicator_wrapper = AnchorLayout(
-            anchor_x='center', anchor_y='center', size_hint=(1, 1)
-        )
+        led_size = dp(24) if platform == 'android' else dp(20)
         self.indicator_layout = MDBoxLayout(
             orientation='horizontal',
             size_hint=(None, None),
-            height=dp(18),
-            spacing=dp(10),
+            height=led_size,
+            spacing=dp(14) if platform == 'android' else dp(12),
         )
         self.beat_indicators = []
         for i in range(12):
-            ind = BeatLedIndicator(opacity=1)
+            ind = BeatLedIndicator(size=(led_size, led_size), opacity=1)
             self.beat_indicators.append(ind)
 
-        indicator_wrapper.add_widget(self.indicator_layout)
-        self.indicator_card.add_widget(indicator_wrapper)
+        self.indicator_card.add_widget(self.indicator_layout)
         self.pendulum_dual_card.add_widget(self.indicator_card)
 
         content_container.add_widget(self.pendulum_dual_card)
@@ -1160,13 +1158,13 @@ class MetronomeScreen(BaseScreen):
         calculated_size = (available_width - total_spacing) / count
 
         if count <= 6:
-            max_size, min_size = dp(18), dp(14)
+            max_size, min_size = (dp(24), dp(18)) if platform == 'android' else (dp(20), dp(15))
         elif count <= 8:
-            max_size, min_size = dp(16), dp(13)
+            max_size, min_size = (dp(20), dp(15)) if platform == 'android' else (dp(17), dp(13))
         elif count <= 10:
-            max_size, min_size = dp(14), dp(11)
+            max_size, min_size = (dp(17), dp(13)) if platform == 'android' else (dp(15), dp(11))
         else:
-            max_size, min_size = dp(12.5), dp(10)
+            max_size, min_size = (dp(14), dp(11)) if platform == 'android' else (dp(13), dp(10))
 
         final_size = max(min(calculated_size, max_size), min_size)
 
