@@ -798,6 +798,9 @@ class MetronomeScreen(BaseScreen):
         self.accent_sound = None
         self.subdivision_sound = None
         self.tick_event = None
+        self._audio_latency = 0.075 if platform == 'android' else 0.0
+        self._next_tick_time = 0.0
+        self._visual_events = []
 
         self.load_background()
         self.init_ui()
@@ -1033,13 +1036,8 @@ class MetronomeScreen(BaseScreen):
         top_section.add_widget(hint_box)
         content_container.add_widget(top_section)
 
-        # 4. НИЖНЯЯ СПАРЕННАЯ КАРТОЧКА: КРУПНЫЙ МАЯТНИК СВЕРХУ (83.5%) + ИНДИКАТОРЫ СНИЗУ (16.5%)
-        self.pendulum_dual_card = MDBoxLayout(
-            orientation='vertical',
-            size_hint=(1, 1),
-            padding=[dp(14), dp(4), dp(14), dp(4)],
-            spacing=dp(2),
-        )
+        # 4. НИЖНЯЯ СПАРЕННАЯ КАРТОЧКА (жёсткая математическая привязка к нишам текстуры 560px)
+        self.pendulum_dual_card = FloatLayout(size_hint=(1, 1))
         with self.pendulum_dual_card.canvas.before:
             Color(1, 1, 1, 1)
             self._dual_card_rect = Rectangle(
@@ -1047,35 +1045,30 @@ class MetronomeScreen(BaseScreen):
                 pos=self.pendulum_dual_card.pos,
                 size=self.pendulum_dual_card.size,
             )
-        self.pendulum_dual_card.bind(
-            pos=lambda inst, val: setattr(self._dual_card_rect, 'pos', val),
-            size=lambda inst, val: setattr(self._dual_card_rect, 'size', val),
-        )
 
-        # Верхняя большая ниша — маятник метронома на максимум высоты (83.5%)
-        pendulum_bay = FloatLayout(size_hint=(1, 0.835))
-        pendulum_scale = 0.98 if platform == 'android' else 0.99
+        # Верхняя ниша для маятника (y = 22..446 из 560px)
+        self.pendulum_bay = FloatLayout(size_hint=(None, None))
         self.pendulum = MetronomePendulumWidget(
             bpm_value=self.DEFAULT_BPM,
-            size_hint=(pendulum_scale, pendulum_scale),
-            pos_hint={'center_x': 0.5, 'center_y': 0.5}
+            size_hint=(1.0, 1.0),
+            pos_hint={'x': 0, 'y': 0},
         )
-        pendulum_bay.add_widget(self.pendulum)
-        self.pendulum_dual_card.add_widget(pendulum_bay)
+        self.pendulum_bay.add_widget(self.pendulum)
+        self.pendulum_dual_card.add_widget(self.pendulum_bay)
 
-        # Нижняя компактная ниша — светодиодные индикаторы долей (16.5%)
+        # Нижняя ниша для индикаторов (y = 460..538 из 560px)
         self.indicator_card = AnchorLayout(
             anchor_x='center',
             anchor_y='center',
-            size_hint=(1, 0.165),
-            padding=[dp(12), dp(2), dp(12), dp(2)],
+            size_hint=(None, None),
+            padding=[dp(8), 0, dp(8), 0],
         )
-        led_size = dp(24) if platform == 'android' else dp(20)
+        led_size = dp(20)
         self.indicator_layout = MDBoxLayout(
             orientation='horizontal',
             size_hint=(None, None),
             height=led_size,
-            spacing=dp(14) if platform == 'android' else dp(12),
+            spacing=dp(12),
         )
         self.beat_indicators = []
         for i in range(12):
@@ -1085,6 +1078,33 @@ class MetronomeScreen(BaseScreen):
         self.indicator_card.add_widget(self.indicator_layout)
         self.pendulum_dual_card.add_widget(self.indicator_card)
 
+        def _sync_dual_card_bays(*args):
+            cx, cy = self.pendulum_dual_card.pos
+            cw, ch = self.pendulum_dual_card.size
+            self._dual_card_rect.pos = (cx, cy)
+            self._dual_card_rect.size = (cw, ch)
+            if cw <= 4 or ch <= 4:
+                return
+
+            # Внутренняя ширина ниши (отступ слева/справа по 6% ширины карточки)
+            inner_w = cw * 0.88
+            inner_x = cx + (cw - inner_w) * 0.5
+
+            # Верхняя ниша маятника: в PNG y сверху = 22..446 из 560
+            # В Kivy (y снизу): низ ниши = (560 - 446)/560 = 0.2036, верх ниши = (560 - 22)/560 = 0.9607
+            bay_bottom = cy + ch * (114.0 / 560.0)
+            bay_top = cy + ch * (538.0 / 560.0)
+            self.pendulum_bay.pos = (inner_x, bay_bottom)
+            self.pendulum_bay.size = (inner_w, max(10.0, bay_top - bay_bottom))
+
+            # Нижняя ниша лампочек: в PNG y сверху = 460..538 из 560
+            # В Kivy (y снизу): низ ниши = (560 - 538)/560 = 0.0393, верх ниши = (560 - 460)/560 = 0.1786
+            led_bottom = cy + ch * (22.0 / 560.0)
+            led_top = cy + ch * (100.0 / 560.0)
+            self.indicator_card.pos = (inner_x, led_bottom)
+            self.indicator_card.size = (inner_w, max(10.0, led_top - led_bottom))
+
+        self.pendulum_dual_card.bind(pos=_sync_dual_card_bays, size=_sync_dual_card_bays)
         content_container.add_widget(self.pendulum_dual_card)
 
         main_layout.add_widget(content_container)
@@ -1157,14 +1177,15 @@ class MetronomeScreen(BaseScreen):
         total_spacing = (count - 1) * spacing
         calculated_size = (available_width - total_spacing) / count
 
+        # В _update_indicators (screens/metronome_screen.py):
         if count <= 6:
-            max_size, min_size = (dp(24), dp(18)) if platform == 'android' else (dp(20), dp(15))
+            max_size, min_size = (dp(20), dp(16)) if platform == 'android' else (dp(20), dp(15))
         elif count <= 8:
-            max_size, min_size = (dp(20), dp(15)) if platform == 'android' else (dp(17), dp(13))
+            max_size, min_size = (dp(18), dp(14)) if platform == 'android' else (dp(17), dp(13))
         elif count <= 10:
-            max_size, min_size = (dp(17), dp(13)) if platform == 'android' else (dp(15), dp(11))
+            max_size, min_size = (dp(15), dp(12)) if platform == 'android' else (dp(15), dp(11))
         else:
-            max_size, min_size = (dp(14), dp(11)) if platform == 'android' else (dp(13), dp(10))
+            max_size, min_size = (dp(13), dp(10)) if platform == 'android' else (dp(13), dp(10))
 
         final_size = max(min(calculated_size, max_size), min_size)
 
@@ -1217,35 +1238,97 @@ class MetronomeScreen(BaseScreen):
         for i in range(self.beats_per_measure):
             self.beat_indicators[i].opacity = 1
 
+    def _trigger_visual_beat(self, beat_index, total_beat_num):
+        if not self.is_running:
+            return
+        if hasattr(self, 'pendulum'):
+            self.pendulum.sync_beat(total_beat_num)
+        self._highlight_beat(beat_index)
 
     def _tick(self, dt=None):
         if not self.is_running:
             return
+
+        import time
+        now = time.perf_counter()
+
         subs = self._get_subdivisions_per_beat()
         is_main_beat = (self.subdivision_count == 0)
         is_accent = (is_main_beat and self.tick_count == 0)
+
         try:
             if is_accent and self.is_accent_enabled:
                 if self.accent_sound:
+                    self.accent_sound.stop()
                     self.accent_sound.play()
             elif is_main_beat:
                 if self.click_sound:
+                    self.click_sound.stop()
                     self.click_sound.play()
             else:
                 if self.subdivision_sound:
+                    self.subdivision_sound.stop()
                     self.subdivision_sound.play()
         except Exception as e:
             logger.error(f"Ошибка воспроизведения: {e}")
 
         if is_main_beat:
             beat_index = self.tick_count % self.beats_per_measure
-            if hasattr(self, 'pendulum'):
-                self.pendulum.sync_beat(self.total_beats)
+            total_beat_num = self.total_beats
             self.total_beats += 1
-            self._highlight_beat(beat_index)
             self.tick_count = (self.tick_count + 1) % self.beats_per_measure
 
+            if self._audio_latency > 0:
+                ev = Clock.schedule_once(
+                    lambda _dt, bi=beat_index, tb=total_beat_num: self._trigger_visual_beat(bi, tb),
+                    self._audio_latency,
+                )
+                self._visual_events.append(ev)
+            else:
+                self._trigger_visual_beat(beat_index, total_beat_num)
+
         self.subdivision_count = (self.subdivision_count + 1) % subs
+
+        # Планируем следующий удар строго по абсолютному времени (без дрейфа на Android)
+        interval = (60.0 / self.bpm) / subs
+        if self._next_tick_time <= 0:
+            self._next_tick_time = now + interval
+        else:
+            self._next_tick_time += interval
+            if self._next_tick_time < now:
+                self._next_tick_time = now + interval
+
+        delay = max(0.001, self._next_tick_time - time.perf_counter())
+        self.tick_event = Clock.schedule_once(self._tick, delay)
+
+    def _restart_tick_timer(self):
+        if not self.is_running:
+            return
+        if self.tick_event:
+            self.tick_event.cancel()
+        import time
+        subs = self._get_subdivisions_per_beat()
+        interval = (60.0 / self.bpm) / subs
+        self._next_tick_time = time.perf_counter() + interval
+        self.tick_event = Clock.schedule_once(self._tick, interval)
+
+    def stop_metronome(self):
+        if self.tick_event:
+            self.tick_event.cancel()
+            self.tick_event = None
+        for ev in getattr(self, '_visual_events', []):
+            ev.cancel()
+        self._visual_events = []
+        self._next_tick_time = 0.0
+        self.is_running = False
+        self._hide_indicators()
+        self.metronome_menu.update_state(self.is_running, self.is_accent_enabled)
+        if hasattr(self, 'pendulum'):
+            self.pendulum.stop()
+        self.tick_count = 0
+        self.total_beats = 0
+        self.subdivision_count = 0
+        self._show_temporary_hint(get_text('stopped', 'Остановлен'), 1.2)
 
     def _update_subdivision_label(self, value):
         names = [get_text('sub_none'), get_text('sub_eighth'),
@@ -1348,7 +1431,6 @@ class MetronomeScreen(BaseScreen):
         self._show_indicators()
         self.metronome_menu.update_state(self.is_running, self.is_accent_enabled)
         self._tick()
-        self._restart_tick_timer()
         self._show_temporary_hint(
             get_text('started', 'Запущен') + f": {self.bpm} BPM", 1.2
         )
@@ -1362,30 +1444,6 @@ class MetronomeScreen(BaseScreen):
             'sixteenth': 4,
         }
         return mapping.get(self.subdivision, 1)
-
-    def _restart_tick_timer(self):
-        if not self.is_running:
-            return
-        if self.tick_event:
-            self.tick_event.cancel()
-        subs = self._get_subdivisions_per_beat()
-        interval = (60.0 / self.bpm) / subs
-        self.tick_event = Clock.schedule_interval(self._tick, interval)
-
-
-    def stop_metronome(self):
-        if self.tick_event:
-            self.tick_event.cancel()
-            self.tick_event = None
-        self.is_running = False
-        self._hide_indicators()
-        self.metronome_menu.update_state(self.is_running, self.is_accent_enabled)
-        if hasattr(self, 'pendulum'):
-            self.pendulum.stop()
-        self.tick_count = 0
-        self.total_beats = 0
-        self.subdivision_count = 0
-        self._show_temporary_hint(get_text('stopped', 'Остановлен'), 1.2)
 
 
     def on_enter(self):

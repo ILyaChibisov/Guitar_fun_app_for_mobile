@@ -62,6 +62,11 @@ class FaderTrackArea(Widget):
             return 0.0
         return max(0.0, min(1.0, (float(self.value) - float(self.min_value)) / span))
 
+    def _format_clean_number(self, val):
+        if self.step >= 1 and float(self.step).is_integer():
+            return int(round(val))
+        return round(val, 2)
+
     def _set_from_touch_y(self, touch_y):
         tw, th = fader_assets.TRACK_SIZE
         aspect = tw / th
@@ -90,10 +95,7 @@ class FaderTrackArea(Widget):
             new_val = raw_val
 
         new_val = max(self.min_value, min(self.max_value, new_val))
-        if isinstance(self.step, int) and isinstance(self.min_value, int):
-            new_val = int(round(new_val))
-        else:
-            new_val = round(new_val, 2)
+        new_val = self._format_clean_number(new_val)
 
         if new_val != self.value:
             self.value = new_val
@@ -325,10 +327,15 @@ class StudioVerticalSlider(BoxLayout):
         self.value_label.color = lbl_col
         self.title_label.color = lbl_col
 
+    def _format_val_str(self, val):
+        if self.step >= 1 and float(self.step).is_integer():
+            return str(int(round(val)))
+        return str(val)
+
     def _on_track_change(self, val):
         self.value = val
         if not self.value_text:
-            self.value_label.text = str(val)
+            self.value_label.text = self._format_val_str(val)
         if self._callback:
             self._callback(self, val)
 
@@ -337,22 +344,25 @@ class StudioVerticalSlider(BoxLayout):
         if self.step > 0:
             steps = round((new_value - self.min_value) / self.step)
             new_value = self.min_value + steps * self.step
-        if isinstance(self.step, int) and isinstance(self.min_value, int):
+        if self.step >= 1 and float(self.step).is_integer():
             new_value = int(round(new_value))
         self.value = new_value
         self.track.value = new_value
         if not self.value_text:
-            self.value_label.text = str(new_value)
-
-    def set_display_text(self, text):
-        self.value_text = str(text)
-        self.value_label.text = str(text)
+            self.value_label.text = self._format_val_str(new_value)
 
     def _sync_from_prop(self, inst, val):
         if self.track.value != val:
             self.track.value = val
         if not self.value_text:
-            self.value_label.text = str(val)
+            self.value_label.text = self._format_val_str(val)
+
+
+
+    def set_display_text(self, text):
+        self.value_text = str(text)
+        self.value_label.text = str(text)
+
 
     def _sync_text_prop(self, inst, text):
         if text:

@@ -198,8 +198,8 @@ class MetronomePendulumWidget(FloatLayout):
             texture=tex,
             allow_stretch=True,
             keep_ratio=True,
-            size_hint=(1.0, 1.0),
-            pos_hint={"center_x": 0.5, "center_y": 0.5},
+            size_hint=(None, None),
+            pos_hint={},
         )
         self.add_widget(self.body_image)
 
@@ -221,15 +221,24 @@ class MetronomePendulumWidget(FloatLayout):
         src_w, src_h = classic_graphite.IMAGE_SIZE
         aspect = src_w / float(src_h)
 
-        if self.width / self.height > aspect:
-            ih = self.height
+        # Одинаковый отступ сверху и снизу внутри верхней ниши (по 6% высоты ниши)
+        pad_v = self.height * 0.06
+        avail_h = max(10.0, self.height - pad_v * 2.0)
+
+        if self.width / avail_h > aspect:
+            ih = avail_h
             iw = ih * aspect
         else:
-            iw = self.width
+            iw = self.width * 0.90
             ih = iw / aspect
 
-        img_x = self.center_x - iw * 0.5
+        # Ставим вертикальную стрелку (pivot[0]) строго в центр ниши по горизонтали
+        px_norm = classic_graphite.META_DATA["pivot"][0]
+        img_x = self.center_x - px_norm * iw
         img_y = self.center_y - ih * 0.5
+
+        self.body_image.size = (iw, ih)
+        self.body_image.pos = (img_x, img_y)
         self.overlay.set_img_rect((img_x, img_y, iw, ih))
 
     def _on_bpm_updated(self, instance, value):
