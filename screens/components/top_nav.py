@@ -436,6 +436,9 @@ class TopNav(MDCard):
         if screen_name == 'home':
             if self.screen_title in self.container.children:
                 self.container.remove_widget(self.screen_title)
+            if not self.logo_texture and hasattr(self, 'logo_widget'):
+                fallback = get_text('home')
+                self.logo_widget.text = "GuitarFuns" if fallback == 'home' else fallback
             if self.logo_widget not in self.container.children:
                 self.container.add_widget(self.logo_widget)
         else:
@@ -627,12 +630,13 @@ class TopNav(MDCard):
     def update_language(self):
         if self.sm:
             current = self.sm.current
-            if current != 'home':
+            if current == 'home':
+                if not self.logo_texture and hasattr(self, 'logo_widget'):
+                    fallback = get_text('home')
+                    self.logo_widget.text = "GuitarFuns" if fallback == 'home' else fallback
+            else:
                 self.screen_title.text = self._get_screen_title(current)
                 self._adjust_title_width()
-            elif not self.logo_texture and hasattr(self, 'logo_widget'):
-                fallback = get_text('home')
-                self.logo_widget.text = "GuitarFuns" if fallback == 'home' else fallback
 
     def is_transparent(self):
         return False

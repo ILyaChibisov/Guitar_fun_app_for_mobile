@@ -254,5 +254,8 @@ class SettingsScreen(MDScreen):
             div._redraw()
 
     def go_back(self):
+        app = MDApp.get_running_app()
+        if app and hasattr(app, 'top_nav') and app.top_nav:
+            app.top_nav.clear_custom_back_callback()
         if self.manager:
             self.manager.current = 'home'

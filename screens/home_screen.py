@@ -359,17 +359,6 @@ class HomeScreen(BaseScreen):
         if self.app_name_label:
             Clock.schedule_once(lambda dt: self.app_name_label.start_periodic_animation(), 0.05)
 
-        try:
-            app = MDApp.get_running_app()
-            if app and hasattr(app, 'top_nav') and app.top_nav:
-                app.top_nav.clear_custom_title_widget()
-                app.top_nav.update_title('home')
-                app.top_nav._update_left_button('home')
-                app.top_nav._update_right_buttons('home')
-                self._top_nav_reset_done = True
-        except Exception as e:
-            logger.debug(f"TopNav ещё не готов: {e}")
-
         if api.is_authenticated() and api.user_data:
             username = api.user_data.get('username', 'Гость')
             self._update_user_info(username)

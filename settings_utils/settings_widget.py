@@ -96,7 +96,6 @@ class StudioSettingsConsole(MDBoxLayout):
             return
 
         theme_id = settings_manager.theme
-        pal = get_settings_palette(theme_id)
         if theme_id == "light":
             tex = self._light_tex
         elif theme_id == "green":
@@ -104,21 +103,9 @@ class StudioSettingsConsole(MDBoxLayout):
         else:
             tex = self._dark_tex
 
-        bx_n, by_n, bw_n, bh_n = settings_assets.SETTINGS_PANEL_META["bay_box_norm"]
-        bx = self.x + bx_n * self.width
-        by = self.y + by_n * self.height
-        bw = bw_n * self.width
-        bh = bh_n * self.height
-        br = settings_assets.SETTINGS_PANEL_META["bay_radius_norm"] * self.height
-        r, g, b, _ = pal["accent"]
-
         with self.canvas.before:
             Color(1, 1, 1, 1)
             Rectangle(texture=tex, pos=self.pos, size=self.size)
-
-        with self.canvas.after:
-            Color(r, g, b, 0.30 if theme_id != "light" else 0.38)
-            Line(rounded_rectangle=(bx, by, bw, bh, br), width=dp(1.1))
 
 
 class StudioSectionDivider(Widget):
@@ -302,7 +289,8 @@ class StudioThemeSection(MDBoxLayout):
             halign="left",
             valign="middle",
             size_hint=(None, 1),
-            width=dp(64),
+            adaptive_width=True,
+            shorten=False,
             theme_text_color="Custom",
         )
 
@@ -337,6 +325,7 @@ class StudioThemeSection(MDBoxLayout):
 
     def update_language(self):
         self.title_w.text = get_text("theme", "Тема")
+        self.title_w.texture_update()
         for t in self.tiles:
             t.update_language()
 

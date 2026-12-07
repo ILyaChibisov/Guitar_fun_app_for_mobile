@@ -37,92 +37,145 @@ def _add_brushed_metal_grain(img, x1, y1, x2, y2, strength=4):
     return img
 
 
-def _draw_screw(draw, cx, cy, r=11, light_theme=False):
-    draw.ellipse([cx - r - 2, cy - r - 2, cx + r + 2, cy + r + 2], fill=(0, 0, 0, 145 if not light_theme else 70))
+def _draw_screw(draw, cx, cy, r=10, light_theme=False):
+    draw.ellipse(
+        [cx - r - 2, cy - r - 2, cx + r + 2, cy + r + 2],
+        fill=(115, 121, 127, 220) if light_theme else (8, 10, 12, 240),
+    )
     if light_theme:
-        draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(208, 214, 222, 255), outline=(145, 152, 162, 255), width=2)
-        slot_col = (120, 128, 138, 255)
+        draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(202, 208, 216, 255), outline=(245, 248, 250, 210), width=1)
+        slot_col = (85, 90, 96, 235)
     else:
-        draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(64, 70, 80, 255), outline=(28, 32, 38, 255), width=2)
-        slot_col = (24, 28, 34, 255)
-    d = int(r * 0.56)
-    draw.line([(cx - d, cy - d), (cx + d, cy + d)], fill=slot_col, width=2)
-    draw.line([(cx - d, cy + d), (cx + d, cy - d)], fill=slot_col, width=2)
+        draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(82, 88, 98, 255), outline=(145, 154, 166, 165), width=1)
+        slot_col = (20, 23, 28, 245)
+    half = max(4, int(r * 0.52))
+    draw.line([(cx - half, cy), (cx + half, cy)], fill=slot_col, width=2)
+    draw.line([(cx, cy - half), (cx, cy + half)], fill=slot_col, width=2)
 
 
 def generate_settings_panel_png(theme="dark"):
+    """Генерирует чистую рэковую панель 960x1140 без внешней тени, с ровными винтами и 4x SSAA окантовкой ниши."""
     W, H = 960, 1140
     light = theme == "light"
     green = theme == "green"
 
     canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
 
-    shadow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    sd = ImageDraw.Draw(shadow)
-    sd.rounded_rectangle([18, 20, W - 18, H - 14], radius=38, fill=(0, 0, 0, 115 if light else 195))
-    shadow = shadow.filter(ImageFilter.GaussianBlur(14))
-    canvas = Image.alpha_composite(canvas, shadow)
+    x1, y1 = 8, 8
+    x2, y2 = W - 8, H - 8
+    radius = 34
 
+    # 1. Шлифованная металлическая плита (без внешней тени)
     plate = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     pd = ImageDraw.Draw(plate)
-    for dy in range(14, H - 14):
-        t = (dy - 14) / max(1, (H - 28))
+    for dy in range(y1, y2 + 1):
+        t = (dy - y1) / max(1, (y2 - y1))
         if light:
-            v = int(238 - 32 * t)
-            col = (v, v + 2, v + 5, 255)
-        elif green:
-            v = int(56 - 24 * t)
-            col = (v, v + 10, v + 4, 255)
+            v = int(234 - 32 * t)
+            col = (v, v + 2, v + 5, 254)
         else:
-            v = int(68 - 30 * t)
-            col = (v, v + 2, v + 6, 255)
-        pd.line([(16, dy), (W - 16, dy)], fill=col)
+            if t < 0.06:
+                v = int(76 - 22 * (t / 0.06))
+            elif t < 0.94:
+                v = int(54 - 22 * ((t - 0.06) / 0.88))
+            else:
+                v = int(32 - 8 * ((t - 0.94) / 0.06))
+            col = (v, v + 2, v + 4, 254)
+        pd.line([(x1, dy), (x2, dy)], fill=col)
 
     plate_mask = Image.new("L", (W, H), 0)
-    ImageDraw.Draw(plate_mask).rounded_rectangle([16, 14, W - 16, H - 14], radius=36, fill=255)
+    ImageDraw.Draw(plate_mask).rounded_rectangle([x1, y1, x2, y2], radius=radius, fill=255)
     plate.putalpha(plate_mask)
-    plate = _add_brushed_metal_grain(plate, 16, 14, W - 16, H - 14, strength=4)
+    plate = _add_brushed_metal_grain(plate, x1, y1, x2, y2, strength=4)
     canvas = Image.alpha_composite(canvas, plate)
 
-    d = ImageDraw.Draw(canvas)
-    border_hi = (255, 255, 255, 200) if light else ((90, 210, 135, 95) if green else (120, 145, 185, 85))
-    d.rounded_rectangle([16, 14, W - 16, H - 14], radius=36, outline=border_hi, width=2)
-
-    nx1, ny1, nx2, ny2 = 44, 42, W - 44, H - 42
-    niche_bg = (218, 224, 232, 255) if light else ((16, 26, 20, 255) if green else (20, 22, 28, 255))
-    d.rounded_rectangle([nx1, ny1, nx2, ny2], radius=26, fill=niche_bg)
-    d.rounded_rectangle(
-        [nx1, ny1, nx2, ny2],
-        radius=26,
-        outline=(180, 188, 198, 255) if light else ((58, 150, 92, 130) if green else (70, 78, 92, 140)),
+    # 2. Внешняя фаска плиты
+    bevel = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    bd = ImageDraw.Draw(bevel)
+    bd.rounded_rectangle(
+        [x1, y1, x2, y2],
+        radius=radius,
+        outline=(255, 255, 255, 200) if light else (255, 255, 255, 85),
         width=2,
     )
+    bd.rounded_rectangle(
+        [x1 + 2, y1 + 2, x2 - 2, y2 - 2],
+        radius=radius - 2,
+        outline=(0, 0, 0, 55) if light else (0, 0, 0, 175),
+        width=2,
+    )
+    canvas = Image.alpha_composite(canvas, bevel)
 
-    div_col = (192, 200, 210, 255) if light else ((48, 130, 78, 110) if green else (56, 62, 74, 130))
-    y_div1 = 448
-    y_div2 = 774
-    d.line([(nx1 + 26, y_div1), (nx2 - 26, y_div1)], fill=div_col, width=2)
-    d.line([(nx1 + 26, y_div2), (nx2 - 26, y_div2)], fill=div_col, width=2)
+    # 3. Утопленная центральная ниша (без статических линий-разделителей, чтобы не было задвоения)
+    nx1, ny1, nx2, ny2 = x1 + 42, y1 + 26, x2 - 42, y2 - 26
+    nr = 24
 
-    for sx, sy in [(32, 30), (W - 32, 30), (32, H - 30), (W - 32, H - 30)]:
-        _draw_screw(d, sx, sy, r=10, light_theme=light)
+    bay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    bay_d = ImageDraw.Draw(bay)
+    niche_bg = (226, 231, 236, 255) if light else ((16, 24, 20, 250) if green else (14, 17, 22, 255))
+    bay_d.rounded_rectangle([nx1, ny1, nx2, ny2], radius=nr, fill=niche_bg)
+
+    bay_sh = Image.new("RGBA", (W, H), (0, 0, 0, 105 if light else 225))
+    ImageDraw.Draw(bay_sh).rounded_rectangle([nx1 + 4, ny1 + 8, nx2 - 2, ny2 + 6], radius=nr, fill=(0, 0, 0, 0))
+    bay.alpha_composite(bay_sh.filter(ImageFilter.GaussianBlur(7)))
+
+    bay_mask = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(bay_mask).rounded_rectangle([nx1, ny1, nx2, ny2], radius=nr, fill=255)
+    canvas.paste(bay, (0, 0), bay_mask)
+
+    # 4. Идеально гладкая сглаженная 4x SSAA окантовка ниши (вместо кривой векторной линии Kivy)
+    SS = 4
+    rim_hi = Image.new("RGBA", (W * SS, H * SS), (0, 0, 0, 0))
+    if light:
+        rim_col = (20, 148, 76, 175)
+        glow_col = (20, 148, 76, 42)
+    elif green:
+        rim_col = (46, 235, 102, 165)
+        glow_col = (46, 235, 102, 42)
+    else:
+        rim_col = (255, 134, 12, 165)
+        glow_col = (255, 134, 12, 42)
+
+    glow = Image.new("RGBA", (W * SS, H * SS), (0, 0, 0, 0))
+    ImageDraw.Draw(glow).rounded_rectangle(
+        [nx1 * SS, ny1 * SS, nx2 * SS, ny2 * SS],
+        radius=nr * SS,
+        outline=glow_col,
+        width=6 * SS,
+    )
+    rim_hi.alpha_composite(glow.filter(ImageFilter.GaussianBlur(3 * SS)))
+    ImageDraw.Draw(rim_hi).rounded_rectangle(
+        [nx1 * SS, ny1 * SS, nx2 * SS, ny2 * SS],
+        radius=nr * SS,
+        outline=rim_col,
+        width=int(2.2 * SS),
+    )
+    canvas = Image.alpha_composite(canvas, rim_hi.resize((W, H), Image.Resampling.LANCZOS))
+
+    # 5. Четыре винта строго симметрично по центру боковых стоек (x = 29, y = 34)
+    d = ImageDraw.Draw(canvas)
+    sx_left = x1 + 21
+    sx_right = x2 - 21
+    sy_top = y1 + 28
+    sy_bot = y2 - 28
+    for sx, sy in [(sx_left, sy_top), (sx_right, sy_top), (sx_left, sy_bot), (sx_right, sy_bot)]:
+        _draw_screw(d, sx, sy, r=9, light_theme=light)
 
     bx = nx1 / float(W)
     by = (H - ny2) / float(H)
     bw = (nx2 - nx1) / float(W)
     bh = (ny2 - ny1) / float(H)
-    br = 26 / float(H)
+    br = nr / float(H)
 
     meta = {
         "W": W,
         "H": H,
         "niche": (nx1, ny1, nx2, ny2),
-        "div1": y_div1,
-        "div2": y_div2,
         "bay_box_norm": (bx, by, bw, bh),
         "bay_radius_norm": br,
     }
     return canvas, meta
+
 
 
 def generate_theme_icon_png(theme_id="green"):
