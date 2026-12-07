@@ -25,35 +25,49 @@ def _add_brushed_metal_grain(img, x1, y1, x2, y2, strength=4):
 
 
 def generate_bottom_divider_bar_png(light_theme=False):
-    """Генерирует нижнюю металлическую планку-разделитель TopNav (зеркально планке BottomNav)."""
-    W, H = 1080, 14
+    """Генерирует металлическую планку TopNav + плавную мягкую тень вниз в сторону контента."""
+    W = 1080
+    BAR_H = 14
+    SHADOW_H = 14
+    H = BAR_H + SHADOW_H
+
     canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     b_draw = ImageDraw.Draw(canvas)
 
-    for dy in range(H):
-        t = dy / max(1, H - 1)
+    # 1. Металлическая планка (верхние 14 px)
+    for dy in range(BAR_H):
+        t = dy / max(1, BAR_H - 1)
         if light_theme:
-            v = int(236 - 34 * t)
+            v = int(238 - 30 * t)
             col = (v, v + 2, v + 4, 255)
         else:
-            if t < 0.25:
-                k = t / 0.25
-                v = int(94 - 26 * k)
+            if t < 0.28:
+                v = int(96 - 26 * (t / 0.28))
             elif t < 0.78:
-                k = (t - 0.25) / 0.53
-                v = int(68 - 24 * k)
+                v = int(70 - 22 * ((t - 0.28) / 0.50))
             else:
-                k = (t - 0.78) / 0.22
-                v = int(44 - 14 * k)
+                v = int(48 - 10 * ((t - 0.78) / 0.22))
             col = (v, v + 2, v + 5, 255)
         b_draw.line([(0, dy), (W - 1, dy)], fill=col)
 
-    canvas = _add_brushed_metal_grain(canvas, 0, 0, W - 1, H - 1, strength=4)
+    canvas = _add_brushed_metal_grain(canvas, 0, 0, W - 1, BAR_H - 1, strength=3)
 
     d = ImageDraw.Draw(canvas)
-    d.line([(0, 0), (W - 1, 0)], fill=(255, 255, 255, 215 if light_theme else 115), width=2)
-    d.line([(0, H - 1), (W - 1, H - 1)], fill=(0, 0, 0, 75 if light_theme else 210), width=2)
+    # Деликатная верхняя световая кромка
+    d.line([(0, 0), (W - 1, 0)], fill=(255, 255, 255, 210 if light_theme else 110), width=1)
+    # Тонкая нижняя грань планки перед тенью
+    d.line([(0, BAR_H - 1), (W - 1, BAR_H - 1)], fill=(0, 0, 0, 55 if light_theme else 140), width=1)
+
+    # 2. Плавная тень вниз в сторону контента (нижние 14 px, квадратичное затухание в alpha=0)
+    # 2. Лёгкая плавная тень вниз в сторону контента (нижние 14 px)
+    max_alpha = 25 if light_theme else 65
+    for sy in range(SHADOW_H):
+        k = 1.0 - (sy / float(SHADOW_H))
+        alpha = int(max_alpha * (k * k * k))
+        d.line([(0, BAR_H + sy), (W - 1, BAR_H + sy)], fill=(0, 0, 0, alpha))
+
     return canvas
+
 
 
 def generate_glow_orb_png():
