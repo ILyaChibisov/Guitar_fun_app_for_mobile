@@ -80,7 +80,7 @@ def get_profile_palette(theme_id):
 
 
 class StudioProfileRackBox(MDBoxLayout):
-    """Отдельный рэковый модуль с металлической рамкой и 4 винтами (preset: TOP | MID | BOT)."""
+    """Отдельный рэковый модуль с металлической рамкой, 4 винтами и сглаженной HD-окантовкой."""
 
     _tex_cache = {}
 
@@ -88,7 +88,7 @@ class StudioProfileRackBox(MDBoxLayout):
         super().__init__(**kwargs)
         self.preset = preset.upper()
         self.orientation = "vertical"
-        self.padding = [dp(17), dp(10), dp(17), dp(10)]
+        self.padding = [dp(22), dp(12), dp(22), dp(12)]
         self.spacing = dp(6)
 
         self._ensure_textures()
@@ -120,27 +120,14 @@ class StudioProfileRackBox(MDBoxLayout):
         theme_id = settings_manager.theme
         if theme_id not in ("light", "green", "dark"):
             theme_id = "dark"
-        pal = get_profile_palette(theme_id)
         tex = self._tex_cache.get((self.preset, theme_id))
         if not tex:
             return
-
-        meta = profile_assets.PROFILE_RACK_META.get(self.preset, profile_assets.PROFILE_PANEL_META)
-        bx_n, by_n, bw_n, bh_n = meta["bay_box_norm"]
-        bx = self.x + bx_n * self.width
-        by = self.y + by_n * self.height
-        bw = bw_n * self.width
-        bh = bh_n * self.height
-        br = meta["bay_radius_norm"] * self.height
-        r, g, b, _ = pal["accent"]
 
         with self.canvas.before:
             Color(1, 1, 1, 1)
             Rectangle(texture=tex, pos=self.pos, size=self.size)
 
-        with self.canvas.after:
-            Color(r, g, b, 0.28 if theme_id != "light" else 0.36)
-            Line(rounded_rectangle=(bx, by, bw, bh, br), width=dp(1.05))
 
 
 class StudioProfileConsole(StudioProfileRackBox):

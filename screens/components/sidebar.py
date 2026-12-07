@@ -360,7 +360,7 @@ class Sidebar(FloatLayout):
 
         self.menu_item_refs = {}
 
-        item = self.add_menu_item('account', 'Аккаунт', 'profile')
+        item = self.add_menu_item('account', 'Профиль', 'profile')
         self.menu_item_refs['profile'] = item
 
         item = self.add_menu_item('cog', 'Настройки', 'settings')

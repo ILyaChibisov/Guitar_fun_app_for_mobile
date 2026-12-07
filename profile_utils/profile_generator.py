@@ -42,7 +42,7 @@ def _draw_screw(draw, sx, sy, r=8, light_theme=False):
 
 
 def generate_profile_panel_png(theme="dark", width=960, height=440):
-    """Генерирует студийную рэковую панель с винтами под заданные пропорции блока."""
+    """Генерирует ровную студийную рэковую панель с винтами и 4x SSAA окантовкой ниши."""
     W, H = width, height
     light_theme = theme == "light"
     green_theme = theme == "green"
@@ -93,30 +93,22 @@ def generate_profile_panel_png(theme="dark", width=960, height=440):
     )
     canvas.paste(Image.alpha_composite(canvas, bevel), (0, 0), mask)
 
-    # 3. Внутренняя утопленная ниша
-    bay_x1, bay_y1 = x1 + 32, y1 + 14
-    bay_x2, bay_y2 = x2 - 32, y2 - 14
+    # 3. Внутренняя утопленная ниша (без сдвинутой двойной фаски)
+    bay_x1, bay_y1 = x1 + 36, y1 + 16
+    bay_x2, bay_y2 = x2 - 36, y2 - 16
     bay_r = 20
-
-    draw = ImageDraw.Draw(canvas)
-    draw.rounded_rectangle(
-        [bay_x1 - 2, bay_y1 - 1, bay_x2 + 2, bay_y2 + 3],
-        radius=bay_r + 2,
-        outline=(255, 255, 255, 165 if light_theme else 50),
-        width=2,
-    )
 
     bay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     b_draw = ImageDraw.Draw(bay)
     if light_theme:
         bay_fill = (232, 236, 238, 255)
-        shadow_alpha = 110
+        shadow_alpha = 105
     elif green_theme:
         bay_fill = (18, 24, 22, 248)
-        shadow_alpha = 225
+        shadow_alpha = 220
     else:
         bay_fill = (14, 16, 20, 255)
-        shadow_alpha = 240
+        shadow_alpha = 235
 
     b_draw.rounded_rectangle([bay_x1, bay_y1, bay_x2, bay_y2], radius=bay_r, fill=bay_fill)
     bay_sh = Image.new("RGBA", (W, H), (0, 0, 0, shadow_alpha))
@@ -129,13 +121,43 @@ def generate_profile_panel_png(theme="dark", width=960, height=440):
     ImageDraw.Draw(bay_mask).rounded_rectangle([bay_x1, bay_y1, bay_x2, bay_y2], radius=bay_r, fill=255)
     canvas.paste(bay, (0, 0), bay_mask)
 
-    # 4. Четыре аппаратных винта по углам ушек стойки
-    screw_offset_y = min(22, max(16, H // 14))
+    # 4. Идеально гладкая 4x SSAA неоновая окантовка ниши
+    SS = 4
+    rim_hi = Image.new("RGBA", (W * SS, H * SS), (0, 0, 0, 0))
+    if light_theme:
+        rim_col = (20, 148, 76, 175)
+        glow_col = (20, 148, 76, 40)
+    elif green_theme:
+        rim_col = (46, 235, 102, 160)
+        glow_col = (46, 235, 102, 40)
+    else:
+        rim_col = (255, 134, 12, 160)
+        glow_col = (255, 134, 12, 40)
+
+    glow = Image.new("RGBA", (W * SS, H * SS), (0, 0, 0, 0))
+    ImageDraw.Draw(glow).rounded_rectangle(
+        [bay_x1 * SS, bay_y1 * SS, bay_x2 * SS, bay_y2 * SS],
+        radius=bay_r * SS,
+        outline=glow_col,
+        width=5 * SS,
+    )
+    rim_hi.alpha_composite(glow.filter(ImageFilter.GaussianBlur(radius=3 * SS)))
+    ImageDraw.Draw(rim_hi).rounded_rectangle(
+        [bay_x1 * SS, bay_y1 * SS, bay_x2 * SS, bay_y2 * SS],
+        radius=bay_r * SS,
+        outline=rim_col,
+        width=int(2.0 * SS),
+    )
+    canvas = Image.alpha_composite(canvas, rim_hi.resize((W, H), Image.Resampling.LANCZOS))
+
+    # 5. Четыре аппаратных винта строго по центру боковых стоек
+    draw = ImageDraw.Draw(canvas)
+    screw_offset_y = min(22, max(16, H // 12))
     for sx, sy in [
-        (x1 + 16, y1 + screw_offset_y),
-        (x2 - 16, y1 + screw_offset_y),
-        (x1 + 16, y2 - screw_offset_y),
-        (x2 - 16, y2 - screw_offset_y),
+        (x1 + 18, y1 + screw_offset_y),
+        (x2 - 18, y1 + screw_offset_y),
+        (x1 + 18, y2 - screw_offset_y),
+        (x2 - 18, y2 - screw_offset_y),
     ]:
         _draw_screw(draw, sx, sy, r=8, light_theme=light_theme)
 
@@ -151,6 +173,7 @@ def generate_profile_panel_png(theme="dark", width=960, height=440):
     return canvas, meta
 
 
+
 def save_profile_assets():
     os.makedirs(OUTPUT_DIR, exist_ok=True)
 
@@ -164,9 +187,9 @@ def save_profile_assets():
     # mid: сетка 2x2 мета-данных (960x310)
     # bot: безопасность и управление (960x500)
     presets = {
-        "TOP": (960, 450),
-        "MID": (960, 310),
-        "BOT": (960, 500),
+        "TOP": (960, 270),
+        "MID": (960, 240),
+        "BOT": (960, 520),
     }
 
     lines = ['"""HD-текстуры раздельных рэковых блоков профиля (dark, green, light)."""\n\n']

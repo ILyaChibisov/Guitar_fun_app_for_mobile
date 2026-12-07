@@ -1,29 +1,29 @@
 # screens/profile_screen.py
 """
-Студийный экран профиля из 3 раздельных рэковых блоков (в стилистике тюнера):
-1. Блок профиля и подписки (аватар из настроек, ник, почта, статистика, статус доступа)
-2. Блок активности и оплат (регистрация, пробный период, промокод, последняя оплата)
-3. Блок безопасности и управления (смена логина, смена пароля, выход, удаление аккаунта)
+Экран профиля пользователя в студийном рэковом стиле.
 """
+
+import base64
+import io
+import logging
 from datetime import datetime
 from io import BytesIO
 
 from kivy.clock import Clock
 from kivy.core.image import Image as CoreImage
-from kivy.graphics import Color, Ellipse, Line, Rectangle, RoundedRectangle
+from kivy.graphics import Color, Rectangle
 from kivy.metrics import dp, sp
 from kivy.uix.anchorlayout import AnchorLayout
+from kivy.uix.gridlayout import GridLayout
 from kivy.uix.image import Image
 from kivy.uix.widget import Widget
 from kivymd.app import MDApp
 from kivymd.uix.boxlayout import MDBoxLayout
-from kivymd.uix.gridlayout import MDGridLayout
+from kivymd.uix.dialog import MDDialog
 from kivymd.uix.label import MDIcon, MDLabel
-from kivymd.uix.screen import MDScreen
 
 from api.client import api
 from config.layout_config import layout_config
-from config.logger_config import screen_logger
 from profile_utils.profile_widget import (
     StudioProfileDivider,
     StudioProfileHardwareButton,
@@ -32,140 +32,110 @@ from profile_utils.profile_widget import (
     StudioProfileRackBox,
     get_profile_palette,
 )
-from screens.settings_screen import load_avatar_texture
+
+from screens.base_screen import BaseScreen
 from state.settings_state import settings_state
 from state.subscription_state import subscription_state
 from utils.notifications import notify
 
-logger = screen_logger('Profile')
+try:
+    from data.settings import settings_assets
+    HAS_AVATAR_ASSETS = True
+except ImportError:
+    HAS_AVATAR_ASSETS = False
 
 try:
     from data import load_asset_as_bytes
-    HAS_ASSETS = True
+    HAS_BG_ASSETS = True
 except ImportError:
-    HAS_ASSETS = False
+    HAS_BG_ASSETS = False
 
     def load_asset_as_bytes(name):
         return None
+
+
+logger = logging.getLogger(__name__)
 
 
 def _fmt_date(iso_str, with_time=False, default="—"):
     if not iso_str:
         return default
     try:
-        dt = datetime.fromisoformat(str(iso_str).replace("Z", "+00:00"))
-        if getattr(dt, "tzinfo", None) is not None:
-            dt = dt.replace(tzinfo=None)
+        clean = str(iso_str).replace("Z", "+00:00")
+        dt = datetime.fromisoformat(clean)
         return dt.strftime("%d.%m.%Y %H:%M" if with_time else "%d.%m.%Y")
     except Exception:
-        return default
+        s = str(iso_str)
+        return s[:10] if len(s) >= 10 else s
 
 
-class ProfileScreen(MDScreen):
-    """Экран профиля из 3 аккуратных рэковых стоек в едином стиле приложения."""
+class ProfileScreen(BaseScreen):
+    """Экран профиля пользователя из 3 компактных студийных стоек без скролла."""
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.name = 'profile'
+        self.bg_image = None
         self.summary = None
-        self.bg_color_inst = None
-        self.bg_rect = None
-        self.bg_texture = None
-
-        self._delete_armed = False
-        self._delete_reset_ev = None
-        self._sub_listener_attached = False
+        self._confirm_dialog = None
+        self._avatar_tex_cache = {}
+        self._is_loading_profile = False
 
         self._load_background()
         self._build_screen()
-        logger.info("ProfileScreen создан из 3 раздельных рэковых блоков")
-
-    # ============ ФОН ЭКРАНА ============
 
     def _load_background(self):
-        with self.canvas.before:
-            self.bg_color_inst = Color(0, 0, 0, 0)
-            self.bg_rect = Rectangle(pos=self.pos, size=self.size)
-        self.bind(pos=self._update_bg_rect, size=self._update_bg_rect)
         try:
-            if HAS_ASSETS:
-                bg_data = load_asset_as_bytes("background_jpg")
-                if bg_data:
-                    self.bg_texture = CoreImage(BytesIO(bg_data), ext="jpg").texture
+            if HAS_BG_ASSETS:
+                for name in ("background_jpg", "background", "bg", "BACKGROUND_JPG"):
+                    bg_data = load_asset_as_bytes(name)
+                    if bg_data:
+                        img = CoreImage(BytesIO(bg_data), ext="jpg")
+                        with self.canvas.before:
+                            Color(1, 1, 1, 1)
+                            self.bg_image = Rectangle(texture=img.texture, pos=self.pos, size=self.size)
+                        self.bind(pos=self._update_bg, size=self._update_bg)
+                        return
         except Exception as e:
-            logger.error(f"Ошибка загрузки фона профиля: {e}")
-        self._update_screen_background()
+            logger.error(f"Ошибка загрузки фона ProfileScreen: {e}")
 
-    def _update_bg_rect(self, *args):
-        if self.bg_rect:
-            self.bg_rect.pos = self.pos
-            self.bg_rect.size = self.size
-
-    def _update_screen_background(self):
-        if not self.bg_color_inst or not self.bg_rect:
-            return
-        theme_id = settings_state.theme
-        if theme_id == 'green':
-            if self.bg_texture:
-                self.bg_rect.texture = self.bg_texture
-                self.bg_color_inst.rgba = (1, 1, 1, 1)
-            else:
-                self.bg_rect.texture = None
-                self.bg_color_inst.rgba = (0.1, 0.3, 0.2, 1)
-        elif theme_id == 'dark':
-            self.bg_rect.texture = None
-            self.bg_color_inst.rgba = (0.07, 0.07, 0.07, 1)
-        else:
-            self.bg_rect.texture = None
-            self.bg_color_inst.rgba = (0.969, 0.976, 0.969, 1)
-
-    # ============ ПОСТРОЕНИЕ 3 РАЗДЕЛЬНЫХ БЛОКОВ ============
+    def _update_bg(self, *args):
+        if self.bg_image:
+            self.bg_image.pos = self.pos
+            self.bg_image.size = self.size
 
     def _build_screen(self):
-        top_offset = layout_config.get_top_padding()
-        bottom_offset = layout_config.get_bottom_nav_total_height()
-        pad_val = layout_config.get_content_padding()
-        side_pad = pad_val[0] if isinstance(pad_val, (list, tuple)) else pad_val
+        top_offset = layout_config.get_top_nav_height()
+        bot_offset = layout_config.get_bottom_nav_height()
 
         root_box = MDBoxLayout(
             orientation='vertical',
             size_hint=(1, 1),
-            padding=[side_pad, top_offset + dp(4), side_pad, bottom_offset + dp(6)],
-            spacing=dp(8),
+            padding=[dp(8), top_offset + dp(6), dp(8), bot_offset + dp(6)],
+            spacing=dp(6),
         )
 
         # ==========================================================
-        # БЛОК 1 (ВЕРХНИЙ): ПРОФИЛЬ МУЗЫКАНТА + ПЛАШКА ПОДПИСКИ
+        # БЛОК 1 (ВЕРХНИЙ): ПРОФИЛЬ ПОЛЬЗОВАТЕЛЯ (4 СТРОКИ + ИКОНКА СТАТУСА)
         # ==========================================================
-        self.top_rack = StudioProfileRackBox(preset="TOP", size_hint=(1, 0.35))
+        self.top_rack = StudioProfileRackBox(preset="TOP", size_hint=(1, 0.25))
 
         header_box = MDBoxLayout(
             orientation='horizontal',
-            size_hint=(1, 0.56),
-            spacing=dp(10),
+            size_hint=(1, 1),
+            spacing=dp(12),
         )
 
         self.avatar_frame = AnchorLayout(
             anchor_x='center',
             anchor_y='center',
             size_hint=(None, None),
-            size=(dp(62), dp(62)),
+            size=(dp(72), dp(72)),
             pos_hint={'center_y': 0.5},
         )
-        with self.avatar_frame.canvas.before:
-            self._av_glow_col = Color(0.18, 0.92, 0.40, 0.22)
-            self._av_glow_el = Ellipse(pos=self.avatar_frame.pos, size=self.avatar_frame.size)
-        with self.avatar_frame.canvas.after:
-            self._av_rim_col = Color(0.18, 0.92, 0.40, 0.85)
-            self._av_rim_line = Line(
-                circle=(self.avatar_frame.center_x, self.avatar_frame.center_y, dp(30)),
-                width=dp(1.4),
-            )
-        self.avatar_frame.bind(pos=self._sync_avatar_ring, size=self._sync_avatar_ring)
-
         self.avatar_img = Image(
             size_hint=(None, None),
-            size=(dp(56), dp(56)),
+            size=(dp(72), dp(72)),
             allow_stretch=True,
             keep_ratio=True,
         )
@@ -175,43 +145,60 @@ class ProfileScreen(MDScreen):
         info_col = MDBoxLayout(orientation='vertical', size_hint=(1, 1), spacing=dp(2))
         info_col.add_widget(Widget(size_hint_y=1))
 
-        name_row = MDBoxLayout(orientation='horizontal', size_hint=(1, None), height=dp(21), spacing=dp(6))
+        # 1-я строка: Никнейм + иконка статуса сразу справа
+        name_row = MDBoxLayout(orientation='horizontal', size_hint=(1, None), height=dp(22), spacing=dp(5))
         self.username_lbl = MDLabel(
             text="Загрузка...",
             font_size=sp(15.5),
             bold=True,
             valign='middle',
+            size_hint=(None, 1),
+            adaptive_width=True,
             shorten=True,
             shorten_from='right',
             theme_text_color='Custom',
         )
-        self.role_badge = MDLabel(
-            text="USER",
-            font_size=sp(9.5),
-            bold=True,
-            halign='right',
-            valign='middle',
+        self.status_icon = MDIcon(
+            icon="account-outline",
+            font_size=sp(18),
             size_hint=(None, 1),
-            width=dp(52),
+            width=dp(20),
+            halign='left',
+            valign='middle',
             theme_text_color='Custom',
         )
         name_row.add_widget(self.username_lbl)
-        name_row.add_widget(self.role_badge)
+        name_row.add_widget(self.status_icon)
+        name_row.add_widget(Widget(size_hint_x=1))
 
+        # 2-я строка: Почта
         self.email_lbl = MDLabel(
             text="—",
-            font_size=sp(11),
+            font_size=sp(11.5),
             valign='middle',
             size_hint=(1, None),
-            height=dp(16),
+            height=dp(17),
             shorten=True,
             shorten_from='center',
             theme_text_color='Custom',
         )
 
-        self.stats_lbl = MDLabel(
-            text="Избранное: 0  •  Просмотры: 0",
-            font_size=sp(10.5),
+        # 3-я строка: Дата регистрации
+        self.reg_date_lbl = MDLabel(
+            text="Дата регистрации: —",
+            font_size=sp(11),
+            valign='middle',
+            size_hint=(1, None),
+            height=dp(16),
+            shorten=True,
+            shorten_from='right',
+            theme_text_color='Custom',
+        )
+
+        # 4-я строка: Действует до
+        self.expires_lbl = MDLabel(
+            text="Действует до: —",
+            font_size=sp(11),
             valign='middle',
             size_hint=(1, None),
             height=dp(16),
@@ -222,436 +209,349 @@ class ProfileScreen(MDScreen):
 
         info_col.add_widget(name_row)
         info_col.add_widget(self.email_lbl)
-        info_col.add_widget(self.stats_lbl)
+        info_col.add_widget(self.reg_date_lbl)
+        info_col.add_widget(self.expires_lbl)
         info_col.add_widget(Widget(size_hint_y=1))
         header_box.add_widget(info_col)
 
         self.top_rack.add_widget(header_box)
-
-        # Плашка статуса подписки в нижней части верхней стойки
-        self.sub_banner = MDBoxLayout(
-            orientation='horizontal',
-            size_hint=(1, 0.44),
-            padding=[dp(8), dp(4), dp(6), dp(4)],
-            spacing=dp(7),
-        )
-        with self.sub_banner.canvas.before:
-            self._sub_bg_col = Color(0.18, 0.92, 0.40, 0.12)
-            self._sub_bg_rect = RoundedRectangle(
-                pos=self.sub_banner.pos,
-                size=self.sub_banner.size,
-                radius=[dp(9)],
-            )
-        with self.sub_banner.canvas.after:
-            self._sub_bd_col = Color(0.18, 0.92, 0.40, 0.45)
-            self._sub_bd_line = Line(
-                rounded_rectangle=(
-                    self.sub_banner.x,
-                    self.sub_banner.y,
-                    self.sub_banner.width,
-                    self.sub_banner.height,
-                    dp(9),
-                ),
-                width=dp(1.0),
-            )
-        self.sub_banner.bind(pos=self._sync_sub_banner, size=self._sync_sub_banner)
-
-        self.sub_icon = MDIcon(
-            icon="crown",
-            font_size=sp(19),
-            size_hint=(None, 1),
-            width=dp(22),
-            halign='center',
-            valign='middle',
-            theme_text_color='Custom',
-        )
-        self.sub_banner.add_widget(self.sub_icon)
-
-        sub_text_col = MDBoxLayout(orientation='vertical', size_hint=(1, 1), spacing=dp(1))
-        sub_text_col.add_widget(Widget(size_hint_y=1))
-        self.sub_title_lbl = MDLabel(
-            text="ТАРИФ: ПРОВЕРКА...",
-            font_size=sp(11),
-            bold=True,
-            valign='middle',
-            size_hint=(1, None),
-            height=dp(15),
-            shorten=True,
-            shorten_from='right',
-            theme_text_color='Custom',
-        )
-        self.sub_detail_lbl = MDLabel(
-            text="Загрузка статуса доступа",
-            font_size=sp(9.5),
-            valign='middle',
-            size_hint=(1, None),
-            height=dp(14),
-            shorten=True,
-            shorten_from='right',
-            theme_text_color='Custom',
-        )
-        sub_text_col.add_widget(self.sub_title_lbl)
-        sub_text_col.add_widget(self.sub_detail_lbl)
-        sub_text_col.add_widget(Widget(size_hint_y=1))
-        self.sub_banner.add_widget(sub_text_col)
-
-        self.sub_action_btn = StudioProfileHardwareButton(
-            text="Продлить",
-            icon_name="crown-outline",
-            variant="accent",
-            size_hint=(None, None),
-            size=(dp(92), dp(32)),
-            pos_hint={'center_y': 0.5},
-            on_release=self._open_subscription_screen,
-        )
-        self.sub_banner.add_widget(self.sub_action_btn)
-        self.top_rack.add_widget(self.sub_banner)
         root_box.add_widget(self.top_rack)
 
         # ==========================================================
-        # БЛОК 2 (СРЕДНИЙ): СВЕДЕНИЯ ОБ АККАУНТЕ И ОПЛАТАХ (2x2)
+        # БЛОК 2 (СРЕДНИЙ): ПОДПИСКА (ПОСЛЕДНЯЯ ОПЛАТА, СРОК И КНОПКА ТАРИФОВ)
         # ==========================================================
-        self.mid_rack = StudioProfileRackBox(preset="MID", size_hint=(1, 0.25))
-        meta_grid = MDGridLayout(
-            cols=2,
-            rows=2,
+        self.mid_rack = StudioProfileRackBox(preset="MID", size_hint=(1, 0.22))
+
+        sub_row = MDBoxLayout(
+            orientation='horizontal',
             size_hint=(1, 1),
-            spacing=dp(6),
+            spacing=dp(10),
         )
 
-        self.cell_reg = StudioProfileMetaCell("Регистрация", "—", icon_name="calendar-account")
-        self.cell_trial = StudioProfileMetaCell("Пробный период", "—", icon_name="timer-sand")
-        self.cell_promo = StudioProfileMetaCell("Промокод", "Не применён", icon_name="ticket-percent")
-        self.cell_payment = StudioProfileMetaCell("Последняя оплата", "Нет платежей", icon_name="credit-card-check")
+        sub_info_col = MDBoxLayout(orientation='vertical', size_hint=(0.64, 1), spacing=dp(3))
+        sub_info_col.add_widget(Widget(size_hint_y=1))
 
-        meta_grid.add_widget(self.cell_reg)
-        meta_grid.add_widget(self.cell_trial)
-        meta_grid.add_widget(self.cell_promo)
-        meta_grid.add_widget(self.cell_payment)
-        self.mid_rack.add_widget(meta_grid)
+        sub_title_row = MDBoxLayout(orientation='horizontal', size_hint=(1, None), height=dp(20), spacing=dp(5))
+        self.sub_title_icon = MDIcon(
+            icon="credit-card-check-outline",
+            font_size=sp(16),
+            size_hint=(None, 1),
+            width=dp(18),
+            valign='middle',
+            theme_text_color='Custom',
+        )
+        self.sub_title_lbl = MDLabel(
+            text="Подписка",
+            font_size=sp(13.5),
+            bold=True,
+            valign='middle',
+            size_hint=(1, 1),
+            theme_text_color='Custom',
+        )
+        sub_title_row.add_widget(self.sub_title_icon)
+        sub_title_row.add_widget(self.sub_title_lbl)
+
+        self.last_pay_date_lbl = MDLabel(
+            text="Последняя оплата: —",
+            font_size=sp(11.5),
+            valign='middle',
+            size_hint=(1, None),
+            height=dp(17),
+            shorten=True,
+            shorten_from='right',
+            theme_text_color='Custom',
+        )
+
+        self.last_pay_days_lbl = MDLabel(
+            text="Продлено на: —",
+            font_size=sp(11.5),
+            valign='middle',
+            size_hint=(1, None),
+            height=dp(17),
+            shorten=True,
+            shorten_from='right',
+            theme_text_color='Custom',
+        )
+
+        sub_info_col.add_widget(sub_title_row)
+        sub_info_col.add_widget(self.last_pay_date_lbl)
+        sub_info_col.add_widget(self.last_pay_days_lbl)
+        sub_info_col.add_widget(Widget(size_hint_y=1))
+
+        sub_btn_box = AnchorLayout(
+            anchor_x='right',
+            anchor_y='center',
+            size_hint=(0.36, 1),
+        )
+        self.sub_action_btn = StudioProfileHardwareButton(
+            text="Оформить",
+            variant="accent",
+            size_hint=(1, None),
+            height=dp(42),
+            on_release=self._open_subscription_screen,
+        )
+        sub_btn_box.add_widget(self.sub_action_btn)
+
+        sub_row.add_widget(sub_info_col)
+        sub_row.add_widget(sub_btn_box)
+        self.mid_rack.add_widget(sub_row)
         root_box.add_widget(self.mid_rack)
 
         # ==========================================================
         # БЛОК 3 (НИЖНИЙ): БЕЗОПАСНОСТЬ И УПРАВЛЕНИЕ АККАУНТОМ
         # ==========================================================
-        self.bot_rack = StudioProfileRackBox(preset="BOT", size_hint=(1, 0.40))
+        self.bot_rack = StudioProfileRackBox(preset="BOT", size_hint=(1, 0.45))
 
-        # Строка 1: смена логина
-        login_row = MDBoxLayout(orientation='horizontal', size_hint=(1, 0.32), spacing=dp(6))
+        # 3.1 Смена логина
+        login_row = MDBoxLayout(orientation='horizontal', size_hint=(1, 1), spacing=dp(6))
         self.login_input = StudioProfileInputWell(
             icon_name="account-edit-outline",
-            hint_text="Новый логин (3–32 симв.)",
-            size_hint=(1, 1),
+            hint_text="Новый логин",
+            size_hint=(0.68, 1),
         )
         self.save_login_btn = StudioProfileHardwareButton(
-            text="Ник",
-            icon_name="check",
-            variant="neutral",
-            size_hint=(None, 1),
-            width=dp(62),
-            on_release=self._on_change_username,
+            text="Сохранить",
+            variant="accent",
+            size_hint=(0.32, 1),
+            on_release=self._on_save_login_pressed,
         )
         login_row.add_widget(self.login_input)
         login_row.add_widget(self.save_login_btn)
+        self.bot_rack.add_widget(login_row)
 
-        # Строка 2: смена пароля
-        pass_row = MDBoxLayout(orientation='horizontal', size_hint=(1, 0.32), spacing=dp(5))
+        # 3.2 Смена пароля
+        pass_row = MDBoxLayout(orientation='horizontal', size_hint=(1, 1), spacing=dp(6))
         self.old_pass_input = StudioProfileInputWell(
             icon_name="lock-outline",
-            hint_text="Текущий пароль",
+            hint_text="Старый пароль",
             password=True,
-            size_hint=(0.50, 1),
+            size_hint=(0.35, 1),
         )
         self.new_pass_input = StudioProfileInputWell(
-            icon_name="key-variant",
+            icon_name="lock-reset",
             hint_text="Новый пароль",
             password=True,
-            size_hint=(0.50, 1),
+            size_hint=(0.35, 1),
         )
         self.save_pass_btn = StudioProfileHardwareButton(
-            text="Пароль",
-            icon_name="shield-check-outline",
-            variant="neutral",
-            size_hint=(None, 1),
-            width=dp(62),
-            on_release=self._on_change_password,
+            text="Изменить",
+            variant="accent",
+            size_hint=(0.30, 1),
+            on_release=self._on_change_password_pressed,
         )
         pass_row.add_widget(self.old_pass_input)
         pass_row.add_widget(self.new_pass_input)
         pass_row.add_widget(self.save_pass_btn)
+        self.bot_rack.add_widget(pass_row)
 
         self.bot_divider = StudioProfileDivider()
+        self.bot_rack.add_widget(self.bot_divider)
 
-        # Строка 3: Выход и Удаление аккаунта
-        actions_row = MDBoxLayout(
-            orientation='horizontal',
-            size_hint=(1, 0.32),
-            spacing=dp(8),
-        )
+        # 3.3 Выход и Удаление аккаунта
+        danger_row = MDBoxLayout(orientation='horizontal', size_hint=(1, 1), spacing=dp(6))
         self.logout_btn = StudioProfileHardwareButton(
-            text="Выйти",
-            icon_name="logout",
+            text="Выйти из аккаунта",
             variant="neutral",
-            size_hint=(0.42, 1),
-            on_release=self._on_logout,
+            icon_name="logout",
+            size_hint=(0.50, 1),
+            on_release=self._on_logout_pressed,
         )
         self.delete_btn = StudioProfileHardwareButton(
             text="Удалить аккаунт",
-            icon_name="delete-outline",
             variant="danger",
-            size_hint=(0.58, 1),
-            on_release=self._on_delete_account_tap,
+            icon_name="delete-forever-outline",
+            size_hint=(0.50, 1),
+            on_release=self._on_delete_account_pressed,
         )
-        actions_row.add_widget(self.logout_btn)
-        actions_row.add_widget(self.delete_btn)
+        danger_row.add_widget(self.logout_btn)
+        danger_row.add_widget(self.delete_btn)
+        self.bot_rack.add_widget(danger_row)
 
-        self.bot_rack.add_widget(login_row)
-        self.bot_rack.add_widget(pass_row)
-        self.bot_rack.add_widget(self.bot_divider)
-        self.bot_rack.add_widget(actions_row)
         root_box.add_widget(self.bot_rack)
-
         self.add_widget(root_box)
 
-    # ============ СИНХРОНИЗАЦИЯ ХОЛСТА ============
+        self._apply_theme_colors()
 
-    def _sync_avatar_ring(self, *args):
-        self._av_glow_el.pos = self.avatar_frame.pos
-        self._av_glow_el.size = self.avatar_frame.size
-        r = min(self.avatar_frame.width, self.avatar_frame.height) * 0.5 - dp(1)
-        self._av_rim_line.circle = (self.avatar_frame.center_x, self.avatar_frame.center_y, max(r, dp(10)))
-
-    def _sync_sub_banner(self, *args):
-        self._sub_bg_rect.pos = self.sub_banner.pos
-        self._sub_bg_rect.size = self.sub_banner.size
-        self._sub_bd_line.rounded_rectangle = (
-            self.sub_banner.x,
-            self.sub_banner.y,
-            self.sub_banner.width,
-            self.sub_banner.height,
-            dp(9),
-        )
-
-    # ============ ЖИЗНЕННЫЙ ЦИКЛ И ТЕМА ============
-
-    def on_pre_enter(self):
-        if not api.is_authenticated():
-            logger.info("Не авторизован, возвращаемся на home и открываем окно входа")
-            app = MDApp.get_running_app()
-            if self.manager:
-                self.manager.current = 'home'
-            if app and hasattr(app, 'open_profile'):
-                Clock.schedule_once(lambda dt: app.open_profile(), 0.15)
+    def _open_subscription_screen(self, *args):
+        app = MDApp.get_running_app()
+        if app and hasattr(app, 'open_paywall'):
+            app.open_paywall()
             return
-        return super().on_pre_enter()
+        if self.manager and self.manager.has_screen('paywall'):
+            self.manager.current = 'paywall'
 
-    def on_enter(self):
-        if not api.is_authenticated():
-            return
-        self._reset_delete_arm()
-        self._update_screen_background()
-        self._refresh_avatar()
-        self._apply_theme_colors()
-        self._attach_sub_listener()
-        self._render_subscription_state()
-        self._load_profile_data()
-
-    def on_leave(self):
-        self._reset_delete_arm()
-        self._detach_sub_listener()
-
-    def on_theme_change(self, *args):
-        self._update_screen_background()
-        self._apply_theme_colors()
-
-    def update_theme_colors(self):
-        self._update_screen_background()
-        self._apply_theme_colors()
-
-    def update_language(self):
-        pass
-
-    def _attach_sub_listener(self):
-        if not self._sub_listener_attached:
-            subscription_state.add_listener(self._on_sub_state_changed)
-            self._sub_listener_attached = True
-
-    def _detach_sub_listener(self):
-        if self._sub_listener_attached:
-            subscription_state.remove_listener(self._on_sub_state_changed)
-            self._sub_listener_attached = False
-
-    def _on_sub_state_changed(self, *args):
-        self._render_subscription_state()
-
-    def _refresh_avatar(self):
-        try:
-            avatar_id = getattr(settings_state, "avatar", None) or getattr(settings_state, "avatar_id", 1)
-            tex = load_avatar_texture(avatar_id)
-            if tex:
-                self.avatar_img.texture = tex
-        except Exception as e:
-            logger.error(f"Ошибка загрузки аватара в профиле: {e}")
-
+    # ==========================================================
+    # ТЕМА И АВАТАР
+    # ==========================================================
     def _apply_theme_colors(self):
         pal = get_profile_palette(settings_state.theme)
 
         for rack in (self.top_rack, self.mid_rack, self.bot_rack):
             rack.update_theme_colors()
         self.bot_divider._redraw()
-        for cell in (self.cell_reg, self.cell_trial, self.cell_promo, self.cell_payment):
-            cell.update_theme_colors()
         for inp in (self.login_input, self.old_pass_input, self.new_pass_input):
             inp.update_theme_colors()
-        for btn in (self.sub_action_btn, self.save_login_btn, self.save_pass_btn, self.logout_btn, self.delete_btn):
+        for btn in (self.save_login_btn, self.save_pass_btn, self.logout_btn, self.delete_btn, self.sub_action_btn):
             btn.update_theme_colors()
 
         self.username_lbl.color = pal["text_primary"]
         self.email_lbl.color = pal["text_secondary"]
-        self.stats_lbl.color = pal["text_secondary"]
-        self.role_badge.color = pal["accent"]
+        self.reg_date_lbl.color = pal["text_secondary"]
+        self.expires_lbl.color = pal["text_secondary"]
 
-        ac = pal["accent"]
-        self._av_glow_col.rgba = (ac[0], ac[1], ac[2], 0.20)
-        self._av_rim_col.rgba = (ac[0], ac[1], ac[2], 0.85)
+        self.sub_title_icon.text_color = pal["accent"]
+        self.sub_title_icon.icon_color = pal["accent"]
+        self.sub_title_lbl.color = pal["text_primary"]
+        self.last_pay_date_lbl.color = pal["text_secondary"]
+        self.last_pay_days_lbl.color = pal["text_secondary"]
+
         self._render_subscription_state()
+
+    def _refresh_avatar_texture(self):
+        avatar_id = getattr(settings_state, 'avatar_id', 'studio_avatar_1')
+        if avatar_id in self._avatar_tex_cache:
+            self.avatar_img.texture = self._avatar_tex_cache[avatar_id]
+            return
+        if HAS_AVATAR_ASSETS:
+            avatars_dict = getattr(settings_assets, 'AVATARS_B64', {})
+            b64_str = avatars_dict.get(avatar_id) or next(iter(avatars_dict.values()), None)
+            if b64_str:
+                tex = CoreImage(io.BytesIO(base64.b64decode(b64_str)), ext="png").texture
+                self._avatar_tex_cache[avatar_id] = tex
+                self.avatar_img.texture = tex
+
+    # ==========================================================
+    # ЖИЗНЕННЫЙ ЦИКЛ ЭКРАНА
+    # ==========================================================
+    def on_enter(self):
+        super().on_enter()
+        self._apply_theme_colors()
+        self._refresh_avatar_texture()
+
+        app = MDApp.get_running_app()
+        if app and hasattr(app, 'top_nav') and app.top_nav:
+            app.top_nav.set_custom_title("Профиль")
+            app.top_nav.set_custom_back_callback(self._go_home)
+
+        if not api.is_authenticated():
+            self._go_home()
+            return
+
+        if isinstance(getattr(api, "user_data", None), dict):
+            self._apply_user_dict(api.user_data)
+            self._render_subscription_state()
+
+        self.load_profile_data()
+
+    def on_leave(self):
+        app = MDApp.get_running_app()
+        if app and hasattr(app, 'top_nav') and app.top_nav:
+            if hasattr(app.top_nav, 'clear_custom_back_callback'):
+                app.top_nav.clear_custom_back_callback()
+            if self.manager:
+                app.top_nav.set_screen(self.manager.current)
+        if self._confirm_dialog:
+            self._confirm_dialog.dismiss()
+            self._confirm_dialog = None
+        super().on_leave()
+
+    def _go_home(self, *args):
+        if self.manager:
+            self.manager.current = 'home'
 
     def _reset_profile_fields(self):
         """Очищает отображаемые данные профиля при выходе или удалении аккаунта."""
         self.summary = None
         self.username_lbl.text = "Загрузка..."
+        self.username_lbl.texture_update()
         self.email_lbl.text = "—"
-        self.role_badge.text = "USER"
-        self.stats_lbl.text = "Избранное: 0  •  Просмотры: 0"
+        self.reg_date_lbl.text = "Дата регистрации: —"
+        self.expires_lbl.text = "Действует до: —"
+        self.status_icon.icon = "account-outline"
 
-        self.cell_reg.set_value("—")
-        self.cell_trial.set_value("—")
-        self.cell_promo.set_value("Не применён")
-        self.cell_payment.set_value("Нет платежей")
+        self.last_pay_date_lbl.text = "Последняя оплата: —"
+        self.last_pay_days_lbl.text = "Продлено на: —"
+        self.sub_action_btn.text = "Оформить"
 
         self.login_input.text = ""
         self.old_pass_input.text = ""
         self.new_pass_input.text = ""
 
-    # ============ ЗАГРУЗКА ДАННЫХ ПРОФИЛЯ ============
-
-    def _load_profile_data(self):
-        if not api.is_authenticated():
+    # ==========================================================
+    # ЗАГРУЗКА СВОДКИ ПРОФИЛЯ
+    # ==========================================================
+    def load_profile_data(self):
+        if self._is_loading_profile:
             return
-
-        cached_user = getattr(api, "user_data", None)
-        if isinstance(cached_user, dict):
-            self._apply_user_dict(cached_user)
-
+        self._is_loading_profile = True
         api.get_profile_summary(
             on_success=self._on_summary_loaded,
             on_failure=self._on_summary_failed,
         )
 
     def _on_summary_loaded(self, data):
-        if not isinstance(data, dict) or data.get("error"):
-            api.get_current_user(
-                on_success=self._on_me_fallback,
-                on_failure=self._on_summary_failed,
-            )
+        self._is_loading_profile = False
+        if not isinstance(data, dict):
             return
-
         self.summary = data
-        self._apply_user_dict(data)
 
-        stats = data.get("stats") if isinstance(data.get("stats"), dict) else {}
-        fav_count = int(stats.get("favorites_count", 0) or 0)
-        views_count = int(stats.get("viewed_songs_count", 0) or 0)
-        self.stats_lbl.text = f"Избранное: {fav_count}  •  Просмотры: {views_count}"
+        user_dict = data.get("user") or {}
+        if user_dict:
+            api.user_data = {**(api.user_data or {}), **user_dict}
+            self._apply_user_dict(user_dict)
 
-        self.cell_reg.set_value(
-            _fmt_date(data.get("created_at"), with_time=False, default="Неизвестно")
-        )
+        reg_str = _fmt_date(data.get("created_at"), with_time=False, default="—")
+        self.reg_date_lbl.text = f"Дата регистрации: {reg_str}"
 
-        sub_info = data.get("subscription") if isinstance(data.get("subscription"), dict) else {}
+        sub = data.get("subscription") or {}
+        pay = data.get("last_payment")
+        promo = data.get("last_promo")
 
-        trial_end = sub_info.get("trial_end_date")
-        if sub_info.get("is_trial_active"):
-            self.cell_trial.set_value(
-                f"до {_fmt_date(trial_end, with_time=False)}" if trial_end else "Активен"
-            )
-        elif trial_end:
-            self.cell_trial.set_value(f"до {_fmt_date(trial_end, with_time=False)}")
+        if isinstance(pay, dict) and (pay.get("paid_at") or pay.get("created_at") or pay.get("amount")):
+            dt_p = _fmt_date(pay.get("paid_at") or pay.get("created_at"), with_time=False, default="—")
+            self.last_pay_date_lbl.text = f"Последняя оплата: {dt_p}"
+            days_val = pay.get("days") or pay.get("days_added") or pay.get("duration_days") or pay.get("period_days")
+            self.last_pay_days_lbl.text = f"Продлено на: {days_val} дн." if days_val else "Продлено на: Оплачено"
+        elif isinstance(promo, dict) and promo.get("days_added"):
+            dt_pr = _fmt_date(promo.get("activated_at") or promo.get("created_at"), with_time=False,
+                              default="По промокоду")
+            self.last_pay_date_lbl.text = f"Последняя оплата: {dt_pr}"
+            self.last_pay_days_lbl.text = f"Продлено на: {promo['days_added']} дн."
         else:
-            self.cell_trial.set_value("Завершён / нет")
+            self.last_pay_date_lbl.text = "Последняя оплата: Нет платежей"
+            self.last_pay_days_lbl.text = "Продлено на: —"
 
-        promo_info = data.get("last_promo")
-        if isinstance(promo_info, dict):
-            code = promo_info.get("code") or "Активирован"
-            days = promo_info.get("days_added") or 0
-            suffix = f" +{days} дн." if days else ""
-            self.cell_promo.set_value(f"{code}{suffix}")
-        else:
-            self.cell_promo.set_value("Не применён")
+        self._render_subscription_state(sub_override=sub)
 
-        last_pay = data.get("last_payment")
-        if isinstance(last_pay, dict):
-            amount = last_pay.get("amount_rub")
-            plan = last_pay.get("plan_title") or last_pay.get("plan_id") or ""
-            if amount is not None and plan:
-                self.cell_payment.set_value(f"{amount} ₽ · {plan}")
-            elif amount is not None:
-                self.cell_payment.set_value(f"{amount} ₽")
-            else:
-                paid_at = _fmt_date(last_pay.get("paid_at"), with_time=False, default="")
-                self.cell_payment.set_value(paid_at or "Оплачено")
-        else:
-            self.cell_payment.set_value("Нет платежей")
-
-        if sub_info and hasattr(subscription_state, "update_from_dict"):
-            try:
-                subscription_state.update_from_dict(sub_info)
-            except Exception as e:
-                logger.warning(f"subscription_state.update_from_dict: {e}")
-
-        self._render_subscription_state(sub_override=sub_info)
-
-    def _on_summary_failed(self, _req=None, error=None):
-        error_msg = str(error or "")
-        logger.warning(f"Не удалось загрузить сводку профиля: {error_msg}")
-        if 'Not authenticated' in error_msg or 'Invalid token' in error_msg or '401' in error_msg:
-            self._finish_logout_and_open_auth("Сессия истекла. Пожалуйста, войдите снова.", is_warning=True)
-            return
-        api.get_current_user(
-            on_success=self._on_me_fallback,
-            on_failure=lambda _r, _e: None,
-        )
+    def _on_summary_failed(self, req, err):
+        self._is_loading_profile = False
+        logger.warning(f"Не удалось загрузить /auth/profile/summary: {err}")
+        api.get_current_user(on_success=self._on_me_fallback)
+        api.check_subscription(on_success=lambda s: self._render_subscription_state(sub_override=s))
 
     def _on_me_fallback(self, data):
         if isinstance(data, dict):
             self._apply_user_dict(data)
-            self.cell_reg.set_value(_fmt_date(data.get("created_at"), default="—"))
+            reg_str = _fmt_date(data.get("created_at"), default="—")
+            self.reg_date_lbl.text = f"Дата регистрации: {reg_str}"
+            self.cell_reg.set_value(reg_str)
 
     def _apply_user_dict(self, user_data):
         username = user_data.get("username") or "Музыкант"
         email = user_data.get("email") or "Почта не указана"
-        is_admin = (user_data.get("role") == "admin") or bool(user_data.get("is_admin"))
-
         self.username_lbl.text = username
+        self.username_lbl.texture_update()
         self.email_lbl.text = email
-        self.role_badge.text = (
-            "ADMIN" if is_admin
-            else "PRO" if getattr(subscription_state, "has_access", False)
-            else "USER"
-        )
+        self._render_subscription_state()
 
     def _render_subscription_state(self, sub_override=None):
         pal = get_profile_palette(settings_state.theme)
         sub_dict = sub_override if isinstance(sub_override, dict) else {}
+
         has_access = bool(
             sub_dict.get("is_active")
             if "is_active" in sub_dict
             else getattr(subscription_state, "has_access", False)
-        )
-        is_trial = bool(
-            sub_dict.get("is_trial_active")
-            if "is_trial_active" in sub_dict
-            else getattr(subscription_state, "is_trial", False)
         )
         expires_at = (
             sub_dict.get("subscription_end_date")
@@ -660,209 +560,268 @@ class ProfileScreen(MDScreen):
             or getattr(subscription_state, "subscription_end_date", None)
             or getattr(subscription_state, "trial_ends_at", None)
         )
-        plan_name = getattr(subscription_state, "plan_name", None)
         is_admin = bool(sub_dict.get("is_admin")) or (
             isinstance(getattr(api, "user_data", None), dict)
             and api.user_data.get("role") == "admin"
         )
 
-        if has_access:
-            ac = pal["accent"]
-            self._sub_bg_col.rgba = (ac[0], ac[1], ac[2], 0.14)
-            self._sub_bd_col.rgba = (ac[0], ac[1], ac[2], 0.50)
-            self.sub_icon.icon = "crown"
-            self.sub_icon.text_color = ac
-            self.sub_icon.icon_color = ac
-            self.sub_title_lbl.color = pal["text_primary"]
-            self.sub_detail_lbl.color = pal["text_secondary"]
-
-            if is_admin:
-                self.sub_title_lbl.text = "БЕЗЛИМИТНЫЙ ДОСТУП"
-                self.sub_detail_lbl.text = "Полные права администратора"
-            elif is_trial:
-                self.sub_title_lbl.text = "ПРОБНЫЙ ДОСТУП"
-                exp_str = _fmt_date(expires_at, with_time=False, default="")
-                self.sub_detail_lbl.text = f"Действует до {exp_str}" if exp_str else "Ознакомительный период"
-            else:
-                label = str(plan_name).upper() if plan_name else "PREMIUM"
-                self.sub_title_lbl.text = f"ТАРИФ: {label}"
-                exp_str = _fmt_date(expires_at, with_time=False, default="")
-                self.sub_detail_lbl.text = f"Действует до {exp_str}" if exp_str else "Полный доступ ко всем функциям"
-
+        if is_admin:
+            self.status_icon.icon = "crown"
+            self.status_icon.text_color = pal["accent"]
+            self.status_icon.icon_color = pal["accent"]
+            self.expires_lbl.text = "Действует до: Безлимит"
+            self.sub_action_btn.text = "Тарифы"
+        elif has_access:
+            self.status_icon.icon = "star-circle"
+            self.status_icon.text_color = pal["accent"]
+            self.status_icon.icon_color = pal["accent"]
+            exp_str = _fmt_date(expires_at, with_time=False, default="Активна")
+            self.expires_lbl.text = f"Действует до: {exp_str}"
             self.sub_action_btn.text = "Продлить"
         else:
-            wn = pal["warning"]
-            self._sub_bg_col.rgba = (wn[0], wn[1], wn[2], 0.14)
-            self._sub_bd_col.rgba = (wn[0], wn[1], wn[2], 0.50)
-            self.sub_icon.icon = "crown-off-outline"
-            self.sub_icon.text_color = wn
-            self.sub_icon.icon_color = wn
-            self.sub_title_lbl.color = pal["text_primary"]
-            self.sub_detail_lbl.color = pal["text_secondary"]
-            self.sub_title_lbl.text = "ПОДПИСКА НЕ АКТИВНА"
-            self.sub_detail_lbl.text = "Оформите доступ для снятия ограничений"
+            self.status_icon.icon = "account-outline"
+            self.status_icon.text_color = pal["text_secondary"]
+            self.status_icon.icon_color = pal["text_secondary"]
+            self.expires_lbl.text = "Действует до: Не активна"
             self.sub_action_btn.text = "Оформить"
 
-    # ============ ДЕЙСТВИЯ ПОЛЬЗОВАТЕЛЯ ============
-
-    def _open_subscription_screen(self, *args):
-        if self.manager and self.manager.has_screen("paywall"):
-            self.manager.current = "paywall"
-            return
-
-        app = MDApp.get_running_app()
-        if app and hasattr(app, "root") and hasattr(app.root, "switch_screen"):
-            app.root.switch_screen("subscription")
-        elif self.manager and self.manager.has_screen("subscription"):
-            self.manager.current = "subscription"
-        else:
-            notify.warning("Экран оплаты временно недоступен")
-
-    def _on_change_username(self, *args):
+    # ==========================================================
+    # ДЕЙСТВИЯ: ЛОГИН, ПАРОЛЬ, ВЫХОД, УДАЛЕНИЕ АККАУНТА
+    # ==========================================================
+    def _on_save_login_pressed(self, *args):
         new_username = self.login_input.text.strip()
-        if len(new_username) < 3 or len(new_username) > 32:
-            notify.warning("Логин должен быть от 3 до 32 символов")
+        if len(new_username) < 3:
+            notify.warning("Логин должен содержать минимум 3 символа")
+            return
+        if len(new_username) > 20:
+            notify.warning("Логин должен быть не длиннее 20 символов")
+            return
+        current_name = (api.user_data or {}).get("username")
+        if current_name and new_username == current_name:
+            notify.info("Этот логин уже установлен")
             return
 
         self.save_login_btn.disabled = True
-        api.change_username(
-            new_username,
-            on_success=self._on_username_updated,
-            on_failure=self._on_username_failed,
+        api.update_username(
+            new_username=new_username,
+            on_success=self._on_login_updated,
+            on_failure=self._on_login_failed,
         )
 
-    def _on_username_updated(self, data):
+    def _on_login_updated(self, data):
         self.save_login_btn.disabled = False
-        new_name = (data or {}).get("new_username") or self.login_input.text.strip()
-        self.username_lbl.text = new_name
         self.login_input.text = ""
-        if isinstance(getattr(api, "user_data", None), dict):
-            api.user_data["username"] = new_name
+        if isinstance(data, dict):
+            api.user_data = {**(api.user_data or {}), **data}
+            self._apply_user_dict(api.user_data)
+
         app = MDApp.get_running_app()
-        if app and hasattr(app, "sidebar"):
+        if app and getattr(app, 'sidebar', None):
             try:
-                app.sidebar.update_user_info()
+                app.sidebar.update_user_info(
+                    username=api.user_data.get("username"),
+                    is_authenticated=True,
+                )
             except Exception:
                 pass
-        notify.success("Никнейм обновлён")
+        notify.success("Логин успешно изменён")
 
-    def _on_username_failed(self, _req=None, error=None):
+    def _on_login_failed(self, req, err):
         self.save_login_btn.disabled = False
-        notify.error(str(error or "Не удалось изменить логин"))
+        msg = "Не удалось изменить логин"
+        if isinstance(err, dict):
+            msg = err.get("detail") or msg
+        elif isinstance(err, str) and err:
+            msg = err
+        notify.error(str(msg))
 
-    def _on_change_password(self, *args):
-        old_pw = self.old_pass_input.text
-        new_pw = self.new_pass_input.text
-        if not old_pw or not new_pw:
-            notify.warning("Заполните текущий и новый пароль")
+    def _on_change_password_pressed(self, *args):
+        old_p = self.old_pass_input.text.strip()
+        new_p = self.new_pass_input.text.strip()
+        if not old_p or not new_p:
+            notify.warning("Заполните оба поля пароля")
             return
-        if len(new_pw) < 6:
+        if len(new_p) < 6:
             notify.warning("Новый пароль должен быть не короче 6 символов")
+            return
+        if old_p == new_p:
+            notify.warning("Новый пароль должен отличаться от старого")
             return
 
         self.save_pass_btn.disabled = True
         api.change_password(
-            old_pw, new_pw,
-            on_success=self._on_password_updated,
+            old_password=old_p,
+            new_password=new_p,
+            on_success=self._on_password_changed,
             on_failure=self._on_password_failed,
         )
 
-    def _on_password_updated(self, _data):
+    def _on_password_changed(self, data):
         self.save_pass_btn.disabled = False
         self.old_pass_input.text = ""
         self.new_pass_input.text = ""
         notify.success("Пароль успешно изменён")
 
-    def _on_password_failed(self, _req=None, error=None):
+    def _on_password_failed(self, req, err):
         self.save_pass_btn.disabled = False
-        notify.error(str(error or "Ошибка смены пароля"))
+        msg = "Не удалось изменить пароль"
+        if isinstance(err, dict):
+            msg = err.get("detail") or msg
+        elif isinstance(err, str) and err:
+            msg = err
+        notify.error(str(msg))
 
-    # ============ ВЫХОД ИЗ АККАУНТА И ОТКРЫТИЕ ОКНА АВТОРИЗАЦИИ ============
+    def _on_logout_pressed(self, *args):
+        self._show_confirm_dialog(
+            title="Выход из аккаунта",
+            text="Вы уверены, что хотите выйти из текущего аккаунта?",
+            confirm_text="Выйти",
+            is_danger=False,
+            on_confirm=self._execute_logout,
+        )
 
-    def _finish_logout_and_open_auth(self, message="Вы вышли из аккаунта", is_warning=False):
-        """Полная очистка сессии и переход на окно авторизации (как в рабочем профиле)."""
-        if hasattr(api, "_clear_tokens"):
-            api._clear_tokens()
-        api.user_data = None
+    def _execute_logout(self):
+        api.logout()
+        self._reset_profile_fields()
         try:
-            subscription_state.reset()
+            subscription_state.clear()
         except Exception:
             pass
 
-        self._reset_profile_fields()
-
-        if is_warning:
-            notify.warning(message)
-        else:
-            notify.success(message)
-
         app = MDApp.get_running_app()
-        if app and hasattr(app, "_on_logout_done"):
-            try:
-                app._on_logout_done()
-            except Exception as e:
-                logger.error(f"Ошибка в _on_logout_done: {e}")
+        if app:
+            if getattr(app, 'sidebar', None):
+                try:
+                    app.sidebar.update_user_info(username="Гость", is_authenticated=False)
+                except Exception:
+                    pass
+            if app.screen_manager and app.screen_manager.has_screen('home'):
+                home = app.screen_manager.get_screen('home')
+                if hasattr(home, '_update_user_info'):
+                    Clock.schedule_once(lambda dt: home._update_user_info(), 0)
+                if hasattr(home, 'hide_subscription_status'):
+                    Clock.schedule_once(lambda dt: home.hide_subscription_status(), 0)
 
-        if self.manager:
-            if self.manager.has_screen("home"):
-                self.manager.current = "home"
-            elif self.manager.has_screen("songs"):
-                self.manager.current = "songs"
+        notify.info("Вы вышли из аккаунта")
+        self._go_home()
 
-        if app and hasattr(app, "open_profile"):
-            Clock.schedule_once(lambda dt: app.open_profile(), 0.35)
-
-    def _on_logout(self, *args):
-        self.logout_btn.disabled = True
-
-        def on_logout_success(_result=None):
-            self.logout_btn.disabled = False
-            self._finish_logout_and_open_auth("Вы вышли из аккаунта")
-
-        def on_logout_failure(_req=None, error=None):
-            self.logout_btn.disabled = False
-            logger.error(f"Ошибка выхода на сервере: {error}")
-            # Даже если токен уже истёк на сервере, локально разлогиниваем и открываем вход
-            self._finish_logout_and_open_auth("Вы вышли из аккаунта")
-
-        api.logout(
-            on_success=on_logout_success,
-            on_failure=on_logout_failure,
+    def _on_delete_account_pressed(self, *args):
+        self._show_confirm_dialog(
+            title="Удаление аккаунта",
+            text=(
+                "Ваш профиль, избранные песни и история будут удалены навсегда. "
+                "Восстановить аккаунт будет невозможно."
+            ),
+            confirm_text="Удалить навсегда",
+            is_danger=True,
+            on_confirm=self._execute_delete_account,
         )
 
-    # ============ ДВУХЭТАПНОЕ УДАЛЕНИЕ ============
-
-    def _on_delete_account_tap(self, *args):
-        if not self._delete_armed:
-            self._delete_armed = True
-            self.delete_btn.text = "Точно удалить?"
-            self.delete_btn.icon_name = "alert-octagon"
-            notify.warning("Нажмите ещё раз в течение 5 сек. для удаления аккаунта")
-            if self._delete_reset_ev:
-                self._delete_reset_ev.cancel()
-            self._delete_reset_ev = Clock.schedule_once(lambda dt: self._reset_delete_arm(), 5.0)
-            return
-
-        self._reset_delete_arm()
+    def _execute_delete_account(self):
         self.delete_btn.disabled = True
         api.delete_account(
             on_success=self._on_account_deleted,
             on_failure=self._on_account_delete_failed,
         )
 
-    def _reset_delete_arm(self):
-        self._delete_armed = False
-        if self._delete_reset_ev:
-            self._delete_reset_ev.cancel()
-            self._delete_reset_ev = None
-        if hasattr(self, "delete_btn"):
-            self.delete_btn.text = "Удалить аккаунт"
-            self.delete_btn.icon_name = "delete-outline"
-
-    def _on_account_deleted(self, _data):
+    def _on_account_deleted(self, data):
         self.delete_btn.disabled = False
-        self._finish_logout_and_open_auth("Аккаунт удалён")
+        self._reset_profile_fields()
+        try:
+            subscription_state.clear()
+        except Exception:
+            pass
 
-    def _on_account_delete_failed(self, _req=None, error=None):
+        app = MDApp.get_running_app()
+        if app:
+            if getattr(app, 'sidebar', None):
+                try:
+                    app.sidebar.update_user_info(username="Гость", is_authenticated=False)
+                except Exception:
+                    pass
+            if app.screen_manager and app.screen_manager.has_screen('home'):
+                home = app.screen_manager.get_screen('home')
+                if hasattr(home, '_update_user_info'):
+                    Clock.schedule_once(lambda dt: home._update_user_info(), 0)
+                if hasattr(home, 'hide_subscription_status'):
+                    Clock.schedule_once(lambda dt: home.hide_subscription_status(), 0)
+
+        notify.success("Аккаунт успешно удалён")
+        self._go_home()
+
+    def _on_account_delete_failed(self, req, err):
         self.delete_btn.disabled = False
-        notify.error(str(error or "Не удалось удалить аккаунт"))
+        msg = "Не удалось удалить аккаунт"
+        if isinstance(err, dict):
+            msg = err.get("detail") or msg
+        elif isinstance(err, str) and err:
+            msg = err
+        notify.error(str(msg))
+
+    # ==========================================================
+    # ДИАЛОГ ПОДТВЕРЖДЕНИЯ
+    # ==========================================================
+    def _show_confirm_dialog(self, title, text, confirm_text, is_danger=False, on_confirm=None):
+        if self._confirm_dialog:
+            self._confirm_dialog.dismiss()
+            self._confirm_dialog = None
+
+        pal = get_profile_palette(settings_state.theme)
+        is_light = settings_state.theme == "light"
+
+        content = MDBoxLayout(
+            orientation='vertical',
+            size_hint_y=None,
+            height=dp(96),
+            spacing=dp(10),
+            padding=[dp(4), dp(4), dp(4), 0],
+        )
+        msg_lbl = MDLabel(
+            text=text,
+            font_size=sp(13),
+            theme_text_color='Custom',
+            text_color=pal["text_secondary"],
+            size_hint_y=1,
+        )
+        content.add_widget(msg_lbl)
+
+        btns_row = MDBoxLayout(orientation='horizontal', size_hint=(1, None), height=dp(38), spacing=dp(8))
+
+        def _cancel(*args):
+            if self._confirm_dialog:
+                self._confirm_dialog.dismiss()
+            self._confirm_dialog = None
+
+        def _accept(*args):
+            if self._confirm_dialog:
+                self._confirm_dialog.dismiss()
+            self._confirm_dialog = None
+            if on_confirm:
+                on_confirm()
+
+        cancel_btn = StudioProfileHardwareButton(
+            text="Отмена",
+            variant="neutral",
+            size_hint=(0.48, 1),
+            on_release=_cancel,
+        )
+        ok_btn = StudioProfileHardwareButton(
+            text=confirm_text,
+            variant="danger" if is_danger else "accent",
+            size_hint=(0.52, 1),
+            on_release=_accept,
+        )
+
+        btns_row.add_widget(cancel_btn)
+        btns_row.add_widget(ok_btn)
+        content.add_widget(btns_row)
+
+        self._confirm_dialog = MDDialog(
+            title=title,
+            type="custom",
+            content_cls=content,
+            md_bg_color=[0.92, 0.94, 0.95, 1.0] if is_light else [0.10, 0.12, 0.15, 0.98],
+            radius=[dp(16)] * 4,
+            auto_dismiss=True,
+        )
+        self._confirm_dialog.open()
