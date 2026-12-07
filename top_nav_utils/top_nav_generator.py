@@ -25,48 +25,53 @@ def _add_brushed_metal_grain(img, x1, y1, x2, y2, strength=4):
 
 
 def generate_bottom_divider_bar_png(light_theme=False):
-    """Генерирует металлическую планку TopNav + плавную мягкую тень вниз в сторону контента."""
+    """Генерирует аккуратную металлическую планку TopNav с мягкими светлыми гранями сверху и снизу."""
     W = 1080
-    BAR_H = 14
-    SHADOW_H = 14
-    H = BAR_H + SHADOW_H
+    BAR_H = 18
+    GLOW_H = 6
+    H = BAR_H + GLOW_H
 
     canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     b_draw = ImageDraw.Draw(canvas)
 
-    # 1. Металлическая планка (верхние 14 px)
+    # 1. Металлическая планка (верхние 18 px) с мягким объёмным бликом
     for dy in range(BAR_H):
         t = dy / max(1, BAR_H - 1)
         if light_theme:
-            v = int(238 - 30 * t)
+            if t < 0.25:
+                v = int(246 - 18 * (t / 0.25))
+            elif t < 0.78:
+                v = int(228 - 18 * ((t - 0.25) / 0.53))
+            else:
+                v = int(210 + 22 * ((t - 0.78) / 0.22))
             col = (v, v + 2, v + 4, 255)
         else:
-            if t < 0.28:
-                v = int(96 - 26 * (t / 0.28))
+            if t < 0.25:
+                v = int(112 - 32 * (t / 0.25))
             elif t < 0.78:
-                v = int(70 - 22 * ((t - 0.28) / 0.50))
+                v = int(80 - 18 * ((t - 0.25) / 0.53))
             else:
-                v = int(48 - 10 * ((t - 0.78) / 0.22))
-            col = (v, v + 2, v + 5, 255)
+                v = int(62 + 28 * ((t - 0.78) / 0.22))
+            col = (v, v + 3, v + 6, 255)
         b_draw.line([(0, dy), (W - 1, dy)], fill=col)
 
     canvas = _add_brushed_metal_grain(canvas, 0, 0, W - 1, BAR_H - 1, strength=3)
 
     d = ImageDraw.Draw(canvas)
-    # Деликатная верхняя световая кромка
-    d.line([(0, 0), (W - 1, 0)], fill=(255, 255, 255, 210 if light_theme else 110), width=1)
-    # Тонкая нижняя грань планки перед тенью
-    d.line([(0, BAR_H - 1), (W - 1, BAR_H - 1)], fill=(0, 0, 0, 55 if light_theme else 140), width=1)
+    # Верхняя светлая грань
+    d.line([(0, 0), (W - 1, 0)], fill=(255, 255, 255, 215 if light_theme else 125), width=1)
+    # Мягкая светлая нижняя грань планки
+    d.line([(0, BAR_H - 1), (W - 1, BAR_H - 1)], fill=(255, 255, 255, 195 if light_theme else 95), width=1)
 
-    # 2. Плавная тень вниз в сторону контента (нижние 14 px, квадратичное затухание в alpha=0)
-    # 2. Лёгкая плавная тень вниз в сторону контента (нижние 14 px)
-    max_alpha = 25 if light_theme else 65
-    for sy in range(SHADOW_H):
-        k = 1.0 - (sy / float(SHADOW_H))
-        alpha = int(max_alpha * (k * k * k))
-        d.line([(0, BAR_H + sy), (W - 1, BAR_H + sy)], fill=(0, 0, 0, alpha))
+    # 2. Едва заметный мягкий светлый отблеск вниз (нижние 6 px), чтобы переход к фону был плавным
+    max_alpha = 40 if light_theme else 32
+    for sy in range(GLOW_H):
+        k = 1.0 - (sy / float(GLOW_H))
+        alpha = int(max_alpha * (k * k))
+        d.line([(0, BAR_H + sy), (W - 1, BAR_H + sy)], fill=(255, 255, 255, alpha))
 
     return canvas
+
 
 
 
