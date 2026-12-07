@@ -386,6 +386,7 @@ class GuitarFansApp(MDApp):
         self._paywall_modal = None
         self._paywall_modal_shown_for_exhausted = False
         self._subscription_poll_event = None
+        self._offline_notified = False
 
         settings_file = os.path.join(config.CACHE_DIR, 'user_settings.json')
         settings_state.load(settings_file)
@@ -574,11 +575,22 @@ class GuitarFansApp(MDApp):
             return
 
         def _on_status(status_data):
+            self._offline_notified = False
             logger.info(f"📊 poll: получен статус {status_data}")
             subscription_state.update_from_response(status_data, api.user_data)
 
         def _on_fail(req, err):
             logger.warning(f"📊 poll: ошибка {err}")
+            err_str = str(err).lower()
+            is_network_err = any(
+                k in err_str for k in (
+                    "connection", "timeout", "nameresolution",
+                    "failed to establish", "network", "unreachable", "unknown"
+                )
+            )
+            if is_network_err and not self._offline_notified:
+                self._offline_notified = True
+                notify.warning("Отсутствует интернет-соединение")
 
         api.check_subscription(on_success=_on_status, on_failure=_on_fail)
 

@@ -379,12 +379,13 @@ class APIClient:
             try:
                 result = self._request_sync(url, method, data, include_auth)
 
-                if isinstance(result, dict) and result.get('error') == 'unauthorized':
+                if isinstance(result, dict) and 'error' in result:
+                    err_code = result.get('error')
                     if on_failure:
                         Clock.schedule_once(
-                            lambda dt, msg="unauthorized": on_failure(None, msg), 0
+                            lambda dt, msg=err_code: on_failure(None, msg), 0
                         )
-                    else:
+                    elif err_code == 'unauthorized':
                         Logger.error("API: Требуется повторная авторизация")
                     return
 
@@ -524,7 +525,7 @@ class APIClient:
                 response.raise_for_status()
                 result = response.json()
                 if on_success:
-                    Clock.schedule_once(lambda dt: on_success(result), 0)
+                    Clock.schedule_once(lambda dt, res=result: on_success(res), 0)
             except requests.exceptions.HTTPError as e:
                 err = "Ошибка создания промокода"
                 try:
@@ -532,10 +533,11 @@ class APIClient:
                 except Exception:
                     pass
                 if on_failure:
-                    Clock.schedule_once(lambda dt: on_failure(None, err), 0)
+                    Clock.schedule_once(lambda dt, m=err: on_failure(None, m), 0)
             except Exception as e:
+                err_msg = str(e)
                 if on_failure:
-                    Clock.schedule_once(lambda dt: on_failure(None, str(e)), 0)
+                    Clock.schedule_once(lambda dt, m=err_msg: on_failure(None, m), 0)
 
         threading.Thread(target=worker, daemon=True).start()
 
@@ -632,7 +634,7 @@ class APIClient:
                 response.raise_for_status()
                 result = response.json()
                 if on_success:
-                    Clock.schedule_once(lambda dt: on_success(result), 0)
+                    Clock.schedule_once(lambda dt, res=result: on_success(res), 0)
             except requests.exceptions.HTTPError as e:
                 err = "Ошибка покупки"
                 try:
@@ -640,10 +642,11 @@ class APIClient:
                 except Exception:
                     pass
                 if on_failure:
-                    Clock.schedule_once(lambda dt: on_failure(None, err), 0)
+                    Clock.schedule_once(lambda dt, m=err: on_failure(None, m), 0)
             except Exception as e:
+                err_msg = str(e)
                 if on_failure:
-                    Clock.schedule_once(lambda dt: on_failure(None, str(e)), 0)
+                    Clock.schedule_once(lambda dt, m=err_msg: on_failure(None, m), 0)
 
         threading.Thread(target=worker, daemon=True).start()
 
@@ -902,18 +905,13 @@ class APIClient:
     def check_subscription(self, on_success=None, on_failure=None):
         """Проверяет статус подписки (активна/истекла/лимит)"""
         url = f"{self.config.API_BASE_URL}/users/me/subscription"
-
-        def worker():
-            try:
-                response = self.session.get(url, headers=self._get_headers(include_auth=True),
-                                            timeout=config.CONNECTION_TIMEOUT)
-                response.raise_for_status()
-                result = response.json()
-                Clock.schedule_once(lambda dt: on_success(result), 0)
-            except Exception as e:
-                Clock.schedule_once(lambda dt: on_failure(None, str(e)), 0)
-
-        threading.Thread(target=worker, daemon=True).start()
+        return self._request(
+            url=url,
+            method='GET',
+            on_success=on_success,
+            on_failure=on_failure,
+            include_auth=True
+        )
 
     def track_usage_time(self, seconds: int):
         """Отправляет на сервер потраченное время (для мягкой блокировки)"""
@@ -935,20 +933,27 @@ class APIClient:
 
         def worker():
             try:
-                response = self.session.post(url, json=data, headers=self._get_headers(include_auth=True),
-                                             timeout=config.CONNECTION_TIMEOUT)
+                response = self.session.post(
+                    url, json=data,
+                    headers=self._get_headers(include_auth=True),
+                    timeout=config.CONNECTION_TIMEOUT,
+                )
                 response.raise_for_status()
                 result = response.json()
-                Clock.schedule_once(lambda dt: on_success(result), 0)
+                if on_success:
+                    Clock.schedule_once(lambda dt, res=result: on_success(res), 0)
             except requests.exceptions.HTTPError as e:
                 err = "Ошибка активации"
                 try:
                     err = e.response.json().get("detail", err)
-                except:
+                except Exception:
                     pass
-                Clock.schedule_once(lambda dt: on_failure(None, err), 0)
+                if on_failure:
+                    Clock.schedule_once(lambda dt, m=err: on_failure(None, m), 0)
             except Exception as e:
-                Clock.schedule_once(lambda dt: on_failure(None, str(e)), 0)
+                err_msg = str(e)
+                if on_failure:
+                    Clock.schedule_once(lambda dt, m=err_msg: on_failure(None, m), 0)
 
         threading.Thread(target=worker, daemon=True).start()
 
@@ -1046,19 +1051,19 @@ class APIClient:
                 response.raise_for_status()
                 result = response.json()
                 if on_success:
-                    Clock.schedule_once(lambda dt: on_success(result), 0)
+                    Clock.schedule_once(lambda dt, res=result: on_success(res), 0)
             except requests.exceptions.HTTPError as e:
-                # Извлекаем сообщение об ошибке от сервера (например, "Email already exists")
                 error_detail = "Ошибка отправки кода"
                 try:
                     error_detail = e.response.json().get("detail", error_detail)
-                except:
+                except Exception:
                     pass
                 if on_failure:
-                    Clock.schedule_once(lambda dt: on_failure(None, error_detail), 0)
+                    Clock.schedule_once(lambda dt, m=error_detail: on_failure(None, m), 0)
             except Exception as e:
+                err_msg = str(e)
                 if on_failure:
-                    Clock.schedule_once(lambda dt: on_failure(None, str(e)), 0)
+                    Clock.schedule_once(lambda dt, m=err_msg: on_failure(None, m), 0)
 
         threading.Thread(target=worker, daemon=True).start()
 
@@ -1076,14 +1081,18 @@ class APIClient:
                 )
                 response.raise_for_status()
                 result = response.json()
-                Clock.schedule_once(lambda dt: on_success(result), 0)
+                if on_success:
+                    Clock.schedule_once(lambda dt, res=result: on_success(res), 0)
             except requests.exceptions.HTTPError as e:
                 err = "Пользователь не найден"
-                if e.response.status_code == 404:
+                if e.response is not None and e.response.status_code == 404:
                     err = "Аккаунт с таким Email или логином не найден"
-                Clock.schedule_once(lambda dt: on_failure(None, err), 0)
+                if on_failure:
+                    Clock.schedule_once(lambda dt, m=err: on_failure(None, m), 0)
             except Exception as e:
-                Clock.schedule_once(lambda dt: on_failure(None, str(e)), 0)
+                err_msg = str(e)
+                if on_failure:
+                    Clock.schedule_once(lambda dt, m=err_msg: on_failure(None, m), 0)
 
         threading.Thread(target=worker, daemon=True).start()
 
@@ -1100,7 +1109,6 @@ class APIClient:
             data["full_name"] = full_name
 
         def _on_success(result):
-            # Если сервер вернул токены при регистрации — сохраняем их!
             if result and "access_token" in result:
                 self.access_token = result["access_token"]
                 self.refresh_token = result.get("refresh_token")
@@ -1118,18 +1126,19 @@ class APIClient:
                 )
                 response.raise_for_status()
                 result = response.json()
-                Clock.schedule_once(lambda dt: _on_success(result), 0)
+                Clock.schedule_once(lambda dt, res=result: _on_success(res), 0)
             except requests.exceptions.HTTPError as e:
                 error_detail = "Ошибка регистрации"
                 try:
                     error_detail = e.response.json().get("detail", error_detail)
-                except:
+                except Exception:
                     pass
                 if on_failure:
-                    Clock.schedule_once(lambda dt: on_failure(None, error_detail), 0)
+                    Clock.schedule_once(lambda dt, m=error_detail: on_failure(None, m), 0)
             except Exception as e:
+                err_msg = str(e)
                 if on_failure:
-                    Clock.schedule_once(lambda dt: on_failure(None, str(e)), 0)
+                    Clock.schedule_once(lambda dt, m=err_msg: on_failure(None, m), 0)
 
         threading.Thread(target=worker, daemon=True).start()
 
@@ -1177,16 +1186,20 @@ class APIClient:
                 response = self.session.put(url, headers=headers, timeout=config.CONNECTION_TIMEOUT)
                 response.raise_for_status()
                 result = response.json()
-                Clock.schedule_once(lambda dt: on_success(result), 0)
+                if on_success:
+                    Clock.schedule_once(lambda dt, res=result: on_success(res), 0)
             except requests.exceptions.HTTPError as e:
                 err = "Ошибка смены логина"
                 try:
                     err = e.response.json().get("detail", err)
-                except:
+                except Exception:
                     pass
-                Clock.schedule_once(lambda dt: on_failure(None, err), 0)
+                if on_failure:
+                    Clock.schedule_once(lambda dt, m=err: on_failure(None, m), 0)
             except Exception as e:
-                Clock.schedule_once(lambda dt: on_failure(None, str(e)), 0)
+                err_msg = str(e)
+                if on_failure:
+                    Clock.schedule_once(lambda dt, m=err_msg: on_failure(None, m), 0)
 
         threading.Thread(target=worker, daemon=True).start()
 
@@ -1197,20 +1210,27 @@ class APIClient:
 
         def worker():
             try:
-                response = self.session.put(url, json=data, headers=self._get_headers(include_auth=True),
-                                            timeout=config.CONNECTION_TIMEOUT)
+                response = self.session.put(
+                    url, json=data,
+                    headers=self._get_headers(include_auth=True),
+                    timeout=config.CONNECTION_TIMEOUT
+                )
                 response.raise_for_status()
                 result = response.json()
-                Clock.schedule_once(lambda dt: on_success(result), 0)
+                if on_success:
+                    Clock.schedule_once(lambda dt, res=result: on_success(res), 0)
             except requests.exceptions.HTTPError as e:
                 err = "Ошибка смены пароля"
                 try:
                     err = e.response.json().get("detail", err)
-                except:
+                except Exception:
                     pass
-                Clock.schedule_once(lambda dt: on_failure(None, err), 0)
+                if on_failure:
+                    Clock.schedule_once(lambda dt, m=err: on_failure(None, m), 0)
             except Exception as e:
-                Clock.schedule_once(lambda dt: on_failure(None, str(e)), 0)
+                err_msg = str(e)
+                if on_failure:
+                    Clock.schedule_once(lambda dt, m=err_msg: on_failure(None, m), 0)
 
         threading.Thread(target=worker, daemon=True).start()
 
@@ -1220,14 +1240,19 @@ class APIClient:
 
         def worker():
             try:
-                response = self.session.delete(url, headers=self._get_headers(include_auth=True),
-                                               timeout=config.CONNECTION_TIMEOUT)
+                response = self.session.delete(
+                    url,
+                    headers=self._get_headers(include_auth=True),
+                    timeout=config.CONNECTION_TIMEOUT
+                )
                 response.raise_for_status()
-                # После удаления чистим токены локально
                 self._clear_tokens()
-                Clock.schedule_once(lambda dt: on_success({"status": "success"}), 0)
+                if on_success:
+                    Clock.schedule_once(lambda dt: on_success({"status": "success"}), 0)
             except Exception as e:
-                Clock.schedule_once(lambda dt: on_failure(None, str(e)), 0)
+                err_msg = str(e)
+                if on_failure:
+                    Clock.schedule_once(lambda dt, m=err_msg: on_failure(None, m), 0)
 
         threading.Thread(target=worker, daemon=True).start()
 
@@ -1238,20 +1263,27 @@ class APIClient:
 
         def worker():
             try:
-                response = self.session.post(url, json=data, headers=self._get_headers(include_auth=False),
-                                             timeout=config.CONNECTION_TIMEOUT)
+                response = self.session.post(
+                    url, json=data,
+                    headers=self._get_headers(include_auth=False),
+                    timeout=config.CONNECTION_TIMEOUT
+                )
                 response.raise_for_status()
                 result = response.json()
-                Clock.schedule_once(lambda dt: on_success(result), 0)
+                if on_success:
+                    Clock.schedule_once(lambda dt, res=result: on_success(res), 0)
             except requests.exceptions.HTTPError as e:
                 err = "Ошибка сброса пароля"
                 try:
                     err = e.response.json().get("detail", err)
-                except:
+                except Exception:
                     pass
-                Clock.schedule_once(lambda dt: on_failure(None, err), 0)
+                if on_failure:
+                    Clock.schedule_once(lambda dt, m=err: on_failure(None, m), 0)
             except Exception as e:
-                Clock.schedule_once(lambda dt: on_failure(None, str(e)), 0)
+                err_msg = str(e)
+                if on_failure:
+                    Clock.schedule_once(lambda dt, m=err_msg: on_failure(None, m), 0)
 
         threading.Thread(target=worker, daemon=True).start()
 
