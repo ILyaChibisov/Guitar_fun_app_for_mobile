@@ -1033,7 +1033,7 @@ class MetronomeScreen(BaseScreen):
         top_section.add_widget(hint_box)
         content_container.add_widget(top_section)
 
-        # 4. НИЖНЯЯ СПАРЕННАЯ КАРТОЧКА: ИНДИКАТОРЫ СВЕРХУ (19%) + КРУПНЫЙ МАЯТНИК СНИЗУ (81%)
+        # 4. НИЖНЯЯ СПАРЕННАЯ КАРТОЧКА: КРУПНЫЙ МАЯТНИК СВЕРХУ (83.5%) + ИНДИКАТОРЫ СНИЗУ (16.5%)
         self.pendulum_dual_card = MDBoxLayout(
             orientation='vertical',
             size_hint=(1, 1),
@@ -1052,10 +1052,21 @@ class MetronomeScreen(BaseScreen):
             size=lambda inst, val: setattr(self._dual_card_rect, 'size', val),
         )
 
-        # Верхняя ниша — светодиодные индикаторы долей (19% высоты спаренной карты)
+        # Верхняя большая ниша — маятник метронома на максимум высоты (83.5%)
+        pendulum_bay = FloatLayout(size_hint=(1, 0.835))
+        pendulum_scale = 0.98 if platform == 'android' else 0.99
+        self.pendulum = MetronomePendulumWidget(
+            bpm_value=self.DEFAULT_BPM,
+            size_hint=(pendulum_scale, pendulum_scale),
+            pos_hint={'center_x': 0.5, 'center_y': 0.5}
+        )
+        pendulum_bay.add_widget(self.pendulum)
+        self.pendulum_dual_card.add_widget(pendulum_bay)
+
+        # Нижняя компактная ниша — светодиодные индикаторы долей (16.5%)
         self.indicator_card = MDBoxLayout(
             orientation='horizontal',
-            size_hint=(1, 0.19),
+            size_hint=(1, 0.165),
             padding=[dp(12), 0, dp(12), 0],
         )
         indicator_wrapper = AnchorLayout(
@@ -1075,17 +1086,6 @@ class MetronomeScreen(BaseScreen):
         indicator_wrapper.add_widget(self.indicator_layout)
         self.indicator_card.add_widget(indicator_wrapper)
         self.pendulum_dual_card.add_widget(self.indicator_card)
-
-        # Нижняя ниша — маятник метронома на максимум высоты (81% высоты спаренной карты)
-        pendulum_bay = FloatLayout(size_hint=(1, 0.81))
-        pendulum_scale = 0.96 if platform == 'android' else 0.99
-        self.pendulum = MetronomePendulumWidget(
-            bpm_value=self.DEFAULT_BPM,
-            size_hint=(pendulum_scale, pendulum_scale),
-            pos_hint={'center_x': 0.5, 'center_y': 0.5}
-        )
-        pendulum_bay.add_widget(self.pendulum)
-        self.pendulum_dual_card.add_widget(pendulum_bay)
 
         content_container.add_widget(self.pendulum_dual_card)
 

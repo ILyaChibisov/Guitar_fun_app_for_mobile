@@ -479,13 +479,14 @@ def generate_led_strip_png(light_theme=False):
     canvas.paste(bay, (0, 0), bay_mask)
 
     # 4. Четыре винта по углам планки
-    screw_r = 8
+    screw_r = 7
     screws = [
-        (x1 + 22, y1 + 20),
-        (x2 - 22, y1 + 20),
-        (x1 + 22, y2 - 20),
-        (x2 - 22, y2 - 20),
+        (x1 + 22, y1 + 18),
+        (x2 - 22, y1 + 18),
+        (x1 + 22, y2 - 18),
+        (x2 - 22, y2 - 18),
     ]
+
     for sx, sy in screws:
         draw.ellipse(
             [sx - screw_r - 2, sy - screw_r - 2, sx + screw_r + 2, sy + screw_r + 2],
@@ -506,11 +507,11 @@ def generate_led_strip_png(light_theme=False):
 
 def generate_pendulum_dual_card_png(theme_id="dark"):
     """
-    Спаренная рэковая карточка (960x560) в строгом стиле тюнера:
-    - Верхняя ниша (84px) под светодиодные индикаторы долей
-    - Простая симметричная перемычка 16px
-    - Нижняя большая ниша (412px) под маятник метронома на максимум высоты
-    - Одинаковые боковые стойки 48px с 4 крестовыми винтами строго по центру стоек
+    Спаренная рэковая карточка (960x560):
+    - Верхняя большая ниша (424px) под маятник метронома на максимум высоты
+    - Симметричная перемычка 14px
+    - Нижняя компактная ниша (78px) под светодиодные индикаторы долей
+    - Одинаковые боковые стойки 48px с 4 крестовыми винтами
     """
     light_theme = (theme_id == "light")
     green_theme = (theme_id == "green")
@@ -523,7 +524,7 @@ def generate_pendulum_dual_card_png(theme_id="dark"):
 
     canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
 
-    # 1. Сплошная внешняя шлифованная металлическая плита (как в меню тюнера)
+    # 1. Сплошная внешняя шлифованная металлическая плита
     plate = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     p_draw = ImageDraw.Draw(plate)
     for y in range(y1, y2 + 1):
@@ -578,15 +579,11 @@ def generate_pendulum_dual_card_png(theme_id="dark"):
         bay_fill = (15, 17, 21, 255)
         shadow_alpha = 235
 
-    # 3. Ровные симметричные ниши и простая перемычка 16px:
-    # Боковые стойки: 48px (8..56 и 904..952) — как в меню и шкалах.
-    # Верхняя ниша индикаторов: y = 24..108 (высота 84px)
-    # Перемычка: y = 108..124 (16px)
-    # Нижняя ниша метронома: y = 124..536 (высота 412px)
+    # 3. Верхняя ниша под маятник (y = 22..446, высота 424px) + нижняя ниша под лампочки (y = 460..538, высота 78px)
     bx1, bx2 = x1 + 48, x2 - 48
     bays = [
-        (bx1, 24, bx2, 108, 18),
-        (bx1, 124, bx2, 536, 22),
+        (bx1, 22, bx2, 446, 22),
+        (bx1, 460, bx2, 538, 18),
     ]
 
     for rx1, ry1, rx2, ry2, bay_r in bays:
@@ -610,16 +607,19 @@ def generate_pendulum_dual_card_png(theme_id="dark"):
         ImageDraw.Draw(bay_mask).rounded_rectangle([rx1, ry1, rx2, ry2], radius=bay_r, fill=255)
         canvas.paste(bay, (0, 0), bay_mask)
 
-    # 4. Четыре винта строго по центру боковых стоек (x = 32 и x = 928)
+    # 4. Шесть винтов строго по центру боковых стоек: углы плиты + верхний край секции индикаторов
     screw_r = 9
     screw_x_l = x1 + 24
     screw_x_r = x2 - 24
     screws = [
         (screw_x_l, y1 + 26),
         (screw_x_r, y1 + 26),
-        (screw_x_l, y2 - 26),
-        (screw_x_r, y2 - 26),
+        (screw_x_l, 468),
+        (screw_x_r, 468),
+        (screw_x_l, y2 - 24),
+        (screw_x_r, y2 - 24),
     ]
+
     for sx, sy in screws:
         draw.ellipse(
             [sx - screw_r - 2, sy - screw_r - 2, sx + screw_r + 2, sy + screw_r + 2],
@@ -636,6 +636,25 @@ def generate_pendulum_dual_card_png(theme_id="dark"):
         draw.line([(sx, sy - 4), (sx, sy + 4)], fill=slot_col, width=2)
 
     return canvas
+
+def _draw_screw(draw, sx, sy, r=7, light_theme=False):
+    """Рисует аппаратный винт под крест."""
+    draw.ellipse(
+        [sx - r - 2, sy - r - 2, sx + r + 2, sy + r + 2],
+        fill=(110, 116, 122, 220) if light_theme else (8, 10, 12, 240),
+    )
+    draw.ellipse(
+        [sx - r, sy - r, sx + r, sy + r],
+        fill=(195, 202, 208, 255) if light_theme else (88, 94, 102, 255),
+        outline=(245, 248, 250, 200) if light_theme else (150, 158, 168, 160),
+        width=1,
+    )
+    slot_col = (85, 90, 96, 230) if light_theme else (22, 25, 28, 240)
+    half = max(3, r // 2)
+    draw.line([(sx - half, sy), (sx + half, sy)], fill=slot_col, width=2)
+    draw.line([(sx, sy - half), (sx, sy + half)], fill=slot_col, width=2)
+
+
 
 def generate_counter_panel_png(light_theme=False):
     """Генерирует компактную студийную консоль счётчика с разделённым LED-дисплеем (без кнопок)."""
