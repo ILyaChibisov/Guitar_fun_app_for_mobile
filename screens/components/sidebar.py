@@ -191,7 +191,7 @@ class SidebarHeader(MDBoxLayout):
         if selected_avatar:
             try:
                 from screens.settings_screen import load_avatar_texture
-                tex = load_avatar_texture(selected_avatar)
+                tex = load_avatar_texture(selected_avatar, theme_id=settings_state.theme)
                 if tex:
                     self.logo_image.texture = tex
                     self.logo_image.size = (dp(88), dp(88))
@@ -199,23 +199,6 @@ class SidebarHeader(MDBoxLayout):
                     return
             except Exception as e:
                 logger.error(f"Ошибка загрузки аватара {selected_avatar}: {e}")
-
-        # Если аватар не выбран или не найден — загружаем стандартный логотип
-        if HAS_ASSETS:
-            try:
-                logo_data = load_asset_as_bytes(ASSET_LOGO_NAME_PNG)
-                if logo_data:
-                    img = CoreImage(BytesIO(logo_data), ext="png")
-                    self.logo_image.texture = img.texture
-                    self.logo_image.size = (dp(120), dp(80))
-                    logger.info("✅ Логотип загружен из ассета")
-                    return
-            except Exception as e:
-                logger.error(f"Ошибка загрузки логотипа: {e}")
-
-        self.logo_image.text = "🎸"
-        self.logo_image.color = [0.46, 0.70, 0.71, 1]
-        self.logo_image.font_size = sp(48)
 
     def _get_username(self):
         if api.is_authenticated() and api.user_data:
@@ -420,6 +403,7 @@ class Sidebar(FloatLayout):
 
         Clock.schedule_once(self._update_menu_state, 0.3)
         settings_state.add_avatar_listener(self._on_avatar_changed)
+        settings_state.add_theme_listener(self._on_avatar_changed)
 
         if self.sm:
             logger.info(f"✅ Sidebar создан, ширина={self.panel_width}dp")

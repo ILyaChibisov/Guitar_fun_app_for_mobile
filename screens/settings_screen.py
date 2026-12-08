@@ -47,32 +47,38 @@ def get_available_avatars():
 
 
 
-def load_avatar_texture(asset_name):
-    """Загружает и кэширует текстуру аватара (студийного или из Assets)."""
+def load_avatar_texture(asset_name, theme_id=None):
+    """Загружает и кэширует текстуру аватара под указанную (или текущую) тему."""
     if not asset_name:
         return None
-    if asset_name in _avatar_textures_cache:
-        return _avatar_textures_cache[asset_name]
+    theme_id = theme_id or settings_state.theme
+    cache_key = (theme_id, asset_name)
+    if cache_key in _avatar_textures_cache:
+        return _avatar_textures_cache[cache_key]
 
-    if asset_name in settings_assets.AVATARS_B64:
+    by_theme = getattr(settings_assets, "AVATARS_BY_THEME_B64", {})
+    theme_dict = by_theme.get(theme_id) or getattr(settings_assets, "AVATARS_B64", {})
+    b64_str = theme_dict.get(asset_name) or next(iter(theme_dict.values()), None)
+    if b64_str:
         try:
-            raw = base64.b64decode(settings_assets.AVATARS_B64[asset_name])
+            raw = base64.b64decode(b64_str)
             tex = CoreImage(BytesIO(raw), ext="png").texture
-            _avatar_textures_cache[asset_name] = tex
+            _avatar_textures_cache[cache_key] = tex
             return tex
         except Exception as e:
-            logger.error(f"Ошибка загрузки студийного аватара {asset_name}: {e}")
+            logger.error(f"Ошибка загрузки студийного аватара {asset_name} ({theme_id}): {e}")
 
     if HAS_ASSETS:
         try:
             data = load_asset_as_bytes(asset_name)
             if data:
                 tex = CoreImage(BytesIO(data), ext="png").texture
-                _avatar_textures_cache[asset_name] = tex
+                _avatar_textures_cache[cache_key] = tex
                 return tex
         except Exception as e:
             logger.error(f"Ошибка загрузки аватара {asset_name}: {e}")
     return None
+
 
 
 # ============ ГЛАВНЫЙ ЭКРАН НАСТРОЕК ============
@@ -199,11 +205,9 @@ class SettingsScreen(MDScreen):
             app.apply_theme(theme_id)
 
     def _on_avatar_selected(self, avatar_name):
-        logger.info(f"🖼️ Выбран аватар: {avatar_name}")
+        if avatar_name == settings_state.avatar:
+            return
         settings_state.set_avatar(avatar_name)
-        app = MDApp.get_running_app()
-        if app and hasattr(app, 'sidebar') and hasattr(app.sidebar, 'update_user_info'):
-            app.sidebar.update_user_info()
 
     def _on_language_selected(self, lang_code):
         if lang_code == settings_state.language:

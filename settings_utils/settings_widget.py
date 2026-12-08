@@ -416,6 +416,7 @@ class StudioAvatarSection(MDBoxLayout):
     def _build_slides(self):
         self.carousel.clear_widgets()
         self.slides = []
+        self.slide_images = []
         for av_name in self.avatars:
             holder = AnchorLayout(anchor_x="center", anchor_y="center", size_hint=(1, 1))
             img = Image(
@@ -430,6 +431,20 @@ class StudioAvatarSection(MDBoxLayout):
             holder.add_widget(img)
             self.carousel.add_widget(holder)
             self.slides.append((av_name, holder))
+            self.slide_images.append((av_name, img))
+
+    def update_visuals(self, active_theme):
+        pal = get_settings_palette(active_theme)
+        self.icon_w.text_color = pal["accent"]
+        self.title_w.text_color = pal["text_primary"]
+        self._well_bg.rgba = pal["well_bg"]
+        self._well_line_col.rgba = pal["well_line"]
+        self.left_btn.update_theme_colors()
+        self.right_btn.update_theme_colors()
+        for av_name, img in getattr(self, "slide_images", []):
+            tex = self.load_tex_fn(av_name, theme_id=active_theme)
+            if tex:
+                img.texture = tex
 
     def set_current(self, avatar_name, animate=False):
         if not self.avatars:
@@ -464,14 +479,6 @@ class StudioAvatarSection(MDBoxLayout):
     def update_language(self):
         self.title_w.text = get_text("avatar", "Аватар")
 
-    def update_visuals(self, active_theme):
-        pal = get_settings_palette(active_theme)
-        self.icon_w.text_color = pal["accent"]
-        self.title_w.text_color = pal["text_primary"]
-        self._well_bg.rgba = pal["well_bg"]
-        self._well_line_col.rgba = pal["well_line"]
-        self.left_btn.update_theme_colors()
-        self.right_btn.update_theme_colors()
 
 
 class StudioLanguageSection(MDBoxLayout):

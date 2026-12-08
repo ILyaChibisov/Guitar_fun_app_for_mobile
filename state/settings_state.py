@@ -1,13 +1,5 @@
-# state/settings_state.py
 """
 Единое состояние настроек приложения — единственный источник правды.
-
-- Тема, язык, аватар, авторизация.
-- Версии (theme_version, language_version, avatar_version) — чтобы экраны знали,
-  что их отображение устарело, и перекрашивались только при входе.
-- Подписчики (listeners) — для «горячих» компонентов
-  (TopNav, BottomNav, Sidebar), которые должны обновиться мгновенно.
-- Асинхронное сохранение в файл (без fsync в UI-потоке).
 """
 import json
 import os
@@ -21,6 +13,9 @@ logger = Logger.getChild('State:Settings')
 class SettingsState:
     _instance = None
 
+    VALID_THEMES = ('dark', 'green', 'light')
+    VALID_LANGUAGES = ('ru', 'en')
+
     def __new__(cls):
         if cls._instance is None:
             cls._instance = super().__new__(cls)
@@ -31,51 +26,58 @@ class SettingsState:
         if self._initialized:
             return
         self._initialized = True
-        self._lock = threading.RLock()
+        self._lock = threading.Lock()
+        self._file_path = os.path.join('cache', 'user_settings.json')
+        self._save_event = None
+        self._dirty = False
 
-        # --- Значения ---
-        self._theme = 'green'
+        self._theme = 'dark'
         self._language = 'ru'
-        self._avatar = ''
+        self._avatar = self._get_default_avatar()
         self._is_authenticated = False
 
-        # --- Версии (растут при каждом изменении) ---
         self._theme_version = 0
         self._language_version = 0
         self._avatar_version = 0
 
-        # --- Подписчики ---
         self._theme_listeners = []
         self._language_listeners = []
         self._avatar_listeners = []
 
-        # --- Файл ---
-        self._file_path = None
-        self._save_event = None
-        self._dirty = False
-
-    # ============ ЗАГРУЗКА / СОХРАНЕНИЕ ============
-
-    def load(self, file_path: str):
-        """Синхронная загрузка при старте. Вызывается один раз из main."""
-        self._file_path = file_path
+    @staticmethod
+    def _get_default_avatar():
         try:
-            if os.path.exists(file_path):
-                with open(file_path, 'r', encoding='utf-8') as f:
+            from settings_utils.avatars import AVATAR_MODULES
+            if AVATAR_MODULES:
+                return AVATAR_MODULES[0].AVATAR_KEY
+        except Exception:
+            pass
+        return 'studio_avatar_1'
+
+    def load(self, file_path=None):
+        """Загружает настройки пользователя из JSON (принимает путь от main.py)."""
+        if file_path:
+            self._file_path = file_path
+        try:
+            if self._file_path and os.path.exists(self._file_path):
+                with open(self._file_path, 'r', encoding='utf-8') as f:
                     data = json.load(f)
-                self._theme = data.get('theme', 'green')
-                self._language = data.get('language', 'ru')
-                self._avatar = data.get('avatar', '')
-                self._is_authenticated = data.get('is_authenticated', False)
-                logger.info(
-                    f"⚙️ Настройки загружены: theme={self._theme}, "
-                    f"lang={self._language}, avatar={self._avatar!r}, auth={self._is_authenticated}"
-                )
+                theme = data.get('theme', 'dark')
+                if theme in self.VALID_THEMES:
+                    self._theme = theme
+                lang = data.get('language', 'ru')
+                if lang in self.VALID_LANGUAGES:
+                    self._language = lang
+                saved_avatar = data.get('avatar')
+                self._avatar = saved_avatar if saved_avatar else self._get_default_avatar()
+                self._is_authenticated = bool(data.get('is_authenticated', False))
+                if not saved_avatar:
+                    self._save_now()
             else:
-                logger.info("⚙️ Файл настроек не найден, используем дефолт")
+                self._avatar = self._get_default_avatar()
                 self._save_now()
         except Exception as e:
-            logger.error(f"❌ Ошибка загрузки настроек: {e}")
+            logger.error(f"Ошибка загрузки настроек: {e}")
 
     def _save_now(self):
         """Синхронная запись (без fsync). Только из фонового таймера или on_stop."""
@@ -191,12 +193,16 @@ class SettingsState:
     def avatar(self):
         return self._avatar
 
+    @avatar.setter
+    def avatar(self, avatar_name: str):
+        self.set_avatar(avatar_name)
+
     @property
     def avatar_version(self):
         return self._avatar_version
 
     def set_avatar(self, avatar_name: str):
-        if avatar_name == self._avatar:
+        if not avatar_name or avatar_name == self._avatar:
             return
         with self._lock:
             self._avatar = avatar_name

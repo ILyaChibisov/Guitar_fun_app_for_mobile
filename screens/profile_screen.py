@@ -74,15 +74,35 @@ class ProfileScreen(BaseScreen):
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
-        self.name = 'profile'
-        self.bg_image = None
         self.summary = None
-        self._confirm_dialog = None
-        self._avatar_tex_cache = {}
         self._is_loading_profile = False
+        self._confirm_dialog = None
+        self.bg_image = None
 
         self._load_background()
         self._build_screen()
+
+        settings_state.add_avatar_listener(self._on_settings_avatar_changed)
+        settings_state.add_theme_listener(self._on_settings_theme_changed)
+
+    def _on_settings_avatar_changed(self, avatar_name):
+        self._refresh_avatar_texture()
+
+    def _on_settings_theme_changed(self, theme_id):
+        self._apply_theme_colors()
+        self._refresh_avatar_texture()
+
+    def _refresh_avatar_texture(self):
+        from screens.settings_screen import get_available_avatars, load_avatar_texture
+
+        avatar_id = settings_state.avatar
+        if not avatar_id:
+            avail = get_available_avatars()
+            avatar_id = avail[0] if avail else None
+
+        tex = load_avatar_texture(avatar_id, theme_id=settings_state.theme)
+        if tex:
+            self.avatar_img.texture = tex
 
     def _load_background(self):
         try:
@@ -407,18 +427,6 @@ class ProfileScreen(BaseScreen):
 
         self._render_subscription_state()
 
-    def _refresh_avatar_texture(self):
-        avatar_id = getattr(settings_state, 'avatar_id', 'studio_avatar_1')
-        if avatar_id in self._avatar_tex_cache:
-            self.avatar_img.texture = self._avatar_tex_cache[avatar_id]
-            return
-        if HAS_AVATAR_ASSETS:
-            avatars_dict = getattr(settings_assets, 'AVATARS_B64', {})
-            b64_str = avatars_dict.get(avatar_id) or next(iter(avatars_dict.values()), None)
-            if b64_str:
-                tex = CoreImage(io.BytesIO(base64.b64decode(b64_str)), ext="png").texture
-                self._avatar_tex_cache[avatar_id] = tex
-                self.avatar_img.texture = tex
 
     # ==========================================================
     # ЖИЗНЕННЫЙ ЦИКЛ ЭКРАНА

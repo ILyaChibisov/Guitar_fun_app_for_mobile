@@ -221,42 +221,61 @@ def generate_theme_icon_png(theme_id="green"):
     return canvas.resize((OUT, OUT), Image.Resampling.LANCZOS)
 
 
+def _img_to_b64(img):
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return base64.b64encode(buf.getvalue()).decode("utf-8")
+
+
 def save_settings_assets():
+    """Генерирует и записывает панель, иконки тем и аватары (под 3 темы) в data/settings/settings_assets.py."""
     os.makedirs(OUTPUT_DIR, exist_ok=True)
-
-    panel_dark, panel_meta = generate_settings_panel_png(theme="dark")
-    panel_green, _ = generate_settings_panel_png(theme="green")
-    panel_light, _ = generate_settings_panel_png(theme="light")
-
-    theme_icons = {tid: generate_theme_icon_png(tid) for tid in ("green", "light", "dark")}
-    avatars = build_all_avatars(out_size=256, ss=4)
-
-    def to_b64(img):
-        buf = io.BytesIO()
-        img.save(buf, format="PNG")
-        return base64.b64encode(buf.getvalue()).decode("utf-8")
-
     out_path = os.path.join(OUTPUT_DIR, "settings_assets.py")
+
+    panels = {}
+    meta_dict = {}
+    for tid in ("dark", "green", "light"):
+        img, meta = generate_settings_panel_png(tid)
+        panels[tid] = _img_to_b64(img)
+        meta_dict[tid] = meta
+
+    theme_icons = {
+        tid: _img_to_b64(generate_theme_icon_png(tid))
+        for tid in ("green", "light", "dark")
+    }
+
+    avatars_by_theme = {
+        tid: {
+            name: _img_to_b64(img)
+            for name, img in build_all_avatars(out_size=256, ss=4, theme=tid).items()
+        }
+        for tid in ("dark", "green", "light")
+    }
+
     with open(out_path, "w", encoding="utf-8") as f:
-        f.write('"""HD-текстуры консоли настроек, иконок тем и модульных аватаров."""\n\n')
-        f.write(f"SETTINGS_PANEL_META = {repr(panel_meta)}\n\n")
-        f.write(f'PANEL_DARK_B64 = "{to_b64(panel_dark)}"\n')
-        f.write(f'PANEL_GREEN_B64 = "{to_b64(panel_green)}"\n')
-        f.write(f'PANEL_LIGHT_B64 = "{to_b64(panel_light)}"\n\n')
+        f.write('"""Автоматически сгенерированные HD-ассеты экрана настроек (Base64)."""\n\n')
+        f.write(f'PANEL_DARK_B64 = "{panels["dark"]}"\n')
+        f.write(f'PANEL_GREEN_B64 = "{panels["green"]}"\n')
+        f.write(f'PANEL_LIGHT_B64 = "{panels["light"]}"\n\n')
+        f.write(f"PANEL_META = {repr(meta_dict)}\n\n")
+
         f.write("THEME_ICONS_B64 = {\n")
-        for tid, img in theme_icons.items():
-            f.write(f'    "{tid}": "{to_b64(img)}",\n')
+        for tid, b64_str in theme_icons.items():
+            f.write(f'    "{tid}": "{b64_str}",\n')
         f.write("}\n\n")
-        f.write("AVATARS_B64 = {\n")
-        for name, img in avatars.items():
-            f.write(f'    "{name}": "{to_b64(img)}",\n')
-        f.write("}\n")
 
-    init_path = os.path.join(OUTPUT_DIR, "__init__.py")
-    with open(init_path, "w", encoding="utf-8") as f:
-        f.write("from . import flag_assets, settings_assets\n")
+        f.write("AVATARS_BY_THEME_B64 = {\n")
+        for tid, av_dict in avatars_by_theme.items():
+            f.write(f'    "{tid}": {{\n')
+            for name, b64_str in av_dict.items():
+                f.write(f'        "{name}": "{b64_str}",\n')
+            f.write("    },\n")
+        f.write("}\n\n")
+        f.write('AVATARS_B64 = AVATARS_BY_THEME_B64["dark"]\n')
 
-    print(f"[OK] Сгенерированы ассеты настроек ({len(avatars)} ав.): {out_path}")
+    print(f"[OK] Ассеты настроек и аватары (dark/green/light) сохранены в: {out_path}")
+
+
 
 
 if __name__ == "__main__":
