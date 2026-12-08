@@ -268,13 +268,13 @@ def generate_3d_status_word_png(word, theme="green"):
 
 
 def generate_android_presplash_png(guitar_dark, ru_dark):
-    """Генерирует нативный Android presplash.png (1080x1920) с чистой гитарой по центру (штрихи появятся с анимацией)."""
+    """Генерирует нативный Android presplash.png (1080x2400) на весь экран без гитары (она появится с анимацией)."""
     from PIL import ImageFont
 
-    W, H = 1080, 1920
-    canvas = Image.new("RGBA", (W, H), (15, 56, 38, 255))
+    W, H = 1080, 2400
+    canvas = Image.new("RGBA", (W, H), (10, 46, 32, 255))
 
-    # 1. Загружаем фирменный текстурный фон background_jpg из data или папок проекта
+    # 1. Загружаем фирменный текстурный фон background_jpg на всю высоту 2400px (без обрезки краёв)
     bg_loaded = False
     try:
         import sys
@@ -304,7 +304,7 @@ def generate_android_presplash_png(guitar_dark, ru_dark):
                     pass
                 break
 
-    # 2. Вставляем 3D-логотип GUITARFANS сверху (y ~ 21.5% высоты, как на SplashScreen)
+    # 2. Вставляем 3D-логотип GUITARFANS сверху (y ~ 23% высоты)
     logo_img = None
     try:
         from data.home import logo_assets
@@ -337,22 +337,17 @@ def generate_android_presplash_png(guitar_dark, ru_dark):
         lw = int(W * 0.92)
         lh = int(lw * (logo_img.height / float(logo_img.width)))
         logo_resized = logo_img.resize((lw, lh), Image.LANCZOS)
-        canvas.alpha_composite(logo_resized, ((W - lw) // 2, int(H * 0.215)))
+        canvas.alpha_composite(logo_resized, ((W - lw) // 2, int(H * 0.23)))
 
-    # 3. Металлическая акустическая гитара строго по центру (штрихи вокруг появятся при старте анимации)
-    cx, cy = W // 2, int(H * 0.475)
+    # 3. 3D-надпись ЗАГРУЗКА (гитара и шкала появятся при переходе в анимированный SplashScreen)
+    cy = int(H * 0.48)
     box_s = 390
-    g_size = int(box_s * 0.48)
-    g_res = guitar_dark.resize((g_size, g_size), Image.LANCZOS)
-    canvas.alpha_composite(g_res, (cx - g_size // 2, cy - g_size // 2))
-
-    # 4. 3D-надпись ЗАГРУЗКА под гитарой
     bw = int(W * 0.70)
     bh = int(bw * (112.0 / 760.0))
     badge_res = ru_dark.resize((bw, bh), Image.LANCZOS)
-    canvas.alpha_composite(badge_res, ((W - bw) // 2, cy + int(box_s * 0.62)))
+    canvas.alpha_composite(badge_res, ((W - bw) // 2, cy + int(box_s * 0.56)))
 
-    # 5. Надпись ВЕРСИЯ внизу в цвете FANS (используем шрифт с поддержкой кириллицы)
+    # 4. Надпись ВЕРСИЯ внизу в цвете FANS (используем шрифт с поддержкой кириллицы)
     try:
         from config.app_config import config
         ver_text = f"ВЕРСИЯ  {config.VERSION}"
@@ -383,13 +378,14 @@ def generate_android_presplash_png(guitar_dark, ru_dark):
     draw = ImageDraw.Draw(canvas)
     bbox = draw.textbbox((0, 0), ver_text, font=font)
     tw = bbox[2] - bbox[0]
-    draw.text(((W - tw) // 2, int(H * 0.925)), ver_text, font=font, fill=(56, 245, 133, 255))
+    draw.text(((W - tw) // 2, int(H * 0.91)), ver_text, font=font, fill=(56, 245, 133, 255))
 
     assets_dir = os.path.join(BASE_DIR, "assets")
     os.makedirs(assets_dir, exist_ok=True)
     presplash_path = os.path.join(assets_dir, "presplash.png")
     canvas.save(presplash_path, format="PNG")
-    print(f"[OK] Сгенерирован нативный Android presplash: {presplash_path}")
+    print(f"[OK] Сгенерирован нативный Android presplash (1080x2400 без гитары): {presplash_path}")
+
 
 
 
