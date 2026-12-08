@@ -142,15 +142,19 @@ class SplashScreen(FloatLayout):
             pass
 
     def start_countdown(self, duration=3.0):
-        """Запускает отсчёт минимального времени показа ПОСЛЕ того, как экран реально отрисовался."""
+        """Запускает отсчёт минимального времени показа ПОСЛЕ окончания всех фоновых загрузок."""
         if self._countdown_started:
             return
         self._countdown_started = True
         self.min_duration = duration
-        self._start_time = time.perf_counter()
         self._force_redraw_all()
-        Clock.schedule_once(self._on_loading_complete, self.min_duration)
-        logger.info(f"⏱️ Запущен отсчёт показа SplashScreen: {self.min_duration}s")
+
+        def _begin_timer(dt):
+            self._start_time = time.perf_counter()
+            Clock.schedule_once(self._on_loading_complete, self.min_duration)
+
+        Clock.schedule_once(_begin_timer, 0.05)
+        logger.info(f"⏱️ Запланирован отсчёт показа SplashScreen: {self.min_duration}s")
 
     def _sync_content(self, *args):
         self.content.pos = self.pos

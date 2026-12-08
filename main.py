@@ -759,23 +759,46 @@ class GuitarFansApp(MDApp):
         logger.info(f"⚙️ Загружены настройки: тема={saved_theme}, язык={saved_language}")
 
         self.root = RootWidget()
+        self._kivy_presplash = None
 
-        try:
-            from screens.splash_screen import SplashScreen
-            self.splash_screen = SplashScreen(
-                on_complete=self._on_splash_complete,
+        # На Android сразу показываем ту же картинку presplash внутри Kivy,
+        # чтобы при закрытии нативного пресплеша не было чёрного экрана во время импортов
+        presplash_file = os.path.join(BASE_DIR, 'assets', 'presplash.png')
+        if platform == 'android' and os.path.exists(presplash_file):
+            self._kivy_presplash = Image(
+                source=presplash_file,
+                allow_stretch=True,
+                keep_ratio=False,
                 size_hint=(1, 1),
                 pos_hint={'x': 0, 'y': 0},
             )
-            self.root.add_widget(self.splash_screen)
-            logger.info("✅ SplashScreen создан и добавлен")
-        except Exception as e:
-            logger.error(f"❌ Ошибка создания SplashScreen: {e}", exc_info=True)
-            self._components_created = True
-            self._create_app_components()
-            self._show_app_components()
+            self.root.add_widget(self._kivy_presplash)
 
-        Clock.schedule_once(self._preload_app, 0.08)
+        def _mount_splash(dt):
+            try:
+                from screens.splash_screen import SplashScreen
+                self.splash_screen = SplashScreen(
+                    on_complete=self._on_splash_complete,
+                    size_hint=(1, 1),
+                    pos_hint={'x': 0, 'y': 0},
+                )
+                self.root.add_widget(self.splash_screen)
+                if self._kivy_presplash and self._kivy_presplash.parent:
+                    self.root.remove_widget(self._kivy_presplash)
+                    self._kivy_presplash = None
+                logger.info("✅ SplashScreen создан и добавлен")
+            except Exception as e:
+                logger.error(f"❌ Ошибка создания SplashScreen: {e}", exc_info=True)
+                if self._kivy_presplash and self._kivy_presplash.parent:
+                    self.root.remove_widget(self._kivy_presplash)
+                    self._kivy_presplash = None
+                self._components_created = True
+                self._create_app_components()
+                self._show_app_components()
+
+            Clock.schedule_once(self._preload_app, 0.1)
+
+        Clock.schedule_once(_mount_splash, 0.05)
 
         try:
             from utils.icon_cache import preload_icons
@@ -935,6 +958,25 @@ class GuitarFansApp(MDApp):
             self.splash_screen = None
             self.root.opacity = 1
 
+        if platform == 'android':
+            def _req_perms(dt):
+                try:
+                    from android.permissions import request_permissions, Permission
+                    request_permissions([
+                        Permission.INTERNET,
+                        Permission.ACCESS_NETWORK_STATE,
+                        Permission.ACCESS_WIFI_STATE,
+                        Permission.MODIFY_AUDIO_SETTINGS,
+                        Permission.READ_EXTERNAL_STORAGE,
+                        Permission.WRITE_EXTERNAL_STORAGE,
+                        Permission.RECORD_AUDIO,
+                    ])
+                    logger.info("✅ Разрешения Android запрошены после сплеша")
+                except Exception as e:
+                    logger.error(f"❌ Ошибка запроса разрешений: {e}")
+
+            Clock.schedule_once(_req_perms, 0.4)
+
         logger.info("✅ Приложение полностью загружено")
 
     # ============ ОБРАБОТЧИКИ ============
@@ -982,34 +1024,14 @@ class GuitarFansApp(MDApp):
     # ============ ЖИЗНЕННЫЙ ЦИКЛ ============
     def on_start(self):
         from api.client import api
-
         logger.info('Приложение GuitarFans запущено')
         update_android_system_bars(settings_state.theme)
         check_audio_support()
 
-        if platform == 'android':
-            def _req_perms(dt):
-                try:
-                    from android.permissions import request_permissions, Permission
-                    request_permissions([
-                        Permission.INTERNET,
-                        Permission.ACCESS_NETWORK_STATE,
-                        Permission.ACCESS_WIFI_STATE,
-                        Permission.MODIFY_AUDIO_SETTINGS,
-                        Permission.READ_EXTERNAL_STORAGE,
-                        Permission.WRITE_EXTERNAL_STORAGE,
-                        Permission.RECORD_AUDIO
-                    ])
-                    logger.info("✅ Разрешения Android запрошены")
-                except Exception as e:
-                    logger.error(f"❌ Ошибка запроса разрешений: {e}")
-
-            Clock.schedule_once(_req_perms, 0.5)
-
         if api.access_token:
             logger.info("📊 on_start: форсированная проверка подписки")
             self._poll_subscription(0)
-            self._start_subscription_poller()
+        self._start_subscription_poller()
 
         Clock.schedule_once(lambda dt: self._preload_favorites(), 1.0)
         Clock.schedule_once(lambda dt: self._update_sidebar(), 0.5)
