@@ -8,7 +8,7 @@ package.name = guitarfuns
 package.domain = com.guitarfuns
 source.dir = .
 source.include_exts = py,png,jpg,kv,atlas,ttf,otf,txt,json,xml
-source.include_patterns = chords/**, data/**, android_res/**, fonts/**, **/*.py
+source.include_patterns = chords/**, data/**, android_res/**, assets/**, fonts/**, **/*.py
 
 # --- ИКОНКА И ЭКРАН ЗАГРУЗКИ ПРИЛОЖЕНИЯ ---
 icon.filename = android_res/drawable/icon.png
@@ -21,8 +21,6 @@ version = 1.0.3
 version.code = 3
 orientation = portrait
 
-# --- ИКОНКА ПРИЛОЖЕНИЯ ---
-icon.filename = android_res/drawable/icon.png
 
 # --- ЗАВИСИМОСТИ ---
 requirements = python3,kivy==2.3.1,kivymd==1.2.0,requests,pillow,plyer,openssl,pyopenssl,asynckivy,asyncgui,certifi,urllib3
