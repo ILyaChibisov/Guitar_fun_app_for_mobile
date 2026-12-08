@@ -770,6 +770,8 @@ class GuitarFansApp(MDApp):
             self._create_app_components()
             self._components_created = True
         Clock.schedule_once(lambda dt: self._preload_favorites(), 0.5)
+        if self.splash_screen:
+            Clock.schedule_once(lambda dt: self.splash_screen.start_countdown(3.0), 0.05)
 
     def _create_app_components(self):
         logger.info("📦 Создание компонентов приложения...")
@@ -874,10 +876,6 @@ class GuitarFansApp(MDApp):
     def _on_splash_complete(self):
         logger.info("🎬 Сплеш-скрин завершён, показываем приложение")
 
-        if self.splash_screen and self.splash_screen.parent:
-            self.root.remove_widget(self.splash_screen)
-            self.splash_screen = None
-
         if not self._components_created:
             self._create_app_components()
             self._components_created = True
@@ -885,6 +883,10 @@ class GuitarFansApp(MDApp):
         self._show_app_components()
         update_android_system_bars(settings_state.theme)
         Clock.schedule_once(lambda dt: update_android_system_bars(settings_state.theme), 0.3)
+
+        if self.splash_screen and self.splash_screen.parent:
+            self.root.remove_widget(self.splash_screen)
+            self.splash_screen = None
 
         self.root.opacity = 1
         logger.info("✅ Приложение полностью загружено")

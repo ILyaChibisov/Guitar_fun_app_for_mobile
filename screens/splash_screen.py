@@ -6,6 +6,7 @@
 - Круговая шкала с бегущим импульсом вокруг металлической гитары по центру
 - Статичная 3D-надпись ЗАГРУЗКА / LOADING и аккуратная версия снизу
 """
+import time
 from io import BytesIO
 
 from kivy.animation import Animation
@@ -99,17 +100,14 @@ class SplashScreen(FloatLayout):
         # Нижняя распорка перед версией
         self.content.add_widget(Widget(size_hint_y=0.58))
 
-        # 4. АККУРАТНАЯ НАДПИСЬ ВЕРСИИ ВНИЗУ
-        ver_prefix = "Версия" if lang_code == "ru" else "Version"
-        ver_color = (
-            [0.08, 0.46, 0.24, 0.88]
-            if is_light
-            else [min(1.0, r + 0.30), min(1.0, g + 0.30), min(1.0, b + 0.30), 0.78]
-        )
+        # 4. АККУРАТНАЯ НАДПИСЬ ВЕРСИИ ВНИЗУ (цвета в стиле слова FANS под тему)
+        ver_prefix = "ВЕРСИЯ" if lang_code == "ru" else "VERSION"
+        ver_color = self._get_theme_accent(theme_id)
 
         self.version_label = MDLabel(
             text=f"{ver_prefix}  {config.VERSION}",
             font_size=sp(13),
+            font_style="Subtitle2",
             bold=True,
             halign="center",
             valign="middle",
@@ -126,9 +124,22 @@ class SplashScreen(FloatLayout):
         self.opacity = 1.0
         self.gear_loader.start_animation()
         Clock.schedule_once(self._force_redraw_all, 0)
-        Clock.schedule_once(self._on_loading_complete, 1.9)
+        self.min_duration = 3.0
+        self._start_time = time.perf_counter()
+        self._countdown_started = False
 
         logger.info(f"🚀 SplashScreen создан (theme={theme_id}, lang={lang_code})")
+
+    def start_countdown(self, duration=3.0):
+        """Запускает отсчёт минимального времени показа ПОСЛЕ того, как экран реально отрисовался."""
+        if self._countdown_started:
+            return
+        self._countdown_started = True
+        self.min_duration = duration
+        self._start_time = time.perf_counter()
+        self._force_redraw_all()
+        Clock.schedule_once(self._on_loading_complete, self.min_duration)
+        logger.info(f"⏱️ Запущен отсчёт показа SplashScreen: {self.min_duration}s")
 
     def _sync_content(self, *args):
         self.content.pos = self.pos
@@ -191,9 +202,23 @@ class SplashScreen(FloatLayout):
             self.bg_image.size = self.size
 
     def _on_loading_complete(self, dt=0):
+        if self._loading_complete:
+            return
+
+        if self._start_time is None:
+            self._start_time = time.perf_counter()
+
+        elapsed = time.perf_counter() - self._start_time
+        remaining = self.min_duration - elapsed
+        if remaining > 0.02:
+            Clock.schedule_once(self._on_loading_complete, remaining)
+            return
+
         self._loading_complete = True
         self.gear_loader.stop_animation()
         if self.on_complete:
             anim = Animation(opacity=0, duration=0.25, t='out_quad')
             anim.bind(on_complete=lambda *args: self.on_complete())
             anim.start(self)
+
+

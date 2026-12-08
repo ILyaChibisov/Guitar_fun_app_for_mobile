@@ -206,11 +206,10 @@ class StudioLoadingBadge(Widget):
         lang_key = "ru" if settings_manager.language == "ru" else "en"
         is_light = settings_manager.theme == "light"
         face_tex = self._textures.get(f"{lang_key}_{'light' if is_light else 'dark'}")
-        mask_tex = self._textures.get(f"{lang_key}_mask")
-        if face_tex is None or mask_tex is None:
+        if face_tex is None:
             return
 
-        aspect = 720.0 / 128.0
+        aspect = 760.0 / 112.0
         draw_h = self.height
         draw_w = draw_h * aspect
         if draw_w > self.width:
@@ -219,15 +218,9 @@ class StudioLoadingBadge(Widget):
 
         x = self.center_x - draw_w * 0.5
         y = self.center_y - draw_h * 0.5
-        r, g, b, _ = self.accent_color
 
         with self.canvas:
-            # Мягкий статичный неоновый контур в цвет темы
-            Color(r, g, b, 0.24 if is_light else 0.34)
-            for dx, dy in ((-dp(1.2), 0), (dp(1.2), 0), (0, -dp(1.2)), (0, dp(1.2))):
-                Rectangle(texture=mask_tex, pos=(x + dx, y + dy), size=(draw_w, draw_h))
-
-            # Объёмный 3D-текст без трафарета и бликов
             Color(1, 1, 1, 1)
             Rectangle(texture=face_tex, pos=(x, y), size=(draw_w, draw_h))
+
 

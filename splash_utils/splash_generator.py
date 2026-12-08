@@ -102,10 +102,9 @@ def generate_inner_guitar_png():
 
 
 def _draw_angled_block_text(draw, word, x0, y0, cw, ch, t, cut, fill=255):
-    """Рисует гранёные техно-буквы для ЗАГРУЗКА и LOADING в том же стиле, что и GUITARFANS."""
+    """Рисует чёткие 3D-гранёные буквы для ЗАГРУЗКА и LOADING в стиле слова GUITAR."""
     step = cw + int(cw * 0.24)
     mid_y = y0 + ch // 2
-    mid_x = x0 + cw // 2
 
     def bar_h(x1, y1, x2, y2, c_tl=0, c_tr=0, c_bl=0, c_br=0):
         pts = [
@@ -124,15 +123,16 @@ def _draw_angled_block_text(draw, word, x0, y0, cw, ch, t, cut, fill=255):
         x = x0 + idx * step
         rx = x + cw
         by = y0 + ch
+        mid_x = x + cw // 2
         ht = max(4, t // 2)
 
         if ch_let == "З":
             bar_h(x, y0, rx, y0 + t, c_tl=cut, c_tr=cut)
             bar_h(rx - t, y0, rx, mid_y + ht, c_tr=cut, c_br=cut)
-            bar_h(x + int(cw * 0.28), mid_y - ht, rx, mid_y + ht, c_tl=cut // 2)
+            bar_h(x + int(cw * 0.26), mid_y - ht, rx, mid_y + ht, c_tl=cut // 2)
             bar_h(rx - t, mid_y - ht, rx, by, c_tr=cut, c_br=cut)
             bar_h(x, by - t, rx, by, c_bl=cut, c_br=cut)
-        elif ch_let == "А" or ch_let == "A":
+        elif ch_let in ("А", "A"):
             bar_h(x, y0, rx, y0 + t, c_tl=cut, c_tr=cut)
             bar_h(x, y0, x + t, by, c_tl=cut)
             bar_h(rx - t, y0, rx, by, c_tr=cut)
@@ -186,18 +186,17 @@ def _draw_angled_block_text(draw, word, x0, y0, cw, ch, t, cut, fill=255):
 
 
 def generate_3d_status_word_png(word, theme="green"):
-    """Генерирует 3D-гранёную надпись ЗАГРУЗКА / LOADING в стиле StudioFuturisticLogo (меньше по высоте)."""
-    OUT_W, OUT_H = 720, 128
+    """Генерирует чистую 3D-металлическую надпись ЗАГРУЗКА / LOADING без фоновых плашек."""
+    OUT_W, OUT_H = 760, 112
     SS = 2
     W, H = OUT_W * SS, OUT_H * SS
     light_theme = theme == "light"
 
     n_letters = len(word)
-    cw = 94 if n_letters >= 8 else 104
-    ch = 132
-    t = 24
-    cut = 18
-    step = cw + int(cw * 0.24)
+    cw = 88 if n_letters >= 8 else 98
+    ch = 114
+    t = 22
+    cut = 16
     total_w = n_letters * cw + (n_letters - 1) * int(cw * 0.24)
 
     x0 = (W - total_w) // 2
@@ -209,29 +208,24 @@ def generate_3d_status_word_png(word, theme="green"):
 
     canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
 
-    # 1. Глубокая тень
-    shadow_alpha = mask.filter(ImageFilter.GaussianBlur(radius=14))
-    shadow_layer = Image.new("RGBA", (W, H), (0, 0, 0, 110 if light_theme else 210))
-    canvas.paste(shadow_layer, (0, 16), shadow_alpha)
+    # 1. Мягкая тень только под буквами (без чёрного квадрата)
+    shadow_alpha = mask.filter(ImageFilter.GaussianBlur(radius=10))
+    shadow_layer = Image.new("RGBA", (W, H), (0, 0, 0, 85 if light_theme else 175))
+    canvas.paste(shadow_layer, (0, 12), shadow_alpha)
 
-    # 2. Тёмная 3D-экструзия
-    extrude_col = (68, 76, 82, 245) if light_theme else (12, 16, 20, 255)
-    for depth in range(12, 0, -1):
-        dy = depth
-        dx = depth // 4
+    # 2. Тёмная 3D-экструзия (объём букв, как в слове GUITAR)
+    extrude_col = (58, 66, 72, 240) if light_theme else (14, 18, 22, 255)
+    for depth in range(10, 0, -1):
         layer = Image.new("RGBA", (W, H), extrude_col)
-        canvas.paste(layer, (dx, dy), mask)
+        canvas.paste(layer, (depth // 4, depth), mask)
 
-    # 3. Металлическая лицевая поверхность
+    # 3. Шлифованный металл лицевой стороны
     face = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     f_draw = ImageDraw.Draw(face)
     for y in range(y0, y0 + ch + 1):
         k = (y - y0) / max(1, ch)
         if light_theme:
-            if k < 0.45:
-                v = int(115 - 35 * (k / 0.45))
-            else:
-                v = int(80 + 30 * ((k - 0.45) / 0.55))
+            v = int(118 - 36 * (k / 0.45)) if k < 0.45 else int(82 + 32 * ((k - 0.45) / 0.55))
             col = (v, v + 4, v + 6, 255)
         else:
             if k < 0.35:
@@ -248,16 +242,17 @@ def generate_3d_status_word_png(word, theme="green"):
     face = _add_brushed_metal_grain(face, strength=4)
     canvas.paste(face, (0, 0), mask)
 
-    # 4. Световая верхняя кромка
+    # 4. Верхний световой блик на гранях
     shifted_down = Image.new("L", (W, H), 0)
-    shifted_down.paste(mask, (0, 5))
+    shifted_down.paste(mask, (0, 4))
     top_bevel = ImageChops.subtract(mask, shifted_down)
-    bevel_layer = Image.new("RGBA", (W, H), (255, 255, 255, 220 if not light_theme else 170))
+    bevel_layer = Image.new("RGBA", (W, H), (255, 255, 255, 215 if not light_theme else 170))
     canvas.paste(bevel_layer, (0, 0), top_bevel)
 
     final_img = canvas.resize((OUT_W, OUT_H), Image.LANCZOS)
     final_mask = mask.resize((OUT_W, OUT_H), Image.LANCZOS)
     return final_img, final_mask
+
 
 
 def save_splash_assets():
