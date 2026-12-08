@@ -199,65 +199,161 @@ def _stylize_metallic_sprite(alpha_mask, light_theme=False):
 
 
 def generate_vinyl_note_icon_png():
-    """Генерирует 4x SSAA металлическую иконку виниловой пластинки с двойной нотой (для артистов)."""
+    """Генерирует 4x SSAA металлическую иконку ретро-микрофона с решёткой, ромбом и боковыми осями."""
     OUT = 192
     SS = 4
-    S = OUT * SS
-    cx, cy = S // 2 - 28, S // 2 - 14
+    S = OUT * SS  # 768x768
     W = (255, 255, 255, 255)
     T = (0, 0, 0, 0)
 
     canvas = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     d = ImageDraw.Draw(canvas)
 
-    # 1. Виниловый диск с дорожками и центральным яблоком
-    r_disc = 248
-    d.ellipse([cx - r_disc, cy - r_disc, cx + r_disc, cy + r_disc], fill=W)
+    cx = S // 2  # 384
 
-    # Концентрические звуковые дорожки (вырезы в маске)
-    for r_g in (204, 166):
-        d.arc([cx - r_g, cy - r_g, cx + r_g, cy + r_g], start=25, end=125, fill=T, width=14)
-        d.arc([cx - r_g, cy - r_g, cx + r_g, cy + r_g], start=205, end=305, fill=T, width=14)
+    # 1. Капсюль микрофона (прямоугольник с крупным скруглением)
+    cap_half_w = 152
+    cap_top = 48
+    cap_bot = 528
+    d.rounded_rectangle(
+        [cx - cap_half_w, cap_top, cx + cap_half_w, cap_bot],
+        radius=96,
+        fill=W,
+    )
 
-    # Кольцо вокруг центрального яблока и отверстие шпинделя
-    d.ellipse([cx - 94, cy - 94, cx + 94, cy + 94], fill=T)
-    d.ellipse([cx - 78, cy - 78, cx + 78, cy + 78], fill=W)
-    d.ellipse([cx - 28, cy - 28, cx + 28, cy + 28], fill=T)
+    # 2. Четыре вертикальные прорези сверху и снизу капсюля
+    slot_w = 22
+    slot_offsets = [-84, -28, 28, 84]
+    for dx in slot_offsets:
+        sx = cx + dx
+        # Верхние вертикальные прорези
+        d.rounded_rectangle(
+            [sx - slot_w // 2, cap_top - 10, sx + slot_w // 2, cap_top + 78],
+            radius=slot_w // 2,
+            fill=T,
+        )
+        # Нижние вертикальные прорези
+        d.rounded_rectangle(
+            [sx - slot_w // 2, cap_bot - 78, sx + slot_w // 2, cap_bot + 10],
+            radius=slot_w // 2,
+            fill=T,
+        )
 
-    # 2. Двойная восьмая нота в правом нижнем углу (с контурным вырезом поверх диска)
-    n1x, n1y = cx + 108, cy + 206
-    n2x, n2y = cx + 236, cy + 178
+    # 3. Три ряда горизонтальных прорезей со скошенными внутренними гранями вокруг центрального ромба
+    row_ys = [184, 288, 392]  # верхний, средний (на уровне ромба) и нижний ряды
+    bar_h = 24
+    for idx, ry in enumerate(row_ys):
+        y1 = ry - bar_h // 2
+        y2 = ry + bar_h // 2
+        # В среднем ряду прорези короче, чтобы оставить место под ромб
+        inner_gap = 68 if idx == 1 else 36
+        chamfer = 14
 
-    # Вырез-окантовка вокруг ноты для читаемости поверх винила
-    cut_w = 26
-    d.ellipse([n1x - 54 - cut_w, n1y - 40 - cut_w, n1x + 54 + cut_w, n1y + 40 + cut_w], fill=T)
-    d.ellipse([n2x - 54 - cut_w, n2y - 40 - cut_w, n2x + 54 + cut_w, n2y + 40 + cut_w], fill=T)
-    d.rectangle([n1x + 18 - cut_w, n1y - 196 - cut_w, n1x + 50 + cut_w, n1y + 10], fill=T)
-    d.rectangle([n2x + 18 - cut_w, n2y - 196 - cut_w, n2x + 50 + cut_w, n2y + 10], fill=T)
+        # Левая прорезь со скосом к центру
+        lx_out = cx - cap_half_w - 10
+        lx_in = cx - inner_gap
+        d.polygon([
+            (lx_out, y1),
+            (lx_in - chamfer, y1),
+            (lx_in, (y1 + y2) // 2),
+            (lx_in - chamfer, y2),
+            (lx_out, y2),
+        ], fill=T)
+
+        # Правая прорезь со скосом к центру
+        rx_out = cx + cap_half_w + 10
+        rx_in = cx + inner_gap
+        d.polygon([
+            (rx_out, y1),
+            (rx_in + chamfer, y1),
+            (rx_in, (y1 + y2) // 2),
+            (rx_in + chamfer, y2),
+            (rx_out, y2),
+        ], fill=T)
+
+    # 4. Центральный ромб (на уровне среднего ряда)
+    diam_r = 34
+    diam_cy = 288
     d.polygon([
-        (n1x + 18 - cut_w, n1y - 204 - cut_w),
-        (n2x + 50 + cut_w, n2y - 204 - cut_w),
-        (n2x + 50 + cut_w, n2y - 144 + cut_w),
-        (n1x + 18 - cut_w, n1y - 144 + cut_w),
+        (cx, diam_cy - diam_r),
+        (cx + diam_r, diam_cy),
+        (cx, diam_cy + diam_r),
+        (cx - diam_r, diam_cy),
     ], fill=T)
 
-    # Сама двойная нота
-    d.ellipse([n1x - 54, n1y - 40, n1x + 54, n1y + 40], fill=W)
-    d.ellipse([n2x - 54, n2y - 40, n2x + 54, n2y + 40], fill=W)
-    d.rounded_rectangle([n1x + 20, n1y - 192, n1x + 50, n1y + 6], radius=10, fill=W)
-    d.rounded_rectangle([n2x + 20, n2y - 192, n2x + 50, n2y + 6], radius=10, fill=W)
-    d.polygon([
-        (n1x + 20, n1y - 198),
-        (n2x + 50, n2y - 198),
-        (n2x + 50, n2y - 148),
-        (n1x + 20, n1y - 148),
-    ], fill=W)
+    # 5. Боковые оси крепления (между капсюлем и U-дугой)
+    pivot_y = 266
+    axle_h = 28
+    holder_r = 224
+    holder_thick = 34
+    lx_arm = cx - holder_r + holder_thick // 2
+    rx_arm = cx + holder_r - holder_thick // 2
 
+    d.rectangle([lx_arm, pivot_y - axle_h // 2, cx - cap_half_w + 4, pivot_y + axle_h // 2], fill=W)
+    d.rectangle([cx + cap_half_w - 4, pivot_y - axle_h // 2, rx_arm, pivot_y + axle_h // 2], fill=W)
+
+    # 6. U-образный держатель с плоским низом и скруглёнными углами (как на референсе)
+    arm_top = 248
+    u_bot = 638
+    arm_half = holder_thick // 2
+
+    # Вертикальные стойки
+    d.rectangle([lx_arm - arm_half, arm_top, lx_arm + arm_half, u_bot - 96], fill=W)
+    d.ellipse([lx_arm - arm_half, arm_top - arm_half, lx_arm + arm_half, arm_top + arm_half], fill=W)
+
+    d.rectangle([rx_arm - arm_half, arm_top, rx_arm + arm_half, u_bot - 96], fill=W)
+    d.ellipse([rx_arm - arm_half, arm_top - arm_half, rx_arm + arm_half, arm_top + arm_half], fill=W)
+
+    # Нижняя U-образная скоба (скруглённые нижние углы + прямая перекладина)
+    corner_r = 104
+    # Левый нижний угол
+    d.pieslice(
+        [lx_arm - arm_half, u_bot - corner_r * 2, lx_arm - arm_half + corner_r * 2, u_bot],
+        start=90,
+        end=180,
+        fill=W,
+    )
+    d.pieslice(
+        [lx_arm + arm_half, u_bot - corner_r * 2 + holder_thick, lx_arm - arm_half + corner_r * 2 - holder_thick, u_bot - holder_thick],
+        start=90,
+        end=180,
+        fill=T,
+    )
+    # Правый нижний угол
+    d.pieslice(
+        [rx_arm + arm_half - corner_r * 2, u_bot - corner_r * 2, rx_arm + arm_half, u_bot],
+        start=0,
+        end=90,
+        fill=W,
+    )
+    d.pieslice(
+        [rx_arm + arm_half - corner_r * 2 + holder_thick, u_bot - corner_r * 2 + holder_thick, rx_arm - arm_half, u_bot - holder_thick],
+        start=0,
+        end=90,
+        fill=T,
+    )
+    # Горизонтальная перемычка снизу
+    d.rectangle(
+        [lx_arm - arm_half + corner_r - 2, u_bot - holder_thick, rx_arm + arm_half - corner_r + 2, u_bot],
+        fill=W,
+    )
+
+    # 7. Цилиндрическая муфта крепления снизу (как на картинке)
+    stem_half_w = 46
+    d.rounded_rectangle(
+        [cx - stem_half_w, u_bot - 4, cx + stem_half_w, 712],
+        radius=10,
+        fill=W,
+    )
+
+    # 8. Шлифованный студийный металл и световые блики
     mask_hi = canvas.split()[3]
     metal_dark = _stylize_metallic_sprite(mask_hi, light_theme=False).resize((OUT, OUT), Image.LANCZOS)
     metal_light = _stylize_metallic_sprite(mask_hi, light_theme=True).resize((OUT, OUT), Image.LANCZOS)
     glow_mask = canvas.resize((OUT, OUT), Image.LANCZOS)
     return metal_dark, metal_light, glow_mask
+
+
 
 
 def generate_search_guitar_icon_png():

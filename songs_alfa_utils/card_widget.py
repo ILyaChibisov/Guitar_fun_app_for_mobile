@@ -453,7 +453,8 @@ class StudioSongsArtistCard(_BaseStudioRackCard):
             md_bg_color=[0, 0, 0, 0],
         )
 
-        self.icon = _MetallicSpriteIcon(sprite_kind="vinyl", width_dp=34, scale_ratio=0.82)
+        self.icon = _MetallicSpriteIcon(sprite_kind="vinyl", width_dp=32, scale_ratio=0.82)
+
         self.artist_label = MDLabel(
             font_size=sp(15),
             theme_text_color="Custom",
