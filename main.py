@@ -3,6 +3,8 @@ import os
 import sys
 import warnings
 import traceback
+from io import BytesIO
+
 from kivy.core.window import Window
 from kivy.utils import platform
 from kivy.metrics import dp
@@ -12,9 +14,9 @@ from kivy.uix.behaviors import ButtonBehavior
 from kivy.graphics import Color, Rectangle
 from kivy.core.image import Image as CoreImage
 from kivy.clock import Clock
-from io import BytesIO
 from kivy.uix.floatlayout import FloatLayout
 from kivy.core.text import LabelBase
+
 
 
 # Путь к папке с проектом
@@ -55,7 +57,10 @@ kivy.require('2.3.0')
 # Настройка звука для всех платформ (включая Android)
 os.environ['KIVY_AUDIO'] = 'sdl2'
 
-
+from kivy.resources import resource_add_path
+for _p in (BASE_DIR, FONTS_DIR, os.path.join(BASE_DIR, 'assets'), os.path.join(BASE_DIR, 'images')):
+    if os.path.isdir(_p):
+        resource_add_path(_p)
 # ============ ФУНКЦИЯ ДЛЯ ПУТЕЙ К ЗВУКАМ (ANDROID/ПК) ============
 def get_sound_path(filename):
     base_dir = os.path.dirname(os.path.abspath(__file__))
@@ -113,43 +118,11 @@ except ImportError:
     pass
 
 
-from config.logger_config import setup_logging, app_logger
-setup_logging(level='debug')
-
-from kivymd.app import MDApp
-from kivymd.uix.floatlayout import MDFloatLayout
-
-from config.app_config import config
-from screens.manager import setup_screen_manager
-from api.client import api
-from api.network_handler import network_manager
-from screens.components.bottom_nav import BottomNav
-from screens.components.top_nav import TopNav
-from screens.components.sidebar import Sidebar
-from screens.components.blocking_layer import BlockingLayer
-from config.system_bars import get_navigation_bar_height, get_status_bar_height, get_screen_density, get_all_system_info
-from utils.notifications import notify
-from state.settings_state import settings_state
-from kivymd.uix.button import MDIconButton
-
-MDIconButton.ripple_scale = 0
-MDIconButton.ripple_alpha = 0
-
-try:
-    from data import load_asset_as_bytes
-    HAS_ASSETS = True
-except ImportError as e:
-    HAS_ASSETS = False
-    print(f"⚠️ Модуль ассетов не найден: {e}")
-
-logger = app_logger()
-
-
-# ============ НАСТРОЙКА ОКНА ============
+# ============ НАСТРОЙКА ОКНА (БЕЗ ЧЁРНОГО ЭКРАНА) ============
 def _get_early_clearcolor():
     try:
         import json
-        cfg_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'cache', 'user_settings.json')
+        cfg_path = os.path.join(BASE_DIR, 'cache', 'user_settings.json')
         if os.path.exists(cfg_path):
             with open(cfg_path, 'r', encoding='utf-8') as f:
                 theme = json.load(f).get('theme', 'green')
@@ -165,26 +138,35 @@ def _get_early_clearcolor():
 Window.clearcolor = _get_early_clearcolor()
 
 if platform == 'android':
-    try:
-        from android.permissions import request_permissions, Permission
-        Window.fullscreen = False
-        request_permissions([
-            Permission.INTERNET,
-            Permission.ACCESS_NETWORK_STATE,
-            Permission.ACCESS_WIFI_STATE,
-            Permission.MODIFY_AUDIO_SETTINGS,
-            Permission.READ_EXTERNAL_STORAGE,
-            Permission.WRITE_EXTERNAL_STORAGE,
-            Permission.RECORD_AUDIO
-        ])
-    except Exception as e:
-        print(f"❌ Ошибка: {e}")
+    Window.fullscreen = False
 else:
     Window.borderless = False
     Window.size = (400, 750)
     Window.top = 50
     Window.left = 50
 
+from config.logger_config import setup_logging, app_logger
+setup_logging(level='debug')
+
+from kivymd.app import MDApp
+from kivymd.uix.floatlayout import MDFloatLayout
+from kivymd.uix.button import MDIconButton
+
+from config.app_config import config
+from utils.notifications import notify
+from state.settings_state import settings_state
+
+MDIconButton.ripple_scale = 0
+MDIconButton.ripple_alpha = 0
+
+try:
+    from data import load_asset_as_bytes
+    HAS_ASSETS = True
+except ImportError as e:
+    HAS_ASSETS = False
+    print(f"⚠️ Модуль ассетов не найден: {e}")
+
+logger = app_logger()
 
 
 def check_audio_support():
@@ -222,16 +204,14 @@ def update_android_system_bars(theme_id):
                 window = mActivity.getWindow()
                 decorView = window.getDecorView()
 
-                # 1. Разрешаем рисовать в области выреза камеры (убирает чёрную полосу сверху на Redmi Note 13)
                 if Build.VERSION.SDK_INT >= 28:
                     try:
                         lp = window.getAttributes()
-                        lp.layoutInDisplayCutoutMode = 1  # LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                        lp.layoutInDisplayCutoutMode = 1
                         window.setAttributes(lp)
                     except Exception:
                         pass
 
-                # 2. Снимаем полноэкранный режим SDL2 и включаем покраску системных баров
                 window.clearFlags(WindowManager.FLAG_FULLSCREEN)
                 window.clearFlags(WindowManager.FLAG_TRANSLUCENT_STATUS)
                 window.clearFlags(WindowManager.FLAG_TRANSLUCENT_NAVIGATION)
@@ -245,7 +225,6 @@ def update_android_system_bars(theme_id):
                     except Exception:
                         pass
 
-                # 3. Цвета под каждую тему
                 if theme_id == 'light':
                     status_color = _to_java_int(0xFFF2F7F4)
                     nav_color = _to_java_int(0xFFF2F7F4)
@@ -262,11 +241,9 @@ def update_android_system_bars(theme_id):
                 window.setStatusBarColor(status_color)
                 window.setNavigationBarColor(nav_color)
 
-                # 4. Специальный вызов для Xiaomi MIUI (переключает цвет иконок нав-бара и статус-бара)
                 manufacturer = Build.MANUFACTURER.lower()
                 if "xiaomi" in manufacturer:
                     try:
-                        # В MIUI: 0x10 = тёмные иконки статус-бара, 0x40 = тёмные иконки нав-бара
                         miui_flags = (0x10 | 0x40) if use_dark_icons else 0
                         window.setExtraFlags(miui_flags, 0x10 | 0x40)
                     except Exception:
@@ -290,7 +267,7 @@ def update_android_system_bars(theme_id):
                     try:
                         insets_controller = window.getInsetsController()
                         if insets_controller is not None:
-                            mask = 8 | 16  # APPEARANCE_LIGHT_STATUS_BARS | APPEARANCE_LIGHT_NAVIGATION_BARS
+                            mask = 8 | 16
                             appearance = mask if use_dark_icons else 0
                             insets_controller.setSystemBarsAppearance(appearance, mask)
                     except Exception:
@@ -418,16 +395,19 @@ class GuitarFansApp(MDApp):
                 self.root.apply_theme(theme_id)
             except Exception as e:
                 logger.error(f"root.apply_theme: {e}")
+
         if self.top_nav:
             try:
                 self.top_nav.update_theme_colors()
             except Exception as e:
                 logger.debug(f"top_nav theme: {e}")
+
         if self.bottom_nav:
             try:
                 self.bottom_nav.update_theme_colors()
             except Exception as e:
                 logger.debug(f"bottom_nav theme: {e}")
+
         if self.screen_manager:
             current = self.screen_manager.current_screen
             if current and hasattr(current, 'update_theme_colors'):
@@ -448,11 +428,13 @@ class GuitarFansApp(MDApp):
                 self.top_nav.update_title(self.screen_manager.current)
             except Exception as e:
                 logger.debug(f"top_nav title: {e}")
+
         if self.bottom_nav:
             try:
                 self.bottom_nav.update_language()
             except Exception as e:
                 logger.debug(f"bottom_nav lang: {e}")
+
         if self.screen_manager:
             current = self.screen_manager.current_screen
             if current and hasattr(current, 'update_language'):
@@ -473,8 +455,11 @@ class GuitarFansApp(MDApp):
             self.blocking_layer.set_active(blocked)
 
     def open_profile(self, instance=None):
+        from api.client import api
+
         if self.screen_manager:
             current_screen = self.screen_manager.current_screen
+
             if api.is_authenticated():
                 if 'profile' in self.screen_manager.screen_names:
                     self.screen_manager.current = 'profile'
@@ -483,8 +468,10 @@ class GuitarFansApp(MDApp):
 
     def _show_auth_modal_on_screen(self, screen):
         from screens.components.auth_modal import AuthModal
+
         if self.current_auth_modal:
             return
+
         self.current_auth_modal = AuthModal(
             parent_screen=screen,
             on_close=self._on_auth_modal_close,
@@ -500,10 +487,14 @@ class GuitarFansApp(MDApp):
         self.set_blocking(False)
 
     def _on_auth_success(self, provider=None):
+        from api.client import api
+
         logger.info(f"Авторизация успешна: {provider}")
         settings_state.set_authenticated(True)
+
         if self.blocking_layer:
             self.blocking_layer.clear_modal_widget()
+
         self.current_auth_modal = None
         self.set_blocking(False)
 
@@ -518,9 +509,12 @@ class GuitarFansApp(MDApp):
         Clock.schedule_once(lambda dt: self._update_sidebar(), 0.5)
 
     def _on_user_data_loaded(self, user):
+        from api.client import api
+
         api.user_data = user
         username = user.get('username', 'Гость')
         logger.info(f"Данные пользователя загружены: {username}")
+
         Clock.schedule_once(lambda dt: self._preload_favorites(), 0.5)
         Clock.schedule_once(lambda dt: self._update_sidebar(), 0.3)
 
@@ -534,6 +528,7 @@ class GuitarFansApp(MDApp):
             if current_screen:
                 screen_name = current_screen.name
                 logger.info(f"Обновление экрана после авторизации: {screen_name}")
+
                 if hasattr(current_screen, 'on_login_success'):
                     current_screen.on_login_success()
                 elif screen_name == 'favorites' and hasattr(current_screen, 'refresh_favorites'):
@@ -545,11 +540,14 @@ class GuitarFansApp(MDApp):
                     home_screen.on_login_success()
 
     def _preload_favorites(self):
+        from api.client import api
+
         if self._favorites_preloaded:
             return
         if not api.is_authenticated():
             logger.info("ℹ️ Пользователь не авторизован, предзагрузка избранного пропущена")
             return
+
         logger.info("🔄 Фоновая предзагрузка избранного...")
         api.get_favorites(
             on_success=self._on_favorites_preloaded,
@@ -566,21 +564,26 @@ class GuitarFansApp(MDApp):
         if not self.screen_manager:
             return
         current_screen = self.screen_manager.current_screen
+
         if hasattr(current_screen, 'toggle_favorite') and callable(current_screen.toggle_favorite):
             current_screen.toggle_favorite()
 
     def _on_favorite_toggled(self, screen, new_state):
         screen.is_favorite = new_state
+
         if new_state:
             notify.success("Добавлено в избранное")
         else:
             notify.info("Удалено из избранного")
+
         if self.top_nav:
             self.top_nav._update_favorite_icon()
 
     # ============ ПОДПИСКА ============
     def _poll_subscription(self, dt):
+        from api.client import api
         from state.subscription_state import subscription_state
+
         if not api.access_token or subscription_state.is_admin:
             return
 
@@ -643,9 +646,11 @@ class GuitarFansApp(MDApp):
     def _show_paywall_modal(self, can_dismiss=False):
         if self._paywall_modal:
             return
+
         if not self.screen_manager:
             Clock.schedule_once(lambda dt: self._show_paywall_modal(can_dismiss), 0.5)
             return
+
         try:
             from screens.components.subscription_paywall_modal import SubscriptionPaywallModal
         except Exception as e:
@@ -695,17 +700,22 @@ class GuitarFansApp(MDApp):
 
     def _on_logout_done(self):
         from state.subscription_state import subscription_state
+
         try:
             subscription_state.reset()
         except Exception as e:
             logger.error(f"subscription_state.reset: {e}")
+
         self._close_paywall_modal()
 
     def _logout_and_open_auth(self):
+        from api.client import api
+
         try:
             api._clear_tokens()
         except Exception as e:
             logger.error(f"_clear_tokens: {e}")
+
         api.user_data = None
         settings_state.set_authenticated(False)
         self._on_logout_done()
@@ -753,17 +763,19 @@ class GuitarFansApp(MDApp):
         try:
             from screens.splash_screen import SplashScreen
             self.splash_screen = SplashScreen(
-                on_complete=self._on_splash_complete
+                on_complete=self._on_splash_complete,
+                size_hint=(1, 1),
+                pos_hint={'x': 0, 'y': 0},
             )
             self.root.add_widget(self.splash_screen)
             logger.info("✅ SplashScreen создан и добавлен")
-        except ImportError as e:
-            logger.error(f"❌ Ошибка импорта SplashScreen: {e}")
+        except Exception as e:
+            logger.error(f"❌ Ошибка создания SplashScreen: {e}", exc_info=True)
             self._components_created = True
             self._create_app_components()
             self._show_app_components()
 
-        Clock.schedule_once(self._preload_app, 0.1)
+        Clock.schedule_once(self._preload_app, 0.08)
 
         try:
             from utils.icon_cache import preload_icons
@@ -775,24 +787,34 @@ class GuitarFansApp(MDApp):
         return self.root
 
     def _preload_app(self, dt):
-        logger.info("🔄 Фоновая предзагрузка приложения...")
+        print("DEBUG: _preload_app START")
         try:
             from screens.songs.base_song_detail_screen import preload_panel_textures
             from screens.chords.base_chords_screen import preload_chords_textures
             preload_panel_textures()
             preload_chords_textures()
         except Exception as e:
-            logger.warning(f"⚠️ Ошибка предзагрузки текстур: {e}")
+            print(f"DEBUG: preload textures err: {e}")
 
         if not self._components_created:
             self._create_app_components()
             self._components_created = True
+
         Clock.schedule_once(lambda dt: self._preload_favorites(), 0.5)
         if self.splash_screen:
+            print("DEBUG: starting splash countdown")
             Clock.schedule_once(lambda dt: self.splash_screen.start_countdown(3.0), 0.05)
+        else:
+            print("DEBUG: splash_screen is None, showing components directly")
+            self._show_app_components()
 
     def _create_app_components(self):
         logger.info("📦 Создание компонентов приложения...")
+        from screens.manager import setup_screen_manager
+        from screens.components.bottom_nav import BottomNav
+        from screens.components.top_nav import TopNav
+        from screens.components.sidebar import Sidebar
+        from screens.components.blocking_layer import BlockingLayer
 
         self.screen_manager = setup_screen_manager()
         self.screen_manager.current = 'home'
@@ -819,8 +841,9 @@ class GuitarFansApp(MDApp):
         logger.info("✅ Все компоненты созданы")
 
     def _show_app_components(self):
-        logger.info("🎬 Показываем компоненты приложения")
+        from api.network_handler import network_manager
 
+        logger.info("🎬 Показываем компоненты приложения")
         self.root.add_widget(self.screen_manager)
         self.root.add_widget(self.bottom_nav)
         self.root.add_widget(self.top_nav)
@@ -847,8 +870,8 @@ class GuitarFansApp(MDApp):
             )
 
         Clock.schedule_once(lambda dt: self._poll_subscription(0), 0.5)
-
         network_manager.start_monitoring()
+
         Window.bind(on_resize=self.on_window_resize)
         Window.bind(on_keyboard=self._on_keyboard)
         Window.bind(on_focus=self._on_window_focus)
@@ -863,16 +886,19 @@ class GuitarFansApp(MDApp):
 
     def _on_theme_changed_hot(self, theme_id):
         update_android_system_bars(theme_id)
+
         if self.root:
             try:
                 self.root.apply_theme(theme_id)
             except Exception as e:
                 logger.debug(f"root theme: {e}")
+
         if self.top_nav:
             try:
                 self.top_nav.update_theme_colors()
             except Exception as e:
                 logger.debug(f"top_nav theme: {e}")
+
         if self.bottom_nav:
             try:
                 self.bottom_nav.update_theme_colors()
@@ -885,6 +911,7 @@ class GuitarFansApp(MDApp):
                 self.top_nav.update_title(self.screen_manager.current)
             except Exception as e:
                 logger.debug(f"top_nav title: {e}")
+
         if self.bottom_nav:
             try:
                 self.bottom_nav.update_language()
@@ -899,14 +926,15 @@ class GuitarFansApp(MDApp):
             self._components_created = True
 
         self._show_app_components()
+
         update_android_system_bars(settings_state.theme)
         Clock.schedule_once(lambda dt: update_android_system_bars(settings_state.theme), 0.3)
 
         if self.splash_screen and self.splash_screen.parent:
             self.root.remove_widget(self.splash_screen)
             self.splash_screen = None
+            self.root.opacity = 1
 
-        self.root.opacity = 1
         logger.info("✅ Приложение полностью загружено")
 
     # ============ ОБРАБОТЧИКИ ============
@@ -920,16 +948,21 @@ class GuitarFansApp(MDApp):
 
     def on_window_resize(self, window, width, height):
         from config.layout_config import layout_config
+
         logger.info(f"🔄 Поворот экрана: {width}x{height}")
+
         if platform == 'android':
             update_android_system_bars(settings_state.theme)
+
         layout_config.force_update()
+
         Clock.schedule_once(lambda dt: self._reload_nav_bars(), 0.1)
         Clock.schedule_once(lambda dt: self._reload_content_screens(), 0.2)
 
     def _reload_nav_bars(self):
         if hasattr(self, 'bottom_nav') and self.bottom_nav:
             self.bottom_nav.reload_config()
+
         if hasattr(self, 'top_nav') and self.top_nav:
             if hasattr(self.top_nav, 'reload_config'):
                 self.top_nav.reload_config()
@@ -948,14 +981,35 @@ class GuitarFansApp(MDApp):
 
     # ============ ЖИЗНЕННЫЙ ЦИКЛ ============
     def on_start(self):
+        from api.client import api
+
         logger.info('Приложение GuitarFans запущено')
         update_android_system_bars(settings_state.theme)
         check_audio_support()
 
+        if platform == 'android':
+            def _req_perms(dt):
+                try:
+                    from android.permissions import request_permissions, Permission
+                    request_permissions([
+                        Permission.INTERNET,
+                        Permission.ACCESS_NETWORK_STATE,
+                        Permission.ACCESS_WIFI_STATE,
+                        Permission.MODIFY_AUDIO_SETTINGS,
+                        Permission.READ_EXTERNAL_STORAGE,
+                        Permission.WRITE_EXTERNAL_STORAGE,
+                        Permission.RECORD_AUDIO
+                    ])
+                    logger.info("✅ Разрешения Android запрошены")
+                except Exception as e:
+                    logger.error(f"❌ Ошибка запроса разрешений: {e}")
+
+            Clock.schedule_once(_req_perms, 0.5)
+
         if api.access_token:
             logger.info("📊 on_start: форсированная проверка подписки")
             self._poll_subscription(0)
-        self._start_subscription_poller()
+            self._start_subscription_poller()
 
         Clock.schedule_once(lambda dt: self._preload_favorites(), 1.0)
         Clock.schedule_once(lambda dt: self._update_sidebar(), 0.5)
@@ -977,19 +1031,26 @@ class GuitarFansApp(MDApp):
         return True
 
     def on_resume(self):
+        from api.client import api
+
         logger.debug('Приложение восстановлено')
         update_android_system_bars(settings_state.theme)
+
         try:
             api.reset_session()
             logger.info("🔌 Пул соединений API сброшен после resume")
         except Exception as e:
             logger.error(f"reset_session on_resume: {e}")
+
         Clock.schedule_once(self._delayed_session_reset, 1.0)
+
         if api.access_token:
             Clock.schedule_once(lambda dt: self._poll_subscription(0), 0.5)
-        Clock.schedule_once(lambda dt: self._update_sidebar(), 0.3)
+            Clock.schedule_once(lambda dt: self._update_sidebar(), 0.3)
 
     def _delayed_session_reset(self, dt):
+        from api.client import api
+
         try:
             api.reset_session()
             logger.info("🔌 Повторный сброс пула соединений API завершён")
@@ -997,8 +1058,11 @@ class GuitarFansApp(MDApp):
             logger.error(f"reset_session delayed: {e}")
 
     def on_stop(self):
+        from api.network_handler import network_manager
+
         logger.info('Приложение закрыто')
         network_manager.stop_monitoring()
+
         try:
             settings_state.flush()
         except Exception as e:
@@ -1015,10 +1079,12 @@ class GuitarFansApp(MDApp):
                 root = self.root
                 if root and self.bottom_nav.parent is None:
                     root.add_widget(self.bottom_nav)
-                if hasattr(self, 'top_nav') and self.top_nav and self.top_nav.parent:
-                    self.top_nav.parent.remove_widget(self.top_nav)
-                    root.add_widget(self.top_nav)
-                self._bottom_nav_visible = False
+
+            if hasattr(self, 'top_nav') and self.top_nav and self.top_nav.parent:
+                self.top_nav.parent.remove_widget(self.top_nav)
+                root.add_widget(self.top_nav)
+
+            self._bottom_nav_visible = False
 
     def _on_keyboard(self, window, key, scancode, codepoint, modifier):
         if key == 27:

@@ -124,11 +124,22 @@ class SplashScreen(FloatLayout):
         self.opacity = 1.0
         self.gear_loader.start_animation()
         Clock.schedule_once(self._force_redraw_all, 0)
+        Clock.schedule_once(self._dismiss_native_presplash, 0.15)
         self.min_duration = 3.0
-        self._start_time = time.perf_counter()
+        self._start_time = None
         self._countdown_started = False
 
         logger.info(f"🚀 SplashScreen создан (theme={theme_id}, lang={lang_code})")
+
+    @staticmethod
+    def _dismiss_native_presplash(dt=0):
+        try:
+            from kivy.utils import platform
+            if platform == 'android':
+                import android
+                android.remove_presplash()
+        except Exception:
+            pass
 
     def start_countdown(self, duration=3.0):
         """Запускает отсчёт минимального времени показа ПОСЛЕ того, как экран реально отрисовался."""

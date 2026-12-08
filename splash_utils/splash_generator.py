@@ -378,17 +378,32 @@ def generate_android_presplash_png(guitar_dark, ru_dark):
     badge_res = ru_dark.resize((bw, bh), Image.LANCZOS)
     canvas.alpha_composite(badge_res, ((W - bw) // 2, cy + int(box_s * 0.62)))
 
-    # 5. Надпись ВЕРСИЯ внизу в цвете FANS (как на SplashScreen)
+    # 5. Надпись ВЕРСИЯ внизу в цвете FANS (используем шрифт с поддержкой кириллицы)
     try:
         from config.app_config import config
         ver_text = f"ВЕРСИЯ  {config.VERSION}"
     except Exception:
         ver_text = "ВЕРСИЯ  1.0.0"
 
-    font_path = os.path.join(BASE_DIR, "fonts", "NotoSansSymbols2-Regular.ttf")
-    try:
-        font = ImageFont.truetype(font_path, 34) if os.path.exists(font_path) else ImageFont.load_default()
-    except Exception:
+    import PIL
+    pil_dir = os.path.dirname(PIL.__file__)
+    font_candidates = [
+        os.path.join(BASE_DIR, "fonts", "Roboto-Bold.ttf"),
+        os.path.join(BASE_DIR, "fonts", "DejaVuSans-Bold.ttf"),
+        os.path.join(pil_dir, "DejaVuSans-Bold.ttf"),
+        r"C:\Windows\Fonts\arialbd.ttf",
+        r"C:\Windows\Fonts\segoeui.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    ]
+    font = None
+    for fp in font_candidates:
+        if os.path.exists(fp):
+            try:
+                font = ImageFont.truetype(fp, 34)
+                break
+            except Exception:
+                pass
+    if font is None:
         font = ImageFont.load_default()
 
     draw = ImageDraw.Draw(canvas)
