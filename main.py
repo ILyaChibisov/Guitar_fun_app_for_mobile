@@ -759,20 +759,8 @@ class GuitarFansApp(MDApp):
         logger.info(f"⚙️ Загружены настройки: тема={saved_theme}, язык={saved_language}")
 
         self.root = RootWidget()
-        self._kivy_presplash = None
 
-        # На Android сразу показываем ту же картинку presplash внутри Kivy,
-        # чтобы при закрытии нативного пресплеша не было чёрного экрана во время импортов
-        presplash_file = os.path.join(BASE_DIR, 'assets', 'presplash.png')
-        if platform == 'android' and os.path.exists(presplash_file):
-            self._kivy_presplash = Image(
-                source=presplash_file,
-                allow_stretch=True,
-                keep_ratio=False,
-                size_hint=(1, 1),
-                pos_hint={'x': 0, 'y': 0},
-            )
-            self.root.add_widget(self._kivy_presplash)
+        self.root = RootWidget()
 
         def _mount_splash(dt):
             try:
@@ -783,15 +771,9 @@ class GuitarFansApp(MDApp):
                     pos_hint={'x': 0, 'y': 0},
                 )
                 self.root.add_widget(self.splash_screen)
-                if self._kivy_presplash and self._kivy_presplash.parent:
-                    self.root.remove_widget(self._kivy_presplash)
-                    self._kivy_presplash = None
                 logger.info("✅ SplashScreen создан и добавлен")
             except Exception as e:
                 logger.error(f"❌ Ошибка создания SplashScreen: {e}", exc_info=True)
-                if self._kivy_presplash and self._kivy_presplash.parent:
-                    self.root.remove_widget(self._kivy_presplash)
-                    self._kivy_presplash = None
                 self._components_created = True
                 self._create_app_components()
                 self._show_app_components()

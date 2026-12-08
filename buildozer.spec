@@ -13,7 +13,8 @@ source.include_patterns = chords/**, data/**, android_res/**, assets/**, fonts/*
 # --- ИКОНКА И ЭКРАН ЗАГРУЗКИ ПРИЛОЖЕНИЯ ---
 icon.filename = android_res/drawable/icon.png
 presplash.filename = assets/presplash.png
-android.presplash_color = #0A2E20
+android.presplash_color = #121212
+
 
 source.exclude_patterns = **/__pycache__, **/*.pyc, .venv, .git, test_*.py, check_*.py, create_icons.py, prepare_icons.py
 

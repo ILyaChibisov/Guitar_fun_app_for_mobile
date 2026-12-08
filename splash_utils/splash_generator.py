@@ -268,49 +268,20 @@ def generate_3d_status_word_png(word, theme="green"):
 
 
 def generate_android_presplash_png(guitar_dark, ru_dark):
-    """Генерирует нативный Android presplash.png (1080x2400) на весь экран без гитары (она появится с анимацией)."""
-    from PIL import ImageFont
+    """Генерирует бесшовный нативный Android presplash.png (1080x1920) без рамок и гитары."""
+    W, H = 1080, 1920
+    # Цвет фона 1-в-1 совпадает с android.presplash_color = #121212 в buildozer.spec (никаких полос!)
+    canvas = Image.new("RGBA", (W, H), (18, 18, 18, 255))
 
-    W, H = 1080, 2400
-    canvas = Image.new("RGBA", (W, H), (10, 46, 32, 255))
-
-    # 1. Загружаем фирменный текстурный фон background_jpg на всю высоту 2400px (без обрезки краёв)
-    bg_loaded = False
+    logo_img = None
     try:
         import sys
         if BASE_DIR not in sys.path:
             sys.path.insert(0, BASE_DIR)
-        from data import load_asset_as_bytes
-        for name in ("background_jpg", "background", "bg", "BACKGROUND_JPG"):
-            bg_data = load_asset_as_bytes(name)
-            if bg_data:
-                bg = Image.open(io.BytesIO(bg_data)).convert("RGBA").resize((W, H), Image.LANCZOS)
-                canvas = bg
-                bg_loaded = True
-                break
-    except Exception:
-        pass
-
-    if not bg_loaded:
-        for bg_path in (
-            os.path.join(BASE_DIR, "assets", "background.jpg"),
-            os.path.join(BASE_DIR, "images", "background.jpg"),
-        ):
-            if os.path.exists(bg_path):
-                try:
-                    bg = Image.open(bg_path).convert("RGBA").resize((W, H), Image.LANCZOS)
-                    canvas = bg
-                except Exception:
-                    pass
-                break
-
-    # 2. Вставляем 3D-логотип GUITARFANS сверху (y ~ 23% высоты)
-    logo_img = None
-    try:
         from data.home import logo_assets
         b64_logo = (
-            getattr(logo_assets, "LOGO_GREEN_B64", None)
-            or getattr(logo_assets, "LOGO_DARK_B64", None)
+            getattr(logo_assets, "LOGO_DARK_B64", None)
+            or getattr(logo_assets, "LOGO_GREEN_B64", None)
             or getattr(logo_assets, "LOGO_B64", None)
         )
         if b64_logo:
@@ -325,7 +296,7 @@ def generate_android_presplash_png(guitar_dark, ru_dark):
                 fn = getattr(logo_generator, fn_name, None)
                 if callable(fn):
                     try:
-                        logo_img = fn("green")
+                        logo_img = fn("dark")
                     except TypeError:
                         logo_img = fn()
                     if logo_img is not None:
@@ -334,57 +305,17 @@ def generate_android_presplash_png(guitar_dark, ru_dark):
             pass
 
     if logo_img is not None:
-        lw = int(W * 0.92)
+        lw = int(W * 0.86)
         lh = int(lw * (logo_img.height / float(logo_img.width)))
         logo_resized = logo_img.resize((lw, lh), Image.LANCZOS)
-        canvas.alpha_composite(logo_resized, ((W - lw) // 2, int(H * 0.23)))
-
-    # 3. 3D-надпись ЗАГРУЗКА (гитара и шкала появятся при переходе в анимированный SplashScreen)
-    cy = int(H * 0.48)
-    box_s = 390
-    bw = int(W * 0.70)
-    bh = int(bw * (112.0 / 760.0))
-    badge_res = ru_dark.resize((bw, bh), Image.LANCZOS)
-    canvas.alpha_composite(badge_res, ((W - bw) // 2, cy + int(box_s * 0.56)))
-
-    # 4. Надпись ВЕРСИЯ внизу в цвете FANS (используем шрифт с поддержкой кириллицы)
-    try:
-        from config.app_config import config
-        ver_text = f"ВЕРСИЯ  {config.VERSION}"
-    except Exception:
-        ver_text = "ВЕРСИЯ  1.0.0"
-
-    import PIL
-    pil_dir = os.path.dirname(PIL.__file__)
-    font_candidates = [
-        os.path.join(BASE_DIR, "fonts", "Roboto-Bold.ttf"),
-        os.path.join(BASE_DIR, "fonts", "DejaVuSans-Bold.ttf"),
-        os.path.join(pil_dir, "DejaVuSans-Bold.ttf"),
-        r"C:\Windows\Fonts\arialbd.ttf",
-        r"C:\Windows\Fonts\segoeui.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-    ]
-    font = None
-    for fp in font_candidates:
-        if os.path.exists(fp):
-            try:
-                font = ImageFont.truetype(fp, 34)
-                break
-            except Exception:
-                pass
-    if font is None:
-        font = ImageFont.load_default()
-
-    draw = ImageDraw.Draw(canvas)
-    bbox = draw.textbbox((0, 0), ver_text, font=font)
-    tw = bbox[2] - bbox[0]
-    draw.text(((W - tw) // 2, int(H * 0.91)), ver_text, font=font, fill=(56, 245, 133, 255))
+        canvas.alpha_composite(logo_resized, ((W - lw) // 2, (H - lh) // 2))
 
     assets_dir = os.path.join(BASE_DIR, "assets")
     os.makedirs(assets_dir, exist_ok=True)
     presplash_path = os.path.join(assets_dir, "presplash.png")
     canvas.save(presplash_path, format="PNG")
-    print(f"[OK] Сгенерирован нативный Android presplash (1080x2400 без гитары): {presplash_path}")
+    print(f"[OK] Сгенерирован бесшовный Android presplash: {presplash_path}")
+
 
 
 
