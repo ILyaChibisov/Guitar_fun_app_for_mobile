@@ -248,7 +248,7 @@ class AkkordusParserScreen(BaseParserScreen):
                     raw_status = last_song.get("status", "loaded")
                     badge_status = "new" if raw_status == "loaded" else raw_status
                     self.recent_card.opacity = 1
-                    self.recent_card.height = dp(64)
+                    self.recent_card.height = dp(60)
                     song_key = (
                         last_song.get("song_id"),
                         song_name,
@@ -273,7 +273,7 @@ class AkkordusParserScreen(BaseParserScreen):
         if not song_data:
             return
         raw_name = song_data.get("filename", "").replace(".txt", "")
-        clean_name = re.sub(r"\sподбор\d+\s$", "", raw_name, flags=re.IGNORECASE).strip()
+        clean_name = re.sub(r"\s*подбор\d+\s*$", "", raw_name, flags=re.IGNORECASE).strip()
         if " - " in clean_name:
             artist, title = [p.strip() for p in clean_name.split(" - ", 1)]
         else:

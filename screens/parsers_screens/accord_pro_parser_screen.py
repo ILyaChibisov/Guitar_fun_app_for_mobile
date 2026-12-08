@@ -239,7 +239,7 @@ class AccordProParserScreen(BaseParserScreen):
                     raw_status = last_song.get("status", "loaded")
                     badge_status = "new" if raw_status == "loaded" else raw_status
                     self.recent_card.opacity = 1
-                    self.recent_card.height = dp(64)
+                    self.recent_card.height = dp(60)
                     song_key = (
                         last_song.get("song_id"),
                         last_song.get("title"),

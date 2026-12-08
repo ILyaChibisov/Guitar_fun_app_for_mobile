@@ -1,6 +1,7 @@
 # parser_utils/parser_widget.py
 import base64
 import io
+import re
 
 from kivy.animation import Animation
 from kivy.clock import Clock
@@ -816,7 +817,7 @@ class StudioParserStatsRow(MDBoxLayout):
 
 
 class StudioRecentSongCard(ButtonBehavior, ParserRackPanel):
-    """Кликабельная студийная карточка последней обработанной песни со смайлами статуса."""
+    """Кликабельная студийная карточка последней обработанной песни (исполнитель сверху, песня снизу)."""
 
     _smile_tex = None
     _badge_textures = {}
@@ -825,10 +826,10 @@ class StudioRecentSongCard(ButtonBehavior, ParserRackPanel):
         super().__init__(kind="song", **kwargs)
         self.on_click_callback = on_click
         self.song_data = None
-        self.height = dp(64)
+        self.height = dp(60)
         self.orientation = "horizontal"
-        self.padding = [dp(22), dp(8), dp(22), dp(8)]
-        self.spacing = dp(10)
+        self.padding = [dp(22), dp(4), dp(22), dp(4)]
+        self.spacing = dp(8)
 
         if StudioRecentSongCard._smile_tex is None:
             def _load(b64_str):
@@ -841,6 +842,7 @@ class StudioRecentSongCard(ButtonBehavior, ParserRackPanel):
                 "error": _load(parser_assets.BADGE_ERR_B64),
             }
 
+        # Левая иконка гитары (оставляем без изменений)
         smile_holder = AnchorLayout(anchor_x="center", anchor_y="center", size_hint=(None, 1), width=dp(40))
         self.smile_img = Image(
             texture=self._smile_tex,
@@ -851,19 +853,48 @@ class StudioRecentSongCard(ButtonBehavior, ParserRackPanel):
         )
         smile_holder.add_widget(self.smile_img)
 
-        self.name_label = MDLabel(
-            text="Ожидание запуска...",
-            font_size=sp(13.5),
-            bold=True,
+        # Центральный блок из 2 строк (как в Избранном: сверху группа, снизу песня)
+        text_layout = MDBoxLayout(
+            orientation="vertical",
             size_hint_x=1,
+            size_hint_y=None,
+            height=dp(42),
+            spacing=dp(2),
+            pos_hint={"center_y": 0.5},
+            padding=[0, 0, 0, 0],
+        )
+
+        self.artist_label = MDLabel(
+            text="Ожидание запуска...",
+            font_size=sp(15),
+            size_hint_y=None,
+            height=dp(22),
+            theme_text_color="Custom",
+            bold=True,
             valign="middle",
-            halign="left",
+            halign="center",
             shorten=True,
             shorten_from="right",
-            theme_text_color="Custom",
         )
-        self.name_label.bind(width=lambda inst, val: setattr(inst, "text_size", (val, inst.height)))
+        self.title_label = MDLabel(
+            text="",
+            font_size=sp(12),
+            size_hint_y=None,
+            height=dp(18),
+            theme_text_color="Custom",
+            valign="middle",
+            halign="center",
+            shorten=True,
+            shorten_from="right",
+        )
 
+        self.artist_label.bind(width=lambda inst, val: setattr(inst, "text_size", (val, inst.height)))
+        self.title_label.bind(width=lambda inst, val: setattr(inst, "text_size", (val, inst.height)))
+
+        text_layout.add_widget(self.artist_label)
+        text_layout.add_widget(self.title_label)
+
+        # Правый бейдж статуса парсинга (оставляем без изменений)
         badge_holder = AnchorLayout(anchor_x="center", anchor_y="center", size_hint=(None, 1), width=dp(40))
         self.status_smile_img = Image(
             texture=self._badge_textures["new"],
@@ -875,10 +906,28 @@ class StudioRecentSongCard(ButtonBehavior, ParserRackPanel):
         badge_holder.add_widget(self.status_smile_img)
 
         self.add_widget(smile_holder)
-        self.add_widget(self.name_label)
+        self.add_widget(text_layout)
         self.add_widget(badge_holder)
 
         self.update_theme_colors()
+
+    @staticmethod
+    def _get_song_text_palette(theme_id):
+        """Цвета текста как в карточке Избранного."""
+        if theme_id == "light":
+            return {
+                "artist": [0.06, 0.54, 0.28, 1.0],
+                "title": [0.22, 0.28, 0.25, 1.0],
+            }
+        elif theme_id == "dark":
+            return {
+                "artist": [1.0, 0.62, 0.14, 1.0],
+                "title": [0.80, 0.83, 0.86, 0.88],
+            }
+        return {
+            "artist": [1.0, 1.0, 1.0, 1.0],
+            "title": [0.84, 0.92, 0.88, 0.88],
+        }
 
     def on_release(self):
         if self.song_data and self.on_click_callback:
@@ -887,11 +936,29 @@ class StudioRecentSongCard(ButtonBehavior, ParserRackPanel):
     def update_song(self, song_data):
         self.song_data = song_data or None
         if not song_data or not song_data.get("filename"):
-            self.name_label.text = "Нет загруженных песен"
+            self.artist_label.text = "Нет загруженных песен"
+            self.title_label.text = ""
             self.status_smile_img.texture = self._badge_textures["new"]
             return
-        name = song_data.get("filename", "").replace(".txt", "")
-        self.name_label.text = name
+
+        raw_name = song_data.get("filename", "").replace(".txt", "")
+        clean_name = re.sub(r"\s*подбор\d+\s*$", "", raw_name, flags=re.IGNORECASE).strip()
+
+        artist = song_data.get("artist", "").strip()
+        title = song_data.get("title", "").strip()
+
+        if not artist and not title:
+            if " - " in clean_name:
+                artist, title = [p.strip() for p in clean_name.split(" - ", 1)]
+            else:
+                artist, title = "", clean_name
+
+        if artist:
+            self.artist_label.text = artist
+            self.title_label.text = title
+        else:
+            self.artist_label.text = title or clean_name
+            self.title_label.text = ""
 
         status = song_data.get("status", "new")
         if status in self._badge_textures:
@@ -901,9 +968,11 @@ class StudioRecentSongCard(ButtonBehavior, ParserRackPanel):
 
     def update_theme_colors(self):
         super().update_theme_colors()
-        if hasattr(self, "name_label"):
-            pal = get_parser_palette(settings_manager.theme)
-            self.name_label.text_color = pal["text_primary"]
+        if hasattr(self, "artist_label") and hasattr(self, "title_label"):
+            pal = self._get_song_text_palette(settings_manager.theme)
+            self.artist_label.text_color = pal["artist"]
+            self.title_label.text_color = pal["title"]
+
 
 class TestSongResultCard(MDBoxLayout):
     """Прокручиваемая карточка с чистым контентом тестовой песни или текстом ошибки (до BottomNav)"""

@@ -306,7 +306,7 @@ class MyTabsParserScreen(BaseParserScreen):
 
                 if last_song and self._is_real_song(filename, status) and self.test_card is None:
                     self.recent_card.opacity = 1
-                    self.recent_card.height = dp(64)
+                    self.recent_card.height = dp(60)
                     song_key = (
                         last_song.get('song_id'),
                         filename,

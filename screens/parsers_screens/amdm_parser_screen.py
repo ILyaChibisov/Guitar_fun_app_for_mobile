@@ -369,7 +369,7 @@ class AMDMParserScreen(BaseParserScreen):
                 last_song = data.get('last_song', {})
                 if last_song and last_song.get('filename') and self.test_card is None:
                     self.recent_card.opacity = 1
-                    self.recent_card.height = dp(64)
+                    self.recent_card.height = dp(60)
                     song_key = (
                         last_song.get('song_id'),
                         last_song.get('filename'),

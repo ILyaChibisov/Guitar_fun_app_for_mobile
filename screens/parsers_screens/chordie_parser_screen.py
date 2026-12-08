@@ -288,7 +288,7 @@ class ChordieParserScreen(BaseParserScreen):
                 if song_name and self._is_real_song(song_name, raw_status) and self.test_card is None:
                     badge_status = 'new' if raw_status == 'loaded' else raw_status
                     self.recent_card.opacity = 1
-                    self.recent_card.height = dp(64)
+                    self.recent_card.height = dp(60)
                     song_key = (
                         last_song.get('song_id'),
                         song_name,
