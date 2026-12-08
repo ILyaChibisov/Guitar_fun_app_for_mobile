@@ -268,7 +268,7 @@ def generate_3d_status_word_png(word, theme="green"):
 
 
 def generate_android_presplash_png(guitar_dark, ru_dark):
-    """Генерирует нативный Android presplash.png (1080x1920), 1-в-1 совпадающий со SplashScreen."""
+    """Генерирует нативный Android presplash.png (1080x1920) с чистой гитарой по центру (штрихи появятся с анимацией)."""
     from PIL import ImageFont
 
     W, H = 1080, 1920
@@ -339,40 +339,14 @@ def generate_android_presplash_png(guitar_dark, ru_dark):
         logo_resized = logo_img.resize((lw, lh), Image.LANCZOS)
         canvas.alpha_composite(logo_resized, ((W - lw) // 2, int(H * 0.215)))
 
-    # 3. Круговая шкала из 16 сегментов + металлическая акустическая гитара строго по центру
+    # 3. Металлическая акустическая гитара строго по центру (штрихи вокруг появятся при старте анимации)
     cx, cy = W // 2, int(H * 0.475)
     box_s = 390
-    r_mid = box_s * 0.385
-    seg_len = box_s * 0.145
-    seg_w = int(box_s * 0.028)
-    n = 16
-    r_acc, g_acc, b_acc = 56, 245, 133
-
-    for i in range(n):
-        intensity = max(0.12, (1.0 - i / (n - 2.0)) ** 1.65) if i < n - 2 else 0.08
-        angle_deg = 90.0 - i * (360.0 / n)
-        angle_rad = math.radians(angle_deg)
-        sx = cx + r_mid * math.cos(angle_rad)
-        sy = cy + r_mid * math.sin(angle_rad)
-
-        seg = Image.new("RGBA", (int(seg_len * 2), int(seg_len * 2)), (0, 0, 0, 0))
-        sd = ImageDraw.Draw(seg)
-        col = (
-            int(r_acc * intensity + 71 * (1.0 - intensity)),
-            int(g_acc * intensity + 82 * (1.0 - intensity)),
-            int(b_acc * intensity + 87 * (1.0 - intensity)),
-            int(255 * (0.22 + 0.78 * intensity)),
-        )
-        sc = seg.width // 2
-        sd.rectangle([sc - seg_len * 0.5, sc - seg_w * 0.5, sc + seg_len * 0.5, sc + seg_w * 0.5], fill=col)
-        seg_rot = seg.rotate(angle_deg, resample=Image.BICUBIC)
-        canvas.alpha_composite(seg_rot, (int(sx - sc), int(sy - sc)))
-
     g_size = int(box_s * 0.48)
     g_res = guitar_dark.resize((g_size, g_size), Image.LANCZOS)
     canvas.alpha_composite(g_res, (cx - g_size // 2, cy - g_size // 2))
 
-    # 4. 3D-надпись ЗАГРУЗКА под шкалой
+    # 4. 3D-надпись ЗАГРУЗКА под гитарой
     bw = int(W * 0.70)
     bh = int(bw * (112.0 / 760.0))
     badge_res = ru_dark.resize((bw, bh), Image.LANCZOS)
@@ -416,6 +390,7 @@ def generate_android_presplash_png(guitar_dark, ru_dark):
     presplash_path = os.path.join(assets_dir, "presplash.png")
     canvas.save(presplash_path, format="PNG")
     print(f"[OK] Сгенерирован нативный Android presplash: {presplash_path}")
+
 
 
 def save_splash_assets():
