@@ -1,6 +1,6 @@
 """
 Генератор 4x SSAA 3D-ассетов экрана загрузки в стиле логотипа GUITARFANS:
-1. Центральная 3D-металлическая электрогитара с контурной обводкой (для круговой шкалы).
+1. Центральная 3D-металлическая акустическая гитара с резонаторным отверстием (для круговой шкалы).
 2. Объёмные 3D-надписи ЗАГРУЗКА / LOADING без тёмных квадратных плашек.
 3. Нативный Android presplash.png (1080x1920), визуально совпадающий со SplashScreen.
 """
@@ -23,129 +23,95 @@ def _img_to_b64(img):
 
 
 def _add_brushed_metal_grain(img, strength=5):
-    """Лёгкая горизонтальная микротекстура шлифованного металла."""
+    """Горизонтальная шлифовка металла."""
     w, h = img.size
-    rng = random.Random(42)
-    px = img.load()
+    rng = random.Random(2026)
+    grain = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    g_draw = ImageDraw.Draw(grain)
     for y in range(h):
         delta = rng.randint(-strength, strength)
-        for x in range(w):
-            r, g, b, a = px[x, y]
-            if a > 0:
-                px[x, y] = (
-                    max(0, min(255, r + delta)),
-                    max(0, min(255, g + delta)),
-                    max(0, min(255, b + delta)),
-                    a,
-                )
-    return img
+        if delta > 0:
+            g_draw.line([(0, y), (w - 1, y)], fill=(255, 255, 255, delta))
+        elif delta < 0:
+            g_draw.line([(0, y), (w - 1, y)], fill=(0, 0, 0, -delta))
+    return Image.alpha_composite(img, grain)
 
 
-def generate_3d_guitar_icon_png(light_theme=False):
-    """Генерирует центральную 3D-металлическую электрогитару в круге шкалы (4x SSAA)."""
-    OUT = 256
+def _stylize_metallic_sprite(alpha_mask, light_theme=False):
+    """Окрашивает маску в объёмный шлифованный металл с верхней световой фаской."""
+    W, H = alpha_mask.size
+    metal = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    m_draw = ImageDraw.Draw(metal)
+
+    for y in range(H):
+        t = y / max(1, H - 1)
+        if light_theme:
+            if t < 0.36:
+                v = int(128 - 44 * (t / 0.36))
+            elif t < 0.64:
+                v = int(84 - 38 * ((t - 0.36) / 0.28))
+            else:
+                v = int(46 + 44 * ((t - 0.64) / 0.36))
+        else:
+            if t < 0.34:
+                v = int(252 - 36 * (t / 0.34))
+            elif t < 0.54:
+                v = int(216 - 82 * ((t - 0.34) / 0.20))
+            elif t < 0.78:
+                v = int(134 + 68 * ((t - 0.54) / 0.24))
+            else:
+                v = int(202 - 42 * ((t - 0.78) / 0.22))
+        m_draw.line([(0, y), (W - 1, y)], fill=(v, v + 2, v + 5, 255))
+
+    metal = _add_brushed_metal_grain(metal, strength=5)
+    out = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    out.paste(metal, (0, 0), alpha_mask)
+
+    shifted_down = Image.new("L", (W, H), 0)
+    shifted_down.paste(alpha_mask, (0, 8))
+    top_rim = ImageChops.subtract(alpha_mask, shifted_down)
+
+    rim_layer = Image.new("RGBA", (W, H), (255, 255, 255, 215 if not light_theme else 175))
+    rim_comp = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    rim_comp.paste(rim_layer, (0, 0), top_rim)
+    return Image.alpha_composite(out, rim_comp)
+
+
+def generate_inner_guitar_png():
+    """Генерирует 4x SSAA металлическую акустическую гитару для центра шкалы."""
+    OUT = 220
     SS = 4
     S = OUT * SS
-    W = (255, 255, 255, 255)
-    T = (0, 0, 0, 0)
+    cx, cy = S // 2, S // 2
+    W = 255
+    T = 0
 
-    raw = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    d = ImageDraw.Draw(raw)
+    g = Image.new("L", (S, S), 0)
+    gd = ImageDraw.Draw(g)
 
-    cx, cy = S // 2, int(S * 0.62)
+    gd.ellipse([cx - 175, cy + 16, cx + 175, cy + 334], fill=W)
+    gd.ellipse([cx - 134, cy - 128, cx + 134, cy + 124], fill=W)
+    gd.rectangle([cx - 118, cy - 14, cx + 118, cy + 144], fill=W)
+    gd.ellipse([cx - 224, cy - 34, cx - 106, cy + 90], fill=T)
+    gd.ellipse([cx + 106, cy - 34, cx + 224, cy + 90], fill=T)
 
-    # 1. Корпус электрогитары (Stratocaster-силуэт)
-    d.ellipse([cx - 142, cy - 110, cx + 142, cy + 165], fill=W)
-    d.ellipse([cx - 122, cy - 195, cx + 122, cy + 40], fill=W)
+    gd.rectangle([cx - 26, cy - 356, cx + 26, cy - 108], fill=W)
+    gd.rounded_rectangle([cx - 42, cy - 448, cx + 42, cy - 340], radius=16, fill=W)
+    for peg_y in (cy - 424, cy - 392, cy - 358):
+        gd.rounded_rectangle([cx - 66, peg_y - 8, cx - 38, peg_y + 8], radius=5, fill=W)
+        gd.rounded_rectangle([cx + 38, peg_y - 8, cx + 66, peg_y + 8], radius=5, fill=W)
 
-    # Верхний и нижний рога
-    d.polygon([
-        (cx - 122, cy - 120), (cx - 146, cy - 235),
-        (cx - 102, cy - 255), (cx - 62, cy - 165),
-    ], fill=W)
-    d.polygon([
-        (cx + 118, cy - 115), (cx + 142, cy - 210),
-        (cx + 98, cy - 228), (cx + 62, cy - 155),
-    ], fill=W)
+    gd.ellipse([cx - 54, cy - 48, cx + 54, cy + 56], fill=T)
+    gd.ellipse([cx - 38, cy - 32, cx + 38, cy + 40], fill=W)
+    gd.ellipse([cx - 26, cy - 20, cx + 26, cy + 28], fill=T)
+    gd.rounded_rectangle([cx - 80, cy + 178, cx + 80, cy + 210], radius=10, fill=T)
 
-    # Вырезы вокруг грифа
-    d.ellipse([cx - 98, cy - 230, cx - 36, cy - 135], fill=T)
-    d.ellipse([cx + 36, cy - 215, cx + 98, cy - 130], fill=T)
+    rotated_mask = g.rotate(-38, resample=Image.BICUBIC, center=(cx, cy))
 
-    # 2. Гриф и голова грифа с колками
-    neck_w = 50
-    neck_top = int(S * 0.14)
-    d.rectangle([cx - neck_w // 2, neck_top, cx + neck_w // 2, cy - 125], fill=W)
-
-    head_top = int(S * 0.04)
-    d.polygon([
-        (cx - 32, neck_top + 6),
-        (cx - 42, head_top + 22),
-        (cx + 22, head_top),
-        (cx + 36, neck_top + 6),
-    ], fill=W)
-    for ky in (head_top + 32, head_top + 56, head_top + 80):
-        d.ellipse([cx - 56, ky - 8, cx - 36, ky + 8], fill=W)
-
-    # 3. Контурные вырезы пикгарда и звукоснимателей
-    d.rounded_rectangle([cx - 46, cy - 92, cx + 46, cy - 68], radius=8, fill=T)
-    d.rounded_rectangle([cx - 48, cy - 42, cx + 48, cy - 18], radius=8, fill=T)
-    d.rounded_rectangle([cx - 52, cy + 12, cx + 52, cy + 40], radius=8, fill=T)
-
-    # Струны вдоль грифа
-    for sx in (-12, 0, 12):
-        d.line([(cx + sx, neck_top + 12), (cx + sx, cy + 18)], fill=T, width=4)
-
-    # Поворачиваем гитару под динамичным углом 34 градуса
-    rotated = raw.rotate(-34, resample=Image.BICUBIC, center=(S // 2, S // 2))
-    mask = rotated.split()[3]
-
-    canvas = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-
-    # Мягкая глубокая тень
-    shadow_alpha = mask.filter(ImageFilter.GaussianBlur(radius=18))
-    shadow_layer = Image.new("RGBA", (S, S), (0, 0, 0, 120 if light_theme else 210))
-    canvas.paste(shadow_layer, (0, 22), shadow_alpha)
-
-    # 3D-экструзия
-    extrude_col = (64, 72, 78, 240) if light_theme else (16, 20, 24, 255)
-    for depth in range(16, 0, -1):
-        layer = Image.new("RGBA", (S, S), extrude_col)
-        canvas.paste(layer, (0, depth), mask)
-
-    # Шлифованный металл лицевой грани
-    face = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    f_draw = ImageDraw.Draw(face)
-    for y in range(S):
-        k = y / S
-        if light_theme:
-            v = int(135 - 45 * (k / 0.45)) if k < 0.45 else int(90 + 42 * ((k - 0.45) / 0.55))
-            col = (v, v + 5, v + 8, 255)
-        else:
-            if k < 0.35:
-                v = int(252 - 34 * (k / 0.35))
-            elif k < 0.52:
-                v = int(218 - 88 * ((k - 0.35) / 0.17))
-            elif k < 0.78:
-                v = int(130 + 62 * ((k - 0.52) / 0.26))
-            else:
-                v = int(192 - 38 * ((k - 0.78) / 0.22))
-            col = (v, v + 3, v + 6, 255)
-        f_draw.line([(0, y), (S, y)], fill=col)
-
-    face = _add_brushed_metal_grain(face, strength=5)
-    canvas.paste(face, (0, 0), mask)
-
-    # Верхний световой блик на фаске
-    shifted_down = Image.new("L", (S, S), 0)
-    shifted_down.paste(mask, (0, 6))
-    top_bevel = ImageChops.subtract(mask, shifted_down)
-    bevel_layer = Image.new("RGBA", (S, S), (255, 255, 255, 210 if not light_theme else 170))
-    canvas.paste(bevel_layer, (0, 0), top_bevel)
-
-    final_img = canvas.resize((OUT, OUT), Image.LANCZOS)
-    final_mask = mask.resize((OUT, OUT), Image.LANCZOS)
-    return final_img, final_mask
+    guitar_dark = _stylize_metallic_sprite(rotated_mask, light_theme=False).resize((OUT, OUT), Image.LANCZOS)
+    guitar_light = _stylize_metallic_sprite(rotated_mask, light_theme=True).resize((OUT, OUT), Image.LANCZOS)
+    mask_out = rotated_mask.resize((OUT, OUT), Image.LANCZOS)
+    return guitar_dark, guitar_light, mask_out
 
 
 def _draw_angled_block_text(draw, word, x0, y0, cw, ch, t, cut, fill=255):
@@ -285,6 +251,7 @@ def generate_3d_status_word_png(word, theme="green"):
                 v = int(195 - 35 * ((k - 0.80) / 0.20))
             col = (v, v + 2, v + 5, 255)
         f_draw.line([(x0 - 10, y), (x0 + total_w + 10, y)], fill=col)
+
     face = _add_brushed_metal_grain(face, strength=4)
     canvas.paste(face, (0, 0), mask)
 
@@ -337,7 +304,7 @@ def generate_android_presplash_png(guitar_dark, ru_dark):
                     pass
                 break
 
-    # 2. Вставляем 3D-логотип GUITARFANS сверху (y ~ 22% высоты, как на SplashScreen)
+    # 2. Вставляем 3D-логотип GUITARFANS сверху (y ~ 21.5% высоты, как на SplashScreen)
     logo_img = None
     try:
         from data.home import logo_assets
@@ -372,7 +339,7 @@ def generate_android_presplash_png(guitar_dark, ru_dark):
         logo_resized = logo_img.resize((lw, lh), Image.LANCZOS)
         canvas.alpha_composite(logo_resized, ((W - lw) // 2, int(H * 0.215)))
 
-    # 3. Круговая шкала из 16 сегментов + металлическая гитара строго по центру
+    # 3. Круговая шкала из 16 сегментов + металлическая акустическая гитара строго по центру
     cx, cy = W // 2, int(H * 0.475)
     box_s = 390
     r_mid = box_s * 0.385
@@ -436,14 +403,12 @@ def generate_android_presplash_png(guitar_dark, ru_dark):
     print(f"[OK] Сгенерирован нативный Android presplash: {presplash_path}")
 
 
-
 def save_splash_assets():
     """Генерирует и записывает HD-ассеты экрана загрузки в data/splash/splash_assets.py и assets/presplash.png."""
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     out_path = os.path.join(OUTPUT_DIR, "splash_assets.py")
 
-    guitar_dark, guitar_mask = generate_3d_guitar_icon_png(light_theme=False)
-    guitar_light, _ = generate_3d_guitar_icon_png(light_theme=True)
+    guitar_dark, guitar_light, guitar_mask = generate_inner_guitar_png()
     ru_dark, ru_mask = generate_3d_status_word_png("ЗАГРУЗКА", theme="green")
     ru_light, _ = generate_3d_status_word_png("ЗАГРУЗКА", theme="light")
     en_dark, en_mask = generate_3d_status_word_png("LOADING", theme="green")
