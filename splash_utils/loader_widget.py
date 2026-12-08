@@ -45,8 +45,10 @@ class StudioGearGuitarLoader(Widget):
             def _load(b64_str):
                 return CoreImage(io.BytesIO(base64.b64decode(b64_str)), ext="png").texture
 
-            StudioGearGuitarLoader._guitar_dark = _load(splash_assets.GUITAR_DARK_B64)
-            StudioGearGuitarLoader._guitar_light = _load(splash_assets.GUITAR_LIGHT_B64)
+            g_dark = getattr(splash_assets, "GUITAR_3D_DARK_B64", None) or getattr(splash_assets, "GUITAR_DARK_B64")
+            g_light = getattr(splash_assets, "GUITAR_3D_LIGHT_B64", None) or getattr(splash_assets, "GUITAR_LIGHT_B64")
+            StudioGearGuitarLoader._guitar_dark = _load(g_dark)
+            StudioGearGuitarLoader._guitar_light = _load(g_light)
             StudioGearGuitarLoader._textures_loaded = True
 
         self.bind(
@@ -177,17 +179,21 @@ class StudioLoadingBadge(Widget):
         self.size_hint = (0.64, None)
         self.height = dp(38)
 
+        # В StudioLoadingBadge.__init__ (строки 157-169 в splash_utils/loader_widget.py):
         if not StudioLoadingBadge._loaded:
             def _load(b64_str):
                 return CoreImage(io.BytesIO(base64.b64decode(b64_str)), ext="png").texture
 
+            def _get_b64(new_name, old_name):
+                return getattr(splash_assets, new_name, None) or getattr(splash_assets, old_name)
+
             StudioLoadingBadge._textures = {
-                "ru_dark": _load(splash_assets.LOADING_RU_DARK_B64),
-                "ru_light": _load(splash_assets.LOADING_RU_LIGHT_B64),
-                "ru_mask": _load(splash_assets.LOADING_RU_MASK_B64),
-                "en_dark": _load(splash_assets.LOADING_EN_DARK_B64),
-                "en_light": _load(splash_assets.LOADING_EN_LIGHT_B64),
-                "en_mask": _load(splash_assets.LOADING_EN_MASK_B64),
+                "ru_dark": _load(_get_b64("STATUS_RU_DARK_B64", "LOADING_RU_DARK_B64")),
+                "ru_light": _load(_get_b64("STATUS_RU_LIGHT_B64", "LOADING_RU_LIGHT_B64")),
+                "ru_mask": _load(_get_b64("STATUS_RU_MASK_B64", "LOADING_RU_MASK_B64")),
+                "en_dark": _load(_get_b64("STATUS_EN_DARK_B64", "LOADING_EN_DARK_B64")),
+                "en_light": _load(_get_b64("STATUS_EN_LIGHT_B64", "LOADING_EN_LIGHT_B64")),
+                "en_mask": _load(_get_b64("STATUS_EN_MASK_B64", "LOADING_EN_MASK_B64")),
             }
             StudioLoadingBadge._loaded = True
 

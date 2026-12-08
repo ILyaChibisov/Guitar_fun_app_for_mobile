@@ -9,6 +9,12 @@ package.domain = com.guitarfuns
 source.dir = .
 source.include_exts = py,png,jpg,kv,atlas,ttf,otf,txt,json,xml
 source.include_patterns = chords/**, data/**, android_res/**, fonts/**, **/*.py
+
+# --- ИКОНКА И ЭКРАН ЗАГРУЗКИ ПРИЛОЖЕНИЯ ---
+icon.filename = android_res/drawable/icon.png
+presplash.filename = assets/presplash.png
+android.presplash_color = #0F3826
+
 source.exclude_patterns = **/__pycache__, **/*.pyc, .venv, .git, test_*.py, check_*.py, create_icons.py, prepare_icons.py
 
 version = 1.0.3

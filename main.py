@@ -16,12 +16,6 @@ from io import BytesIO
 from kivy.uix.floatlayout import FloatLayout
 from kivy.core.text import LabelBase
 
-from screens.songs.base_song_detail_screen import preload_panel_textures
-from screens.chords.base_chords_screen import preload_chords_textures
-
-# Вызываем предзагрузку ОДИН раз при старте
-preload_panel_textures()
-preload_chords_textures()
 
 # Путь к папке с проектом
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -118,32 +112,6 @@ try:
 except ImportError:
     pass
 
-# ============ НАСТРОЙКА ОКНА ============
-if platform == 'android':
-    try:
-        from android.permissions import request_permissions, Permission
-        Window.fullscreen = False
-
-        request_permissions([
-            Permission.INTERNET,
-            Permission.ACCESS_NETWORK_STATE,
-            Permission.ACCESS_WIFI_STATE,
-            Permission.MODIFY_AUDIO_SETTINGS,
-            Permission.READ_EXTERNAL_STORAGE,
-            Permission.WRITE_EXTERNAL_STORAGE,
-            Permission.RECORD_AUDIO
-        ])
-        print("✅ Разрешения запрошены")
-        Window.clearcolor = (0, 0, 0, 1)
-    except Exception as e:
-        print(f"❌ Ошибка: {e}")
-        Window.clearcolor = (0, 0, 0, 1)
-else:
-    Window.clearcolor = (0, 0, 0, 1)
-    Window.borderless = False
-    Window.size = (400, 750)
-    Window.top = 50
-    Window.left = 50
 
 from config.logger_config import setup_logging, app_logger
 setup_logging(level='debug')
@@ -175,6 +143,48 @@ except ImportError as e:
     print(f"⚠️ Модуль ассетов не найден: {e}")
 
 logger = app_logger()
+
+
+# ============ НАСТРОЙКА ОКНА ============
+def _get_early_clearcolor():
+    try:
+        import json
+        cfg_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'cache', 'user_settings.json')
+        if os.path.exists(cfg_path):
+            with open(cfg_path, 'r', encoding='utf-8') as f:
+                theme = json.load(f).get('theme', 'green')
+            if theme == 'light':
+                return (0.969, 0.976, 0.969, 1)
+            if theme == 'dark':
+                return (0.07, 0.07, 0.07, 1)
+    except Exception:
+        pass
+    return (0.06, 0.22, 0.15, 1)
+
+
+Window.clearcolor = _get_early_clearcolor()
+
+if platform == 'android':
+    try:
+        from android.permissions import request_permissions, Permission
+        Window.fullscreen = False
+        request_permissions([
+            Permission.INTERNET,
+            Permission.ACCESS_NETWORK_STATE,
+            Permission.ACCESS_WIFI_STATE,
+            Permission.MODIFY_AUDIO_SETTINGS,
+            Permission.READ_EXTERNAL_STORAGE,
+            Permission.WRITE_EXTERNAL_STORAGE,
+            Permission.RECORD_AUDIO
+        ])
+    except Exception as e:
+        print(f"❌ Ошибка: {e}")
+else:
+    Window.borderless = False
+    Window.size = (400, 750)
+    Window.top = 50
+    Window.left = 50
+
 
 
 def check_audio_support():
@@ -766,6 +776,14 @@ class GuitarFansApp(MDApp):
 
     def _preload_app(self, dt):
         logger.info("🔄 Фоновая предзагрузка приложения...")
+        try:
+            from screens.songs.base_song_detail_screen import preload_panel_textures
+            from screens.chords.base_chords_screen import preload_chords_textures
+            preload_panel_textures()
+            preload_chords_textures()
+        except Exception as e:
+            logger.warning(f"⚠️ Ошибка предзагрузки текстур: {e}")
+
         if not self._components_created:
             self._create_app_components()
             self._components_created = True
