@@ -228,18 +228,18 @@ class MetronomePendulumWidget(Widget):
         src_w, src_h = classic_graphite.IMAGE_SIZE
         aspect = src_w / float(src_h)
 
-        # Одинаковый отступ сверху и снизу внутри верхней ниши (по 6% высоты ниши)
-        pad_v = self.height * 0.06
+        # Компенсируем прозрачные поля PNG, чтобы метроном стал крупнее, но не касался рамок
+        pad_v = self.height * 0.008
         avail_h = max(10.0, self.height - pad_v * 2.0)
 
         if self.width / avail_h > aspect:
             ih = avail_h
             iw = ih * aspect
         else:
-            iw = self.width * 0.90
+            iw = self.width * 0.96
             ih = iw / aspect
 
-        # Ставим вертикальную стрелку (pivot[0]) строго в центр ниши по горизонтали
+        # Вертикальная стрелка (pivot[0]) строго в центре ниши по горизонтали
         px_norm = classic_graphite.META_DATA["pivot"][0]
         img_x = self.center_x - px_norm * iw
         img_y = self.center_y - ih * 0.5
