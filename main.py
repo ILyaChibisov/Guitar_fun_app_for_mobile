@@ -467,6 +467,11 @@ class GuitarFansApp(MDApp):
                 self._show_auth_modal_on_screen(current_screen)
 
     def _show_auth_modal_on_screen(self, screen):
+        # Не открываем окно авторизации, пока идёт загрузка SplashScreen
+        if self.splash_screen is not None:
+            Clock.schedule_once(lambda dt: self._show_auth_modal_on_screen(screen), 0.5)
+            return
+
         from screens.components.auth_modal import AuthModal
 
         if self.current_auth_modal:
@@ -925,7 +930,8 @@ class GuitarFansApp(MDApp):
 
         if self.screen_manager and self.screen_manager.has_screen('home'):
             home_screen = self.screen_manager.get_screen('home')
-            Clock.schedule_once(lambda dt: home_screen._check_auth(0), 0.5)
+            if hasattr(home_screen, '_check_auth'):
+                Clock.schedule_once(lambda dt: home_screen._check_auth(0), 0.2)
 
         logger.info("✅ Компоненты приложения показаны")
 
@@ -991,7 +997,6 @@ class GuitarFansApp(MDApp):
                         Permission.MODIFY_AUDIO_SETTINGS,
                         Permission.READ_EXTERNAL_STORAGE,
                         Permission.WRITE_EXTERNAL_STORAGE,
-                        Permission.RECORD_AUDIO,
                     ])
                     logger.info("✅ Разрешения Android запрошены после сплеша")
                 except Exception as e:

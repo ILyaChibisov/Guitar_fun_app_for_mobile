@@ -952,20 +952,40 @@ class TunerScreen(BaseScreen):
             self.cents_label.text_color = TunerColors.get_accent(settings_manager.theme)
 
     # ============ АУДИО ============
-    def _init_audio(self, dt):
+    def _init_audio(self, dt=0, auto_start=False):
         if IS_ANDROID:
             try:
-                from android.permissions import request_permissions, Permission
-                request_permissions([Permission.RECORD_AUDIO])
-            except Exception:
-                pass
-            if HAS_AUDIO_RECORDER:
-                try:
-                    self._audio_recorder = get_audio_recorder()
-                    self._audio_backend = 'android_jni'
+                from android.permissions import request_permissions, Permission, check_permission
+
+                def _setup_android_recorder():
+                    if HAS_AUDIO_RECORDER:
+                        try:
+                            self._audio_recorder = get_audio_recorder()
+                            self._audio_backend = 'android_jni'
+                            self._clear_error()
+                            if auto_start and not self.is_listening:
+                                self.toggle_tuner()
+                            return
+                        except Exception as e:
+                            logger.error(f"Ошибка инициализации AndroidAudioRecorder: {e}")
+                    self._audio_backend = 'none'
+
+                if check_permission(Permission.RECORD_AUDIO):
+                    _setup_android_recorder()
                     return
-                except Exception:
-                    pass
+
+                def _on_perm_result(permissions, grants):
+                    if grants and all(grants):
+                        Clock.schedule_once(lambda _dt: _setup_android_recorder(), 0)
+                    else:
+                        self._audio_backend = 'none'
+                        self._show_error(get_text('mic_permission_denied', 'Нет доступа к микрофону'))
+
+                request_permissions([Permission.RECORD_AUDIO], _on_perm_result)
+                return
+            except Exception as e:
+                logger.error(f"Ошибка запроса разрешения RECORD_AUDIO: {e}")
+
             self._audio_backend = 'none'
         else:
             self._init_audio_windows()
