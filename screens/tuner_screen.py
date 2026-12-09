@@ -1523,8 +1523,12 @@ class TunerScreen(BaseScreen):
     def toggle_tuner(self, *args):
         if not self.is_listening:
             if self._audio_backend == 'none':
+                if IS_ANDROID:
+                    self._init_audio(auto_start=True)
+                    return
                 self._show_error(get_text('audio_not_init', 'Микрофон недоступен'))
                 return
+
             self._smoothed_freq = 0.0
             self.is_listening = True
             self.menu_stack.update_state(True)
