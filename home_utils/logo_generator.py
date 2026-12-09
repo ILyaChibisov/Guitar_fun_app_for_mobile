@@ -211,15 +211,59 @@ def _render_3d_metallic_logo(guitar_mask, fans_mask, theme_mode="dark"):
     return canvas
 
 
-def generate_scan_beam_png():
-    """Генерирует диагональный световой луч для периодической анимации блика."""
-    W, H = 260, 140
-    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    # Наклонная полоса света
-    d.polygon([(70, 0), (145, 0), (190, H), (115, H)], fill=(255, 255, 255, 210))
-    d.polygon([(158, 0), (180, 0), (225, H), (203, H)], fill=(255, 255, 255, 130))
-    return img.filter(ImageFilter.GaussianBlur(radius=14))
+def generate_neon_glow_png(g_mask, f_mask, out_size):
+    """Генерирует мягкий неоновый ореол вокруг контуров букв без тёмных пятен и границ."""
+    W, H = g_mask.size
+    combined = ImageChops.lighter(g_mask, f_mask)
+
+    # Расширяем и мягко размываем контур букв
+    expanded = combined.filter(ImageFilter.MaxFilter(19))
+    soft_alpha = expanded.filter(ImageFilter.GaussianBlur(radius=28))
+
+    # Белая маска для окрашивания в цвет темы в реальном времени (в Kivy Color(r, g, b, a))
+    glow = Image.new("RGBA", (W, H), (255, 255, 255, 0))
+    glow.putalpha(soft_alpha)
+    return glow.resize(out_size, Image.LANCZOS)
+
+
+def generate_shine_frames_png(combined_mask, out_size):
+    """Генерирует 20 кадров яркого глянцевого блика, строго обрезанного по маске букв."""
+    W, H = combined_mask.size
+    frames = []
+    num_frames = 20
+
+    for idx in range(num_frames):
+        t = idx / float(num_frames - 1)  # 0.0 .. 1.0 слева направо
+        beam_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        bd = ImageDraw.Draw(beam_layer)
+
+        cx = int(-160 + t * (W + 320))
+        skew = 85
+        # Основной широкий световой поток
+        bd.polygon(
+            [(cx - 72 + skew, 0), (cx + 72 + skew, 0), (cx + 72 - skew, H), (cx - 72 - skew, H)],
+            fill=(255, 255, 255, 195),
+        )
+        # Острое яркое ядро блика по центру
+        bd.polygon(
+            [(cx - 24 + skew, 0), (cx + 24 + skew, 0), (cx + 24 - skew, H), (cx - 24 - skew, H)],
+            fill=(255, 255, 255, 255),
+        )
+        # Второй тонкий глянцевый шлейф
+        bd.polygon(
+            [(cx + 92 + skew, 0), (cx + 124 + skew, 0), (cx + 124 - skew, H), (cx + 92 - skew, H)],
+            fill=(255, 255, 255, 180),
+        )
+
+        # Лёгкое сглаживание краёв полосы, чтобы сохранить яркость
+        beam_layer = beam_layer.filter(ImageFilter.GaussianBlur(radius=8))
+
+        # Обрезаем строго по маске букв — за пределами букв альфа 0 (никакого прямоугольника)
+        clipped = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        clipped.paste(beam_layer, (0, 0), combined_mask)
+        frames.append(clipped.resize(out_size, Image.LANCZOS))
+
+    return frames
 
 
 def save_logo_assets():
@@ -230,13 +274,15 @@ def save_logo_assets():
     OUT_W, OUT_H = 620, 124
 
     g_mask, f_mask = _build_word_masks(W_HI, H_HI)
-    combined_mask = ImageChops.lighter(g_mask, f_mask).resize((OUT_W, OUT_H), Image.LANCZOS)
+    combined_hi = ImageChops.lighter(g_mask, f_mask)
+    combined_mask = combined_hi.resize((OUT_W, OUT_H), Image.LANCZOS)
 
     logo_green = _render_3d_metallic_logo(g_mask, f_mask, "green").resize((OUT_W, OUT_H), Image.LANCZOS)
     logo_dark = _render_3d_metallic_logo(g_mask, f_mask, "dark").resize((OUT_W, OUT_H), Image.LANCZOS)
     logo_light = _render_3d_metallic_logo(g_mask, f_mask, "light").resize((OUT_W, OUT_H), Image.LANCZOS)
 
-    beam_img = generate_scan_beam_png()
+    logo_glow = generate_neon_glow_png(g_mask, f_mask, (OUT_W, OUT_H))
+    shine_frames = generate_shine_frames_png(combined_hi, (OUT_W, OUT_H))
 
     def to_b64(img):
         buf = io.BytesIO()
@@ -245,19 +291,25 @@ def save_logo_assets():
 
     out_path = os.path.join(OUTPUT_DIR, "logo_assets.py")
     with open(out_path, "w", encoding="utf-8") as f:
-        f.write('"""3D футуристичный логотип GUITARFANS (green/dark/light) + маска свечения."""\n\n')
+        f.write('"""3D футуристичный логотип GUITARFANS (green/dark/light) + неоновый ореол и кадры блика."""\n\n')
         f.write(f"LOGO_SIZE = {(OUT_W, OUT_H)}\n")
         f.write(f'LOGO_GREEN_B64 = "{to_b64(logo_green)}"\n')
         f.write(f'LOGO_DARK_B64 = "{to_b64(logo_dark)}"\n')
         f.write(f'LOGO_LIGHT_B64 = "{to_b64(logo_light)}"\n')
         f.write(f'LOGO_MASK_B64 = "{to_b64(combined_mask)}"\n')
-        f.write(f'SCAN_BEAM_B64 = "{to_b64(beam_img)}"\n')
+        f.write(f'LOGO_GLOW_B64 = "{to_b64(logo_glow)}"\n')
+        f.write("SHINE_FRAMES_B64 = [\n")
+        for fr in shine_frames:
+            f.write(f'    "{to_b64(fr)}",\n')
+        f.write("]\n")
 
     init_path = os.path.join(OUTPUT_DIR, "__init__.py")
     with open(init_path, "w", encoding="utf-8") as f:
         f.write("from . import home_assets, logo_assets\n")
 
-    print(f"[OK] Сгенерирован 3D футуристичный логотип GUITARFANS: {out_path}")
+    print(f"[OK] Сгенерирован 3D логотип GUITARFANS с ярким неоном и бликом: {out_path}")
+
+
 
 
 if __name__ == "__main__":
