@@ -44,7 +44,6 @@ from chord_utils.chord_highlighter import (
 )
 from chord_utils.transposer import transpose_text
 from screens.components.loading_spinner import LoadingSpinner
-from songs_utils.fader_widget import SongsPanelFader
 from songs_utils.button_widget import SongsPanelButton
 
 
