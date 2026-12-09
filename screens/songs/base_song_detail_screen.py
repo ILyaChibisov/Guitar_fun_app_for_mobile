@@ -63,6 +63,22 @@ ASSET_CHORDS_2_PNG = "chords_2_png"
 ASSET_LOUPE_PNG = "loupe_png"
 ASSET_OK_PNG = "ok_png"
 _PANEL_ASSET_TEXTURES = {}
+_SHARED_BG_TEXTURE = None
+_SHARED_FLOATING_PANEL = None
+
+
+def get_shared_floating_panel(parent_screen):
+    """Возвращает единую FloatingPanel на все экраны просмотра песни, привязывая её к текущему экрану."""
+    global _SHARED_FLOATING_PANEL
+    if _SHARED_FLOATING_PANEL is None:
+        _SHARED_FLOATING_PANEL = FloatingPanel(parent_screen=parent_screen)
+    else:
+        _SHARED_FLOATING_PANEL.parent_screen = parent_screen
+    if _SHARED_FLOATING_PANEL.parent is not parent_screen:
+        if _SHARED_FLOATING_PANEL.parent:
+            _SHARED_FLOATING_PANEL.parent.remove_widget(_SHARED_FLOATING_PANEL)
+        parent_screen.add_widget(_SHARED_FLOATING_PANEL)
+    return _SHARED_FLOATING_PANEL
 
 
 def preload_panel_textures():
@@ -607,21 +623,22 @@ class FloatingPanel(MDCard):
             self._style_slider(self.ton_slider, accent)
 
             def on_ton_change(instance, value):
+                target = self.parent_screen
                 int_val = max(-6, min(6, int(round(value))))
                 if self.ton_slider.value != int_val:
                     self.ton_slider.value = int_val
                 val_half = int_val / 2
                 val_label.text = "0" if val_half == 0 else f"{val_half:+g}"
-                if parent and val_half != getattr(parent, 'current_tonality', 0):
-                    parent.current_tonality = val_half
-                    if hasattr(parent, 'apply_tonality'):
-                        parent.apply_tonality(val_half)
+                if target and val_half != getattr(target, 'current_tonality', 0):
+                    target.current_tonality = val_half
+                    if hasattr(target, 'apply_tonality'):
+                        target.apply_tonality(val_half)
 
             self.ton_slider.bind(value=on_ton_change)
             slider_wrap.add_widget(self.ton_slider)
 
         elif type_str == 'font':
-            std_size = getattr(parent, 'STANDARD_FONT_SIZE', 42 if platform == 'android' else 20)
+            std_size = getattr(self.parent_screen, 'STANDARD_FONT_SIZE', 42 if platform == 'android' else 20)
             self._font_multipliers = [0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6]
             self._font_sizes = [int(round(std_size * m)) for m in self._font_multipliers]
             total_steps = len(self._font_sizes) - 1
@@ -632,18 +649,19 @@ class FloatingPanel(MDCard):
             self._style_slider(self.font_slider, accent)
 
             def on_font_change(instance, value):
+                target = self.parent_screen
                 int_val = max(0, min(total_steps, int(round(value))))
                 if self.font_slider.value != int_val:
                     self.font_slider.value = int_val
                 new_size = self._font_sizes[int_val]
                 mult = self._font_multipliers[int_val]
                 val_label.text = f"{int(mult)}x" if mult == int(mult) else f"{mult:.1f}x"
-                if parent and getattr(parent, 'current_font_size', 0) != new_size:
-                    parent.current_font_size = new_size
-                    if hasattr(parent, 'content_label'):
-                        parent.content_label.font_size = new_size
-                    if hasattr(parent, '_update_content_height'):
-                        parent._update_content_height()
+                if target and getattr(target, 'current_font_size', 0) != new_size:
+                    target.current_font_size = new_size
+                    if hasattr(target, 'content_label'):
+                        target.content_label.font_size = new_size
+                    if hasattr(target, '_update_content_height'):
+                        target._update_content_height()
 
             self.font_slider.bind(value=on_font_change)
             slider_wrap.add_widget(self.font_slider)
@@ -659,13 +677,14 @@ class FloatingPanel(MDCard):
             self._style_slider(self.scroll_slider, accent)
 
             def on_scroll_change(instance, value):
+                target = self.parent_screen
                 int_val = max(1, min(28, int(round(value))))
                 if self.scroll_slider.value != int_val:
                     self.scroll_slider.value = int_val
                 new_speed = slider_to_speed(int_val)
                 val_label.text = f"{new_speed:.1f}x"
-                if parent:
-                    parent.scroll_speed = new_speed
+                if target:
+                    target.scroll_speed = new_speed
 
             self.scroll_slider.bind(value=on_scroll_change)
             slider_wrap.add_widget(self.scroll_slider)
@@ -904,21 +923,24 @@ class BaseSongDetailScreen(BaseScreen):
         self.previous_screen = screen_name
 
     def load_background(self):
+        global _SHARED_BG_TEXTURE
         with self.canvas.before:
             self.bg_color_inst = Color(0, 0, 0, 0)
             self.bg_rect = Rectangle(pos=self.pos, size=self.size)
         self.bind(pos=self._update_rect, size=self._update_rect)
-        self.texture = None
-        try:
-            if HAS_ASSETS:
+
+        if _SHARED_BG_TEXTURE is None and HAS_ASSETS:
+            try:
                 for name in ["background_jpg", "background", "bg", "BACKGROUND_JPG"]:
                     bg_data = load_asset_as_bytes(name)
                     if bg_data:
                         img = CoreImage(BytesIO(bg_data), ext="jpg")
-                        self.texture = img.texture
+                        _SHARED_BG_TEXTURE = img.texture
                         break
-        except Exception as e:
-            logger.error(f'Ошибка загрузки фона: {e}')
+            except Exception as e:
+                logger.error(f'Ошибка загрузки фона: {e}')
+
+        self.texture = _SHARED_BG_TEXTURE
         self.update_screen_background()
 
     def _update_rect(self, *args):
@@ -1065,8 +1087,7 @@ class BaseSongDetailScreen(BaseScreen):
         main_container.add_widget(card_container)
         self.add_widget(main_container)
 
-        self._floating_panel = FloatingPanel(parent_screen=self)
-        self.add_widget(self._floating_panel)
+        self._floating_panel = get_shared_floating_panel(self)
 
         Clock.schedule_once(lambda dt: self.update_theme_colors(), 0.2)
         Clock.schedule_once(lambda dt: self._floating_panel._init_position(), 0.5)
@@ -1082,8 +1103,8 @@ class BaseSongDetailScreen(BaseScreen):
         self.content_scroll.scroll_y = 1.0
 
     def toggle_settings_panel(self):
-        if self._floating_panel:
-            self._floating_panel.toggle()
+        self._floating_panel = get_shared_floating_panel(self)
+        self._floating_panel.toggle()
 
     def show_chords_section(self):
         if not self._song_chords:
@@ -2060,6 +2081,8 @@ class BaseSongDetailScreen(BaseScreen):
 
     def on_enter(self):
         super().on_enter()
+        self._floating_panel = get_shared_floating_panel(self)
+
         app = MDApp.get_running_app()
         if app and hasattr(app, 'top_nav'):
             self._configure_top_nav_on_enter(app.top_nav)
@@ -2069,9 +2092,9 @@ class BaseSongDetailScreen(BaseScreen):
 
         self.update_theme_colors()
 
-        if self._floating_panel:
-            def _init_panel(dt):
-                self._floating_panel._init_position()
-                self._floating_panel.hide()
-                self._floating_panel._build_menu()
-            Clock.schedule_once(_init_panel, 0.1)
+        def _init_panel(dt):
+            self._floating_panel._init_position()
+            self._floating_panel.hide()
+            self._floating_panel._build_menu()
+
+        Clock.schedule_once(_init_panel, 0.05)

@@ -807,16 +807,15 @@ class GuitarFansApp(MDApp):
                 try:
                     sm, step_name = next(loader_gen)
                     if step_name.startswith('import:'):
-                        # Модуль уже в sys.modules, сразу переходим к созданию виджета
                         sm, step_name = next(loader_gen)
                     if self.screen_manager is None:
                         self.screen_manager = sm
                         self.screen_manager.md_bg_color = [0, 0, 0, 0]
                     if step_name == 'home':
                         self.screen_manager.current = 'home'
-                    Clock.schedule_once(_next_screen_step, 0.06)
+                    Clock.schedule_once(_next_screen_step, 0.10)
                 except StopIteration:
-                    Clock.schedule_once(_build_nav_step, 0.06)
+                    Clock.schedule_once(_build_nav_step, 0.08)
 
             def _build_nav_step(dt_nav):
                 from screens.components.bottom_nav import BottomNav
