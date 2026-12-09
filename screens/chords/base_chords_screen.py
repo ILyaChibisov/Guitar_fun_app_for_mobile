@@ -67,6 +67,8 @@ from state.chords_state import chords_state
 from pathlib import Path
 from utils.perf import perf, perf_registry
 
+_SHARED_CHORDS_BG_TEXTURE = None
+
 logger = screen_logger('Chords')
 _perf_log = Logger.getChild('Chords:Perf')
 
@@ -96,7 +98,7 @@ LOCAL_TYPE = "Major"
 _CHORDS_TEXTURES_PRELOADED = False
 
 def preload_chords_textures():
-    """Предзагружает текстуру грифа и прогревает глифы иконок меню аккордов до показа UI."""
+    """Предзагружает текстуру грифа и порционно прогревает глифы иконок без блокировки анимации."""
     global _CHORDS_TEXTURES_PRELOADED
     if _CHORDS_TEXTURES_PRELOADED:
         return
@@ -108,28 +110,26 @@ def preload_chords_textures():
     except Exception as e:
         logger.debug(f"preload_chords_textures (griff): {e}")
 
-    try:
-        # Прогреваем атлас шрифта иконок MDIcon для всех кнопок меню и селекторов аккордов
-        menu_icons = (
-            "music-note-eighth",
-            "tag",
-            "music-circle",
-            "format-list-numbered",
-            "gesture-tap",
-            "music-note",
-            "phone-rotate-landscape",
-            "phone-rotate-portrait",
-            "chevron-left",
-            "chevron-right",
-            "chevron-up",
-            "chevron-down",
-            "close-circle-outline",
-        )
-        for icon_name in menu_icons:
-            ic = MDIcon(icon=icon_name, font_size=sp(24))
-            ic.texture_update()
-    except Exception as e:
-        logger.debug(f"preload_chords_textures (icons): {e}")
+    menu_icons = [
+        "music-note-eighth", "tag", "music-circle", "format-list-numbered",
+        "gesture-tap", "music-note", "phone-rotate-landscape", "phone-rotate-portrait",
+        "chevron-left", "chevron-right", "chevron-up", "chevron-down", "close-circle-outline",
+    ]
+
+    def _warm_chunk(dt):
+        chunk = menu_icons[:3]
+        del menu_icons[:3]
+        for icon_name in chunk:
+            try:
+                ic = MDIcon(icon=icon_name, font_size=sp(24))
+                ic.texture_update()
+            except Exception:
+                pass
+        if menu_icons:
+            Clock.schedule_once(_warm_chunk, 0.02)
+
+    Clock.schedule_once(_warm_chunk, 0.02)
+
 
 class ChordsColors:
     @staticmethod
@@ -1935,29 +1935,36 @@ class BaseChordsScreen(BaseScreen):
             with perf(f'{self.SCREEN_NAME}.init.load_background'):
                 self.load_background()
 
-            if self.AUTO_SCAN_ON_INIT:
-                Clock.schedule_once(lambda dt: self.scan_chords(), 0.1)
         logger.info(f'Экран {self.__class__.__name__} создан')
 
     def _is_local_pair(self, tonality: str, chord_type: str) -> bool:
         return tonality == self._local_tonality and chord_type == self._local_type
 
     def load_background(self):
+        global _SHARED_CHORDS_BG_TEXTURE
         with self.canvas.before:
             self.bg_color_inst = Color(0, 0, 0, 0)
             self.bg_rect = Rectangle(pos=self.pos, size=self.size)
         self.bind(pos=self._update_rect, size=self._update_rect)
 
-        self.texture = None
-        try:
-            if HAS_ASSETS:
+        if _SHARED_CHORDS_BG_TEXTURE is None:
+            try:
+                from screens.songs.base_song_detail_screen import _SHARED_BG_TEXTURE
+                if _SHARED_BG_TEXTURE is not None:
+                    _SHARED_CHORDS_BG_TEXTURE = _SHARED_BG_TEXTURE
+            except Exception:
+                pass
+
+        if _SHARED_CHORDS_BG_TEXTURE is None and HAS_ASSETS:
+            try:
                 bg_data = load_asset_as_bytes("background_jpg")
                 if bg_data:
                     img = CoreImage(BytesIO(bg_data), ext="jpg")
-                    self.texture = img.texture
-        except Exception as e:
-            logger.error(f'Ошибка загрузки фона: {e}')
+                    _SHARED_CHORDS_BG_TEXTURE = img.texture
+            except Exception as e:
+                logger.error(f'Ошибка загрузки фона: {e}')
 
+        self.texture = _SHARED_CHORDS_BG_TEXTURE
         self.update_screen_background()
 
     def _update_rect(self, *args):
@@ -3163,8 +3170,10 @@ class BaseChordsScreen(BaseScreen):
 
     def on_enter(self):
         super().on_enter()
-
-
+        if self.AUTO_SCAN_ON_INIT and not self._data_loaded:
+            Clock.schedule_once(lambda dt: self.scan_chords(), 0.02)
+        self._update_griff_size()
+        self.update_theme_colors()
 
     def on_leave(self):
         perf_registry.dump(prefix=f'[{self.SCREEN_NAME}]')

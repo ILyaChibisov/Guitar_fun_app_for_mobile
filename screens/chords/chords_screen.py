@@ -36,7 +36,7 @@ class ChordsScreen(BaseChordsScreen):
                 else:
                     Clock.schedule_once(lambda dt: self._rebuild_server_slides(), 0.05)
             elif self.swipe_container and not self.current_variants:
-                Clock.schedule_once(lambda dt: self.load_chord_variants(), 0.05)
+                Clock.schedule_once(lambda dt: self.scan_chords(), 0.05)
 
             Clock.schedule_once(self._update_griff_size, 0.1)
             Clock.schedule_once(self._update_griff_size, 0.3)
