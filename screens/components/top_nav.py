@@ -77,8 +77,8 @@ class ClickableLogo(ButtonBehavior, KivyImage):
 
 
 class TopNav(MDCard):
-    _bot_bar_dark_tex = None
-    _bot_bar_light_tex = None
+    _panel_textures = {}
+    _bot_bar_textures = {}
 
     def __init__(self, screen_manager=None, **kwargs):
         super().__init__(**kwargs)
@@ -95,13 +95,18 @@ class TopNav(MDCard):
         self.spacing = 0
         self.md_bg_color = [0, 0, 0, 0]
 
-        if TopNav._bot_bar_dark_tex is None:
-            TopNav._bot_bar_dark_tex = CoreImage(
-                io.BytesIO(base64.b64decode(top_nav_assets.BOT_BAR_DARK_B64)), ext="png"
-            ).texture
-            TopNav._bot_bar_light_tex = CoreImage(
-                io.BytesIO(base64.b64decode(top_nav_assets.BOT_BAR_LIGHT_B64)), ext="png"
-            ).texture
+        if not TopNav._panel_textures:
+            panels_b64 = getattr(top_nav_assets, "HEADER_PANELS_B64", {})
+            bars_b64 = getattr(top_nav_assets, "BOT_BARS_B64", {})
+            for tid in ("green", "dark", "light"):
+                if tid in panels_b64:
+                    TopNav._panel_textures[tid] = CoreImage(
+                        io.BytesIO(base64.b64decode(panels_b64[tid])), ext="png"
+                    ).texture
+                if tid in bars_b64:
+                    TopNav._bot_bar_textures[tid] = CoreImage(
+                        io.BytesIO(base64.b64decode(bars_b64[tid])), ext="png"
+                    ).texture
 
         status_h = get_status_bar_height()
         if platform == 'android':
@@ -109,21 +114,24 @@ class TopNav(MDCard):
         else:
             self.height = dp(64)
 
-        self.bar_height = dp(5)
+        self.bar_height = dp(7)
 
         with self.canvas.before:
-            # 1. Фон панели (1-в-1 как в BottomNav)
-            self.bg_color_inst = Color(0.0, 0.05, 0.03, 0.26)
-            self.bg_rect = Rectangle(pos=self.pos, size=self.size)
+            self.bg_color_inst = Color(1, 1, 1, 1)
+            self.bg_rect = Rectangle(
+                texture=self._panel_textures.get(settings_manager.theme),
+                pos=self.pos,
+                size=self.size,
+            )
 
         with self.canvas.after:
-            # 2. Металлическая нижняя планка разделения (зеркально верхней планке BottomNav)
             self.bot_bar_color = Color(1, 1, 1, 1)
             self.bot_bar_rect = Rectangle(
-                texture=self._bot_bar_dark_tex,
+                texture=self._bot_bar_textures.get(settings_manager.theme),
                 pos=(self.x, self.y),
                 size=(self.width, self.bar_height),
             )
+
 
         self.bind(pos=self._update_bottom_line, size=self._update_bottom_line)
 
@@ -589,21 +597,17 @@ class TopNav(MDCard):
 
     def update_theme_colors(self):
         theme_id = settings_manager.theme
-        is_light = theme_id == 'light'
         self.md_bg_color = (0, 0, 0, 0)
 
-        # Фон 1-в-1 как в BottomNav
-        if is_light:
-            self.bg_color_inst.rgba = (0.97, 0.99, 0.98, 0.96)
-        elif theme_id == 'dark':
-            self.bg_color_inst.rgba = (0.09, 0.09, 0.11, 0.96)
-        else:  # green
-            self.bg_color_inst.rgba = (0.0, 0.05, 0.03, 0.26)
+        panel_tex = self._panel_textures.get(theme_id) or self._panel_textures.get('dark')
+        bar_tex = self._bot_bar_textures.get(theme_id) or self._bot_bar_textures.get('dark')
 
-        if hasattr(self, 'bot_bar_rect'):
-            self.bot_bar_rect.texture = (
-                self._bot_bar_light_tex if is_light else self._bot_bar_dark_tex
-            )
+        self.bg_color_inst.rgba = (1, 1, 1, 1)
+        if hasattr(self, 'bg_rect') and panel_tex is not None:
+            self.bg_rect.texture = panel_tex
+
+        if hasattr(self, 'bot_bar_rect') and bar_tex is not None:
+            self.bot_bar_rect.texture = bar_tex
 
         text_color = TopNavColors.get_text_color(theme_id)
         if self.screen_title:
@@ -612,12 +616,12 @@ class TopNav(MDCard):
             self.logo_widget.text_color = text_color
 
         for btn in (
-            self.settings_btn,
-            self.back_btn,
-            self.search_btn,
-            self.home_btn,
-            self.favorite_btn,
-            self.actions_btn,
+                self.settings_btn,
+                self.back_btn,
+                self.search_btn,
+                self.home_btn,
+                self.favorite_btn,
+                self.actions_btn,
         ):
             if btn:
                 btn.update_theme_colors()

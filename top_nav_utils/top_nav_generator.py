@@ -24,31 +24,109 @@ def _add_brushed_metal_grain(img, x1, y1, x2, y2, strength=4):
     return Image.alpha_composite(img, grain)
 
 
-def generate_bottom_divider_bar_png(light_theme=False):
-    """Генерирует объёмную металлическую планку-разделитель TopNav с симметричной светлой фаской сверху и снизу."""
-    W, H = 1080, 14
+def _draw_mini_screw(draw, cx, cy, r=5, light_theme=False):
+    draw.ellipse(
+        [cx - r - 1, cy - r - 1, cx + r + 1, cy + r + 1],
+        fill=(115, 121, 127, 210) if light_theme else (8, 10, 12, 235),
+    )
+    if light_theme:
+        draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(205, 212, 218, 255), outline=(248, 250, 252, 210), width=1)
+        slot_col = (82, 88, 94, 230)
+    else:
+        draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(84, 90, 100, 255), outline=(148, 158, 170, 165), width=1)
+        slot_col = (18, 21, 26, 240)
+    half = max(2, int(r * 0.52))
+    draw.line([(cx - half, cy), (cx + half, cy)], fill=slot_col, width=2)
+    draw.line([(cx, cy - half), (cx, cy + half)], fill=slot_col, width=2)
+
+
+def generate_top_nav_panel_png(theme="green"):
+    """Генерирует текстуру студийной металлической панели TopNav (1080x140) под каждую тему."""
+    W, H = 1080, 140
+    light = theme == "light"
+    green = theme == "green"
+
     canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    b_draw = ImageDraw.Draw(canvas)
+    d = ImageDraw.Draw(canvas)
 
     for dy in range(H):
-        t = dy / max(1, H - 1)
-        # Симметричный выпуклый профиль: светлее к верхнему и нижнему краю, глубже к центру/чуть ниже
-        dist = abs(t - 0.52) / 0.52
-        if light_theme:
-            v = int(204 + 34 * (dist ** 1.4))
-            col = (v, v + 2, v + 4, 255)
+        t = dy / float(H - 1)
+        if light:
+            v = int(242 - 18 * (t ** 1.15))
+            col = (v, v + 4, v + 2, 250)
+        elif green:
+            r = int(14 - 5 * t)
+            g = int(46 - 14 * t)
+            b = int(33 - 10 * t)
+            col = (r, g, b, 248)
         else:
-            v = int(46 + 46 * (dist ** 1.4))
-            col = (v, v + 2, v + 5, 255)
-        b_draw.line([(0, dy), (W - 1, dy)], fill=col)
+            v = int(34 - 12 * t)
+            col = (v, v + 1, v + 4, 250)
+        d.line([(0, dy), (W - 1, dy)], fill=col)
 
     canvas = _add_brushed_metal_grain(canvas, 0, 0, W - 1, H - 1, strength=4)
 
+    # Лёгкая верхняя световая кромка
     d = ImageDraw.Draw(canvas)
-    rim_col = (255, 255, 255, 215 if light_theme else 115)
-    d.line([(0, 0), (W - 1, 0)], fill=rim_col, width=2)
-    d.line([(0, H - 2), (W - 1, H - 2)], fill=rim_col, width=2)
+    d.line([(0, 0), (W - 1, 0)], fill=(255, 255, 255, 190 if light else 45), width=2)
+
     return canvas
+
+
+
+def generate_bottom_divider_bar_png(theme="green"):
+    """Генерирует объёмный металлический молдинг-перегородку TopNav (1080x20) с акцентной световой нитью."""
+    W, H = 1080, 20
+    light = theme == "light"
+    green = theme == "green"
+
+    canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    b_draw = ImageDraw.Draw(canvas)
+
+    # 1. Выпуклый металлический профиль молдинга (верхние 14px)
+    bar_h = 14
+    for dy in range(bar_h):
+        t = dy / max(1, bar_h - 1)
+        dist = abs(t - 0.48) / 0.52
+        if light:
+            v = int(196 + 38 * (dist ** 1.35))
+            col = (v, v + 4, v + 2, 255)
+        elif green:
+            r = int(26 + 22 * (dist ** 1.35))
+            g = int(58 + 34 * (dist ** 1.35))
+            b = int(44 + 26 * (dist ** 1.35))
+            col = (r, g, b, 255)
+        else:
+            v = int(44 + 44 * (dist ** 1.35))
+            col = (v, v + 2, v + 5, 255)
+        b_draw.line([(0, dy), (W - 1, dy)], fill=col)
+
+    canvas = _add_brushed_metal_grain(canvas, 0, 0, W - 1, bar_h - 1, strength=4)
+
+    d = ImageDraw.Draw(canvas)
+    # Верхняя и нижняя световые фаски металлического молдинга
+    rim_top = (255, 255, 255, 220 if light else 115)
+    rim_bot = (255, 255, 255, 195 if light else 85)
+    d.line([(0, 0), (W - 1, 0)], fill=rim_top, width=2)
+    d.line([(0, bar_h - 2), (W - 1, bar_h - 2)], fill=rim_bot, width=2)
+
+    # 2. Тонкая фирменная неоновая/акцентная нить под молдингом + мягкое свечение вниз (y = 14..19)
+    if light:
+        accent_line = (18, 148, 76, 215)
+        glow_col = (18, 148, 76, 55)
+    elif green:
+        accent_line = (48, 238, 118, 230)
+        glow_col = (48, 238, 118, 75)
+    else:
+        accent_line = (255, 142, 22, 230)
+        glow_col = (255, 142, 22, 75)
+
+    d.line([(0, bar_h), (W - 1, bar_h)], fill=accent_line, width=2)
+    d.line([(0, bar_h + 2), (W - 1, bar_h + 2)], fill=glow_col, width=2)
+    d.line([(0, bar_h + 4), (W - 1, bar_h + 4)], fill=(glow_col[0], glow_col[1], glow_col[2], 25), width=2)
+
+    return canvas
+
 
 
 
@@ -194,8 +272,14 @@ def _draw_top_icon(icon_name):
 def save_top_nav_assets():
     os.makedirs(OUTPUT_DIR, exist_ok=True)
 
-    bot_bar_dark = generate_bottom_divider_bar_png(light_theme=False)
-    bot_bar_light = generate_bottom_divider_bar_png(light_theme=True)
+    panels = {
+        tid: generate_top_nav_panel_png(tid)
+        for tid in ("green", "dark", "light")
+    }
+    bars = {
+        tid: generate_bottom_divider_bar_png(tid)
+        for tid in ("green", "dark", "light")
+    }
     glow_orb = generate_glow_orb_png()
 
     icon_names = ["tune", "arrow-left", "magnify", "home", "star", "star-outline", "cog"]
@@ -216,9 +300,21 @@ def save_top_nav_assets():
 
     out_path = os.path.join(OUTPUT_DIR, "top_nav_assets.py")
     with open(out_path, "w", encoding="utf-8") as f:
-        f.write('"""HD-текстуры металлической разделительной планки и иконок TopNav."""\n\n')
-        f.write(f'BOT_BAR_DARK_B64 = "{to_b64(bot_bar_dark)}"\n')
-        f.write(f'BOT_BAR_LIGHT_B64 = "{to_b64(bot_bar_light)}"\n')
+        f.write('"""HD-текстуры металлической панели, разделительной перегородки и иконок TopNav."""\n\n')
+
+        f.write("HEADER_PANELS_B64 = {\n")
+        for tid, img in panels.items():
+            f.write(f'    "{tid}": "{to_b64(img)}",\n')
+        f.write("}\n\n")
+
+        f.write("BOT_BARS_B64 = {\n")
+        for tid, img in bars.items():
+            f.write(f'    "{tid}": "{to_b64(img)}",\n')
+        f.write("}\n\n")
+
+        # Обратная совместимость
+        f.write(f'BOT_BAR_DARK_B64 = "{to_b64(bars["dark"])}"\n')
+        f.write(f'BOT_BAR_LIGHT_B64 = "{to_b64(bars["light"])}"\n')
         f.write(f'GLOW_ORB_B64 = "{to_b64(glow_orb)}"\n\n')
 
         f.write("ICONS_METAL_DARK_B64 = {\n")
@@ -240,7 +336,8 @@ def save_top_nav_assets():
     with open(init_path, "w", encoding="utf-8") as f:
         f.write("from . import top_nav_assets\n")
 
-    print(f"[OK] Сгенерированы HD-текстуры TopNav: {out_path}")
+    print(f"[OK] Сгенерированы HD-текстуры TopNav (green/dark/light): {out_path}")
+
 
 
 if __name__ == "__main__":

@@ -28,8 +28,8 @@ class BottomNav(BoxLayout):
 
     NAV_SCREENS = ["songs", "chords", "tuner", "metronome", "favorites"]
 
-    _top_bar_dark_tex = None
-    _top_bar_light_tex = None
+    _panel_textures = {}
+    _top_bar_textures = {}
 
     def __init__(self, screen_manager, **kwargs):
         super().__init__(**kwargs)
@@ -38,13 +38,18 @@ class BottomNav(BoxLayout):
         self.orientation = "horizontal"
         self.size_hint = (1, None)
 
-        if BottomNav._top_bar_dark_tex is None:
-            BottomNav._top_bar_dark_tex = CoreImage(
-                io.BytesIO(base64.b64decode(nav_assets.TOP_BAR_DARK_B64)), ext="png"
-            ).texture
-            BottomNav._top_bar_light_tex = CoreImage(
-                io.BytesIO(base64.b64decode(nav_assets.TOP_BAR_LIGHT_B64)), ext="png"
-            ).texture
+        if not BottomNav._panel_textures:
+            panels_b64 = getattr(nav_assets, "FOOTER_PANELS_B64", {})
+            bars_b64 = getattr(nav_assets, "TOP_BARS_B64", {})
+            for tid in ("green", "dark", "light"):
+                if tid in panels_b64:
+                    BottomNav._panel_textures[tid] = CoreImage(
+                        io.BytesIO(base64.b64decode(panels_b64[tid])), ext="png"
+                    ).texture
+                if tid in bars_b64:
+                    BottomNav._top_bar_textures[tid] = CoreImage(
+                        io.BytesIO(base64.b64decode(bars_b64[tid])), ext="png"
+                    ).texture
 
         nav_bar_height = get_navigation_bar_height()
         self.nav_height = dp(56)
@@ -52,22 +57,25 @@ class BottomNav(BoxLayout):
         self.total_height = self.nav_height + bottom_padding
         self.height = self.total_height
 
-        self.bar_height = dp(5)
+        self.bar_height = dp(7)
         self.padding = [dp(4), self.bar_height + dp(2), dp(4), dp(2) + bottom_padding]
         self.spacing = dp(2)
 
         with self.canvas.before:
-            # 1. Единый фон от верхней рамки до самого нижнего края экрана (как в TopNav)
-            self.bg_color_inst = Color(0.0, 0.05, 0.03, 0.26)
-            self.bg_rect = Rectangle(pos=self.pos, size=self.size)
+            self.bg_color_inst = Color(1, 1, 1, 1)
+            self.bg_rect = Rectangle(
+                texture=self._panel_textures.get(settings_manager.theme),
+                pos=self.pos,
+                size=self.size,
+            )
 
-            # 2. Металлическая верхняя планка отделения (только сверху, снизу рамки нет)
             self.top_bar_color = Color(1, 1, 1, 1)
             self.top_bar_rect = Rectangle(
-                texture=self._top_bar_dark_tex,
+                texture=self._top_bar_textures.get(settings_manager.theme),
                 pos=(self.x, self.top - self.bar_height),
                 size=(self.width, self.bar_height),
             )
+
 
         self.bind(pos=self._update_graphics, size=self._update_graphics)
 
@@ -108,20 +116,16 @@ class BottomNav(BoxLayout):
 
     def update_theme_colors(self):
         theme_id = settings_manager.theme
-        is_light = theme_id == "light"
 
-        # Палитра фона 1-в-1 как в TopNav
-        if is_light:
-            self.bg_color_inst.rgba = (0.97, 0.99, 0.98, 0.96)
-        elif theme_id == "dark":
-            self.bg_color_inst.rgba = (0.09, 0.09, 0.11, 0.96)
-        else:  # green
-            self.bg_color_inst.rgba = (0.0, 0.05, 0.03, 0.26)
+        panel_tex = self._panel_textures.get(theme_id) or self._panel_textures.get("dark")
+        bar_tex = self._top_bar_textures.get(theme_id) or self._top_bar_textures.get("dark")
 
-        if hasattr(self, "top_bar_rect"):
-            self.top_bar_rect.texture = (
-                self._top_bar_light_tex if is_light else self._top_bar_dark_tex
-            )
+        self.bg_color_inst.rgba = (1, 1, 1, 1)
+        if hasattr(self, "bg_rect") and panel_tex is not None:
+            self.bg_rect.texture = panel_tex
+
+        if hasattr(self, "top_bar_rect") and bar_tex is not None:
+            self.top_bar_rect.texture = bar_tex
 
         for item in self.items:
             item.update_state(item, item.active)

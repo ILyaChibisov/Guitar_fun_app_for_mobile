@@ -24,41 +24,89 @@ def _add_brushed_metal_grain(img, x1, y1, x2, y2, strength=4):
     return Image.alpha_composite(img, grain)
 
 
-def generate_top_divider_bar_png(light_theme=False):
-    """Генерирует тёмную металлическую планку BottomNav с приглушёнными светлыми гранями сверху и снизу."""
-    W, H = 1080, 14
+def generate_bottom_nav_panel_png(theme="green"):
+    """Генерирует текстуру студийной металлической панели BottomNav (1080x140) под каждую тему."""
+    W, H = 1080, 140
+    light = theme == "light"
+    green = theme == "green"
+
     canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    b_draw = ImageDraw.Draw(canvas)
+    d = ImageDraw.Draw(canvas)
 
     for dy in range(H):
-        t = dy / max(1, H - 1)
-        if light_theme:
-            if t < 0.25:
-                v = int(234 - 18 * (t / 0.25))
-            elif t < 0.75:
-                v = int(216 - 20 * ((t - 0.25) / 0.50))
-            else:
-                v = int(196 + 24 * ((t - 0.75) / 0.25))
-            col = (v, v + 2, v + 4, 255)
+        t = dy / float(H - 1)
+        if light:
+            v = int(224 + 18 * (t ** 1.15))
+            col = (v, v + 4, v + 2, 250)
+        elif green:
+            r = int(9 + 5 * t)
+            g = int(32 + 14 * t)
+            b = int(23 + 10 * t)
+            col = (r, g, b, 248)
         else:
-            # Тёмный графитовый металл 1-в-1 как в TopNav и карточках HomeScreen
-            if t < 0.25:
-                v = int(76 - 26 * (t / 0.25))
-            elif t < 0.75:
-                v = int(50 - 16 * ((t - 0.25) / 0.50))
-            else:
-                v = int(34 + 28 * ((t - 0.75) / 0.25))
-            col = (v, v + 2, v + 5, 255)
-        b_draw.line([(0, dy), (W - 1, dy)], fill=col)
+            v = int(22 + 12 * t)
+            col = (v, v + 1, v + 4, 250)
+        d.line([(0, dy), (W - 1, dy)], fill=col)
 
     canvas = _add_brushed_metal_grain(canvas, 0, 0, W - 1, H - 1, strength=4)
 
     d = ImageDraw.Draw(canvas)
-    # Приглушённые тонкие блики сверху и снизу (width=1 и сниженная альфа)
-    d.line([(0, 0), (W - 1, 0)], fill=(255, 255, 255, 130 if light_theme else 48), width=1)
-    d.line([(0, H - 1), (W - 1, H - 1)], fill=(255, 255, 255, 130 if light_theme else 48), width=1)
+    d.line([(0, H - 1), (W - 1, H - 1)], fill=(255, 255, 255, 190 if light else 45), width=2)
     return canvas
 
+
+def generate_top_divider_bar_png(theme="green"):
+    """Генерирует объёмный металлический молдинг-перегородку BottomNav (1080x20) с акцентной световой нитью сверху."""
+    W, H = 1080, 20
+    light = theme == "light"
+    green = theme == "green"
+
+    canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(canvas)
+
+    # 1. Акцентная световая нить сверху и мягкое свечение вверх (y = 0..5, зеркально TopNav)
+    if light:
+        accent_line = (18, 148, 76, 215)
+        glow_col = (18, 148, 76, 55)
+    elif green:
+        accent_line = (48, 238, 118, 230)
+        glow_col = (48, 238, 118, 75)
+    else:
+        accent_line = (255, 142, 22, 230)
+        glow_col = (255, 142, 22, 75)
+
+    d.line([(0, 0), (W - 1, 0)], fill=(glow_col[0], glow_col[1], glow_col[2], 25), width=2)
+    d.line([(0, 2), (W - 1, 2)], fill=glow_col, width=2)
+    d.line([(0, 4), (W - 1, 4)], fill=accent_line, width=2)
+
+    # 2. Выпуклый металлический профиль молдинга (нижние 14px, y = 6..19)
+    bar_start = 6
+    bar_h = H - bar_start
+    for dy in range(bar_h):
+        t = dy / max(1, bar_h - 1)
+        dist = abs(t - 0.52) / 0.52
+        if light:
+            v = int(196 + 38 * (dist ** 1.35))
+            col = (v, v + 4, v + 2, 255)
+        elif green:
+            r = int(26 + 22 * (dist ** 1.35))
+            g = int(58 + 34 * (dist ** 1.35))
+            b = int(44 + 26 * (dist ** 1.35))
+            col = (r, g, b, 255)
+        else:
+            v = int(44 + 44 * (dist ** 1.35))
+            col = (v, v + 2, v + 5, 255)
+        d.line([(0, bar_start + dy), (W - 1, bar_start + dy)], fill=col)
+
+    canvas = _add_brushed_metal_grain(canvas, 0, bar_start, W - 1, H - 1, strength=4)
+
+    d = ImageDraw.Draw(canvas)
+    rim_top = (255, 255, 255, 220 if light else 115)
+    rim_bot = (255, 255, 255, 195 if light else 85)
+    d.line([(0, bar_start), (W - 1, bar_start)], fill=rim_top, width=2)
+    d.line([(0, H - 2), (W - 1, H - 2)], fill=rim_bot, width=2)
+
+    return canvas
 
 
 def generate_glow_orb_png():
@@ -267,8 +315,14 @@ def _draw_icon_silhouette(icon_name):
 def save_nav_assets():
     os.makedirs(OUTPUT_DIR, exist_ok=True)
 
-    top_bar_dark = generate_top_divider_bar_png(light_theme=False)
-    top_bar_light = generate_top_divider_bar_png(light_theme=True)
+    panels = {
+        tid: generate_bottom_nav_panel_png(tid)
+        for tid in ("green", "dark", "light")
+    }
+    top_bars = {
+        tid: generate_top_divider_bar_png(tid)
+        for tid in ("green", "dark", "light")
+    }
     glow_orb = generate_glow_orb_png()
 
     icon_names = ["songs", "chords", "tuner", "metronome", "favorites"]
@@ -289,18 +343,32 @@ def save_nav_assets():
 
     out_path = os.path.join(OUTPUT_DIR, "nav_assets.py")
     with open(out_path, "w", encoding="utf-8") as f:
-        f.write('"""HD-текстуры верхней планки BottomNav и металлизированных иконок."""\n\n')
-        f.write(f'TOP_BAR_DARK_B64 = "{to_b64(top_bar_dark)}"\n')
-        f.write(f'TOP_BAR_LIGHT_B64 = "{to_b64(top_bar_light)}"\n')
+        f.write('"""HD-текстуры металлической панели, верхней перегородки и иконок BottomNav."""\n\n')
+
+        f.write("FOOTER_PANELS_B64 = {\n")
+        for tid, img in panels.items():
+            f.write(f'    "{tid}": "{to_b64(img)}",\n')
+        f.write("}\n\n")
+
+        f.write("TOP_BARS_B64 = {\n")
+        for tid, img in top_bars.items():
+            f.write(f'    "{tid}": "{to_b64(img)}",\n')
+        f.write("}\n\n")
+
+        f.write(f'TOP_BAR_DARK_B64 = "{to_b64(top_bars["dark"])}"\n')
+        f.write(f'TOP_BAR_LIGHT_B64 = "{to_b64(top_bars["light"])}"\n')
         f.write(f'GLOW_ORB_B64 = "{to_b64(glow_orb)}"\n\n')
+
         f.write("ICONS_METAL_DARK_B64 = {\n")
         for name, img in icons_dark.items():
             f.write(f'    "{name}": "{to_b64(img)}",\n')
         f.write("}\n\n")
+
         f.write("ICONS_METAL_LIGHT_B64 = {\n")
         for name, img in icons_light.items():
             f.write(f'    "{name}": "{to_b64(img)}",\n')
         f.write("}\n\n")
+
         f.write("ICONS_GLOW_MASK_B64 = {\n")
         for name, img in icons_mask.items():
             f.write(f'    "{name}": "{to_b64(img)}",\n')
@@ -310,7 +378,8 @@ def save_nav_assets():
     with open(init_path, "w", encoding="utf-8") as f:
         f.write("from . import nav_assets\n")
 
-    print(f"[OK] Сгенерированы верхняя планка и металлические иконки BottomNav: {out_path}")
+    print(f"[OK] Сгенерированы HD-текстуры BottomNav (green/dark/light): {out_path}")
+
 
 
 if __name__ == "__main__":
