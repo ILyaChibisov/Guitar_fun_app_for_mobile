@@ -796,78 +796,83 @@ class GuitarFansApp(MDApp):
         return self.root
 
     def _preload_app(self, dt):
-        logger.info("🔄 Плавная покадровая предзагрузка во время анимации сплеша...")
-        from screens.manager import iter_setup_screen_manager
+        logger.info("🔄 Запуск фонового импорта модулей без блокировки анимации...")
+        from screens.manager import background_import_modules, iter_setup_screen_manager
 
-        loader_gen = iter_setup_screen_manager()
+        def _on_modules_imported():
+            logger.info("📦 Модули импортированы в фоне, создаём виджеты экранов по кадрам...")
+            loader_gen = iter_setup_screen_manager()
 
-        def _next_screen_step(dt_step):
-            try:
-                sm, step_name = next(loader_gen)
-                if self.screen_manager is None:
-                    self.screen_manager = sm
-                    self.screen_manager.md_bg_color = [0, 0, 0, 0]
-                if step_name == 'home':
-                    self.screen_manager.current = 'home'
-                Clock.schedule_once(_next_screen_step, 0.08)
-            except StopIteration:
-                Clock.schedule_once(_build_nav_step, 0.08)
+            def _next_screen_step(dt_step):
+                try:
+                    sm, step_name = next(loader_gen)
+                    if step_name.startswith('import:'):
+                        # Модуль уже в sys.modules, сразу переходим к созданию виджета
+                        sm, step_name = next(loader_gen)
+                    if self.screen_manager is None:
+                        self.screen_manager = sm
+                        self.screen_manager.md_bg_color = [0, 0, 0, 0]
+                    if step_name == 'home':
+                        self.screen_manager.current = 'home'
+                    Clock.schedule_once(_next_screen_step, 0.06)
+                except StopIteration:
+                    Clock.schedule_once(_build_nav_step, 0.06)
 
-        def _build_nav_step(dt_nav):
-            from screens.components.bottom_nav import BottomNav
-            from screens.components.top_nav import TopNav
-            from screens.components.sidebar import Sidebar
-            from screens.components.blocking_layer import BlockingLayer
+            def _build_nav_step(dt_nav):
+                from screens.components.bottom_nav import BottomNav
+                from screens.components.top_nav import TopNav
 
-            self.top_nav = TopNav(self.screen_manager)
-            self.top_nav.set_app(self)
-            self.top_nav.size_hint = (1, None)
-            self.top_nav.pos_hint = {'top': 1}
-            self.top_nav.update_title('home')
-            self.top_nav._update_left_button('home')
-            self.top_nav._update_right_buttons('home')
+                self.top_nav = TopNav(self.screen_manager)
+                self.top_nav.set_app(self)
+                self.top_nav.size_hint = (1, None)
+                self.top_nav.pos_hint = {'top': 1}
+                self.top_nav.update_title('home')
+                self.top_nav._update_left_button('home')
+                self.top_nav._update_right_buttons('home')
 
-            self.bottom_nav = BottomNav(self.screen_manager)
-            self.bottom_nav.pos_hint = {'y': 0}
+                self.bottom_nav = BottomNav(self.screen_manager)
+                self.bottom_nav.pos_hint = {'y': 0}
 
-            Clock.schedule_once(_build_sidebar_step, 0.08)
+                Clock.schedule_once(_build_sidebar_step, 0.06)
 
-        def _build_sidebar_step(dt_sb):
-            from screens.components.sidebar import Sidebar
-            from screens.components.blocking_layer import BlockingLayer
+            def _build_sidebar_step(dt_sb):
+                from screens.components.sidebar import Sidebar
+                from screens.components.blocking_layer import BlockingLayer
 
-            self.sidebar = Sidebar(self.screen_manager)
-            self.sidebar.close()
+                self.sidebar = Sidebar(self.screen_manager)
+                self.sidebar.close()
 
-            self.blocking_layer = BlockingLayer()
-            self.blocking_layer.opacity = 0
-            self.blocking_layer.disabled = True
+                self.blocking_layer = BlockingLayer()
+                self.blocking_layer.opacity = 0
+                self.blocking_layer.disabled = True
 
-            Clock.schedule_once(_preload_panel_step, 0.08)
+                Clock.schedule_once(_preload_panel_step, 0.06)
 
-        def _preload_panel_step(dt_p):
-            try:
-                from screens.songs.base_song_detail_screen import preload_panel_textures
-                preload_panel_textures()
-            except Exception as e:
-                logger.warning(f"⚠️ Ошибка предзагрузки панелей: {e}")
-            Clock.schedule_once(_preload_chords_step, 0.08)
+            def _preload_panel_step(dt_p):
+                try:
+                    from screens.songs.base_song_detail_screen import preload_panel_textures
+                    preload_panel_textures()
+                except Exception as e:
+                    logger.warning(f"⚠️ Ошибка предзагрузки панелей: {e}")
+                Clock.schedule_once(_preload_chords_step, 0.06)
 
-        def _preload_chords_step(dt_c):
-            try:
-                from screens.chords.base_chords_screen import preload_chords_textures
-                preload_chords_textures()
-            except Exception as e:
-                logger.warning(f"⚠️ Ошибка предзагрузки аккордов: {e}")
+            def _preload_chords_step(dt_c):
+                try:
+                    from screens.chords.base_chords_screen import preload_chords_textures
+                    preload_chords_textures()
+                except Exception as e:
+                    logger.warning(f"⚠️ Ошибка предзагрузки аккордов: {e}")
 
-            self._components_created = True
-            Clock.schedule_once(lambda _dt: self._preload_favorites(), 0.1)
-            logger.info("✅ Все экраны и текстуры плавно прогружены")
+                self._components_created = True
+                Clock.schedule_once(lambda _dt: self._preload_favorites(), 0.1)
+                logger.info("✅ Все экраны и текстуры плавно прогружены")
 
-            if self.splash_screen:
-                self.splash_screen.start_countdown(0.6)
+                if self.splash_screen:
+                    self.splash_screen.start_countdown(0.6)
 
-        Clock.schedule_once(_next_screen_step, 0.1)
+            Clock.schedule_once(_next_screen_step, 0.05)
+
+        background_import_modules(on_done=_on_modules_imported)
 
     def _create_app_components(self):
         logger.info("📦 Создание компонентов приложения...")

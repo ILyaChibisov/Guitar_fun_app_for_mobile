@@ -57,6 +57,22 @@ SCREEN_SPECS = [
     ('parser_song_detail', 'screens.parsers_screens.parser_song_detail_screen', 'ParserSongDetailScreen'),
 ]
 
+def background_import_modules(on_done=None):
+    """Импортирует все модули экранов в фоновом потоке, не блокируя анимацию SplashScreen."""
+    import threading
+    from kivy.clock import Clock
+
+    def _worker():
+        for _, module_path, _ in SCREEN_SPECS:
+            try:
+                importlib.import_module(module_path)
+            except Exception as e:
+                logger.warning(f"⚠️ Фоновый импорт {module_path}: {e}")
+        if on_done:
+            Clock.schedule_once(lambda dt: on_done(), 0)
+
+    threading.Thread(target=_worker, daemon=True).start()
+
 
 def iter_setup_screen_manager():
     """Пошагово создаёт ScreenManager: отдельный кадр на импорт и отдельный кадр на сборку экрана."""

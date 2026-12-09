@@ -161,7 +161,12 @@ class SplashScreen(FloatLayout):
         self.content.pos = self.pos
         self.content.size = self.size
         self.content.do_layout()
-        self._force_redraw_all()
+        if hasattr(self.logo_widget, '_redraw'):
+            self.logo_widget._redraw()
+        elif hasattr(self.logo_widget, 'update_canvas'):
+            self.logo_widget.update_canvas()
+        if hasattr(self.loading_badge, '_redraw'):
+            self.loading_badge._redraw()
 
     def _force_redraw_all(self, *args):
         if hasattr(self.logo_widget, '_redraw'):
