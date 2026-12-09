@@ -791,20 +791,51 @@ class GuitarFansApp(MDApp):
         return self.root
 
     def _preload_app(self, dt):
-        logger.info("🔄 Фоновая предзагрузка приложения...")
+        logger.info("🔄 Покадровая предзагрузка экранов во время анимации сплеша...")
+        from screens.manager import iter_setup_screen_manager
 
-        # 1. Запускаем 3-секундный отсчёт сплеша сразу, чтобы шкала крутилась без задержек
-        if self.splash_screen:
-            self.splash_screen.start_countdown(3.0)
+        loader_gen = iter_setup_screen_manager()
 
-        # 2. Разбиваем создание компонентов по кадрам, чтобы анимация сплеша не зависала
-        def _step_components(dt2):
-            if not self._components_created:
-                self._create_app_components()
-                self._components_created = True
-            Clock.schedule_once(_step_textures, 0.05)
+        def _next_screen_step(dt_step):
+            try:
+                sm, step_name = next(loader_gen)
+                if self.screen_manager is None:
+                    self.screen_manager = sm
+                    self.screen_manager.md_bg_color = [0, 0, 0, 0]
+                if step_name == 'home':
+                    self.screen_manager.current = 'home'
+                logger.debug(f"   ✅ Экран прогружен: {step_name}")
+                Clock.schedule_once(_next_screen_step, 0.03)
+            except StopIteration:
+                Clock.schedule_once(_build_nav_step, 0.03)
 
-        def _step_textures(dt3):
+        def _build_nav_step(dt_nav):
+            from screens.components.bottom_nav import BottomNav
+            from screens.components.top_nav import TopNav
+            from screens.components.sidebar import Sidebar
+            from screens.components.blocking_layer import BlockingLayer
+
+            self.top_nav = TopNav(self.screen_manager)
+            self.top_nav.set_app(self)
+            self.top_nav.size_hint = (1, None)
+            self.top_nav.pos_hint = {'top': 1}
+            self.top_nav.update_title('home')
+            self.top_nav._update_left_button('home')
+            self.top_nav._update_right_buttons('home')
+
+            self.bottom_nav = BottomNav(self.screen_manager)
+            self.bottom_nav.pos_hint = {'y': 0}
+
+            self.sidebar = Sidebar(self.screen_manager)
+            self.sidebar.close()
+
+            self.blocking_layer = BlockingLayer()
+            self.blocking_layer.opacity = 0
+            self.blocking_layer.disabled = True
+
+            Clock.schedule_once(_preload_textures_step, 0.03)
+
+        def _preload_textures_step(dt_tex):
             try:
                 from screens.songs.base_song_detail_screen import preload_panel_textures
                 from screens.chords.base_chords_screen import preload_chords_textures
@@ -812,9 +843,15 @@ class GuitarFansApp(MDApp):
                 preload_chords_textures()
             except Exception as e:
                 logger.warning(f"⚠️ Ошибка предзагрузки текстур: {e}")
-            Clock.schedule_once(lambda _dt: self._preload_favorites(), 0.2)
 
-        Clock.schedule_once(_step_components, 0.15)
+            self._components_created = True
+            Clock.schedule_once(lambda _dt: self._preload_favorites(), 0.1)
+            logger.info("✅ Все 36 экранов и текстуры прогружены во время анимации")
+
+            if self.splash_screen:
+                self.splash_screen.start_countdown(0.8)
+
+        Clock.schedule_once(_next_screen_step, 0.08)
 
     def _create_app_components(self):
         logger.info("📦 Создание компонентов приложения...")
