@@ -26,6 +26,7 @@ from api import statistics_client
 from config.layout_config import layout_config
 from config.logger_config import screen_logger
 from settings_utils.settings_widget import StudioSectionDivider, get_settings_palette
+from state.admin_stats_state import admin_stats_state
 from state.settings_state import settings_state
 from utils.notifications import notify
 
@@ -65,7 +66,7 @@ def _calc_pct(part, total):
 
 
 class AdminStatsScreen(MDScreen):
-    """Экран статистики админки без прокрутки: Песни / Аккорды / Термины / Пользователи."""
+    """Экран статистики админки без прокрутки: Песни / Аккорды / Термины / Пользователи + кэш admin_stats_state."""
 
     CATEGORY_HEADERS = {
         "songs": ("chart-box-outline", "Статистика песен"),
@@ -82,19 +83,14 @@ class AdminStatsScreen(MDScreen):
         self.name = "admin_stats"
         self.current_theme = settings_state.theme
 
-        self.active_category = "songs"
+        self.active_category = admin_stats_state.active_category
         self.active_subtab = {
-            "songs": "ru",
-            "terms": "ru",
-            "chords": None,
-            "users": "registrations",
+            "songs": admin_stats_state.get_subtab("songs") or "ru",
+            "terms": admin_stats_state.get_subtab("terms") or "ru",
+            "chords": admin_stats_state.get_subtab("chords"),
+            "users": admin_stats_state.get_subtab("users") or "registrations",
         }
-        self.cache = {
-            "songs": None,
-            "terms": None,
-            "chords": None,
-            "users": None,
-        }
+        self._loading_cats = set()
 
         self.bg_color_inst = None
         self.bg_rect = None
@@ -117,6 +113,7 @@ class AdminStatsScreen(MDScreen):
 
         self.load_background()
         self.init_ui()
+        settings_state.add_theme_listener(self._on_theme_changed)
         logger.info("AdminStatsScreen инициализирован")
 
     def load_background(self):
@@ -180,7 +177,7 @@ class AdminStatsScreen(MDScreen):
         )
         root_box.add_widget(self.category_bar)
 
-        # Фиксированный контейнер без прокрутки (не смещается пальцем/мышью)
+        # Фиксированный контейнер без прокрутки
         self.console_holder = MDBoxLayout(
             orientation="vertical",
             size_hint=(1, 1),
@@ -257,6 +254,10 @@ class AdminStatsScreen(MDScreen):
         self.console.clear_widgets()
         self.dividers = []
 
+        icon_name, title = self.CATEGORY_HEADERS.get(cat_id, ("chart-box-outline", "Статистика"))
+        self.header_icon.icon = icon_name
+        self.header_title.text = title
+
         self.console.add_widget(self.title_anchor)
         self.console.add_widget(self.counters_row)
         self.console.add_widget(self._make_divider())
@@ -291,24 +292,30 @@ class AdminStatsScreen(MDScreen):
         if self.active_category == cat_id:
             return
         self.active_category = cat_id
-        icon_name, title = self.CATEGORY_HEADERS.get(cat_id, ("chart-box-outline", "Статистика"))
-        self.header_icon.icon = icon_name
-        self.header_title.text = title
+        admin_stats_state.set_active_category(cat_id)
         self._rebuild_console_children(cat_id)
 
-        if self.cache.get(cat_id) is not None:
+        cached = admin_stats_state.get_category(cat_id, allow_stale=True)
+        if cached is not None:
             self._render_category(cat_id)
+            if not admin_stats_state.is_fresh(cat_id):
+                self._fetch_category(cat_id)
         else:
             self._render_loading_state(cat_id)
             self._fetch_category(cat_id)
 
     def on_subtab_selected(self, sub_id):
         self.active_subtab[self.active_category] = sub_id
+        admin_stats_state.set_subtab(self.active_category, sub_id)
         self._render_bottom_cards(self.active_category)
 
     # ============ ЗАГРУЗКА ДАННЫХ ============
 
-    def _fetch_category(self, cat_id):
+    def _fetch_category(self, cat_id, force=False):
+        if cat_id in self._loading_cats and not force:
+            return
+        self._loading_cats.add(cat_id)
+
         if cat_id == "songs":
             statistics_client.get_songs_statistics(
                 on_success=lambda res: self._on_loaded("songs", res),
@@ -329,17 +336,22 @@ class AdminStatsScreen(MDScreen):
                 on_success=lambda res: self._on_loaded("users", res),
                 on_failure=lambda err: self._on_failed("users", err),
             )
+        else:
+            self._loading_cats.discard(cat_id)
 
     def _on_loaded(self, cat_id, result):
+        self._loading_cats.discard(cat_id)
         if not isinstance(result, dict):
             return
-        self.cache[cat_id] = result
+        admin_stats_state.save_category(cat_id, result)
         if self.active_category == cat_id:
             self._render_category(cat_id)
 
     def _on_failed(self, cat_id, error):
+        self._loading_cats.discard(cat_id)
         logger.error(f"Ошибка загрузки статистики ({cat_id}): {error}")
-        notify.error("Не удалось загрузить статистику")
+        if self.active_category == cat_id and admin_stats_state.get_category(cat_id, allow_stale=True) is None:
+            notify.error("Не удалось загрузить статистику")
 
     # ============ ОТРИСОВКА КАТЕГОРИЙ ============
 
@@ -364,30 +376,16 @@ class AdminStatsScreen(MDScreen):
         self.paginated_well.set_cards("Загрузка...", [])
 
     def _format_source_name(self, raw_domain: str) -> str:
-        source_display_names = {
-            "amdm.ru": "AmDm",
-            "mytabs.ru": "MyTabs",
-            "akkords.pro": "AkkordsPro",
-            "accord.pro": "AkkordsPro",
-            "akkordus.ru": "Akkordus",
-            "muzland.ru": "Muzland",
-            "chordie.com": "Chordie",
-            "5lad.net": "5Lad",
-            "varnava.org": "Domhve",
-            "domhve": "Domhve",
-            "akkordov.net": "Akkordov",
-            "rush-sound.ru": "Akkordov",
-        }
         clean = (raw_domain or "").strip().lower()
         if clean.startswith("www."):
             clean = clean[4:]
-        if clean in source_display_names:
-            return source_display_names[clean]
+        if clean in SOURCE_DISPLAY_NAMES:
+            return SOURCE_DISPLAY_NAMES[clean]
         base = clean.split(".")[0] if "." in clean else clean
         return base.capitalize() if base else "Прочее"
 
     def _render_category(self, cat_id):
-        data = self.cache.get(cat_id) or {}
+        data = admin_stats_state.get_category(cat_id, allow_stale=True) or {}
 
         if cat_id == "songs":
             total_songs = int(data.get("total_songs", 0) or 0)
@@ -441,7 +439,6 @@ class AdminStatsScreen(MDScreen):
         elif cat_id == "terms":
             self.left_counter.set_data("ВСЕГО ТЕРМИНОВ", data.get("total_terms", 0))
             self.right_counter.set_data("АЛФАВИТОВ", 2)
-
             tab_items = [
                 ("ru", "А–Я", _format_int(data.get("ru_total", 0))),
                 ("en", "A–Z", _format_int(data.get("en_total", 0))),
@@ -479,13 +476,13 @@ class AdminStatsScreen(MDScreen):
             if (not cur_sub or cur_sub not in valid_ids) and types_list:
                 cur_sub = types_list[0].get("chord_type")
             self.active_subtab["chords"] = cur_sub
+            admin_stats_state.set_subtab("chords", cur_sub)
             self.tabs_well.set_tabs("Типы аккордов", tab_items, active_tab=cur_sub)
             self._render_bottom_cards("chords")
 
         elif cat_id == "users":
             self.left_counter.set_data("ВСЕГО ПОЛЬЗОВАТЕЛЕЙ", data.get("total_users", 0))
             self.right_counter.set_data("С ПОДПИСКОЙ", data.get("active_subscriptions", 0))
-
             report_tabs = [
                 ("registrations", "Новые", ""),
                 ("logins", "Посещения", ""),
@@ -500,7 +497,7 @@ class AdminStatsScreen(MDScreen):
             self._render_bottom_cards("users")
 
     def _render_bottom_cards(self, cat_id):
-        data = self.cache.get(cat_id) or {}
+        data = admin_stats_state.get_category(cat_id, allow_stale=True) or {}
         cur_sub = self.active_subtab.get(cat_id)
 
         if cat_id == "songs":
@@ -562,10 +559,15 @@ class AdminStatsScreen(MDScreen):
 
     # ============ ЖИЗНЕННЫЙ ЦИКЛ И ТЕМЫ ============
 
+    def _on_theme_changed(self, theme_id):
+        self.refresh_theme_colors()
+
     def refresh_theme_colors(self):
         self.current_theme = settings_state.theme
         pal = get_settings_palette(self.current_theme)
+
         self.update_screen_background()
+
         if self.category_bar:
             self.category_bar.update_theme_colors()
         if self.console:
@@ -582,8 +584,10 @@ class AdminStatsScreen(MDScreen):
             self.extra_well.update_theme_colors()
         if self.tabs_well:
             self.tabs_well.update_theme_colors()
+
         for d in self.dividers:
             d._redraw()
+
         if self.paginated_well:
             self.paginated_well.update_theme_colors()
         if self.users_chart_panel:
@@ -592,8 +596,24 @@ class AdminStatsScreen(MDScreen):
     def on_enter(self):
         super().on_enter()
         self.refresh_theme_colors()
+        self.active_category = admin_stats_state.active_category
+
+        if self.category_bar:
+            self.category_bar.active_category = self.active_category
+            for cid, key in self.category_bar.cat_keys.items():
+                key.is_active = (cid == self.active_category)
+
         self._rebuild_console_children(self.active_category)
-        self._fetch_category(self.active_category)
+
+        cached = admin_stats_state.get_category(self.active_category, allow_stale=True)
+        if cached is not None:
+            self._render_category(self.active_category)
+            if not admin_stats_state.is_fresh(self.active_category):
+                self._fetch_category(self.active_category)
+        else:
+            self._render_loading_state(self.active_category)
+            self._fetch_category(self.active_category)
+
         logger.info("Вход на экран статистики")
 
     def on_leave(self):
