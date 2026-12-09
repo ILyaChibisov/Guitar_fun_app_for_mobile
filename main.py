@@ -795,6 +795,8 @@ class GuitarFansApp(MDApp):
 
         return self.root
 
+
+
     def _preload_app(self, dt):
         logger.info("🔄 Запуск фонового импорта модулей без блокировки анимации...")
         from screens.manager import background_import_modules, iter_setup_screen_manager
@@ -859,12 +861,16 @@ class GuitarFansApp(MDApp):
                 try:
                     from screens.chords.base_chords_screen import preload_chords_textures
                     preload_chords_textures()
+                    if self.screen_manager and self.screen_manager.has_screen('chords'):
+                        chords_scr = self.screen_manager.get_screen('chords')
+                        if not chords_scr._data_loaded:
+                            chords_scr.scan_chords()
                 except Exception as e:
                     logger.warning(f"⚠️ Ошибка предзагрузки аккордов: {e}")
 
                 self._components_created = True
                 Clock.schedule_once(lambda _dt: self._preload_favorites(), 0.1)
-                logger.info("✅ Все экраны и текстуры плавно прогружены")
+                logger.info("✅ Все экраны, текстуры и стартовый аккорд прогружены")
 
                 if self.splash_screen:
                     self.splash_screen.start_countdown(0.6)

@@ -58,8 +58,10 @@ SCREEN_SPECS = [
 ]
 
 def background_import_modules(on_done=None):
-    """Импортирует все модули экранов в фоновом потоке, не блокируя анимацию SplashScreen."""
+    """Импортирует модули экранов и сканирует локальные аккорды A Major в фоновом потоке."""
     import threading
+    import pkgutil
+    import re
     from kivy.clock import Clock
 
     def _worker():
@@ -68,10 +70,55 @@ def background_import_modules(on_done=None):
                 importlib.import_module(module_path)
             except Exception as e:
                 logger.warning(f"⚠️ Фоновый импорт {module_path}: {e}")
+
+        # Предварительно импортируем и собираем локальные аккорды A Major в фоне
+        try:
+            from state.chords_state import chords_state
+            if not chords_state.is_scan_done():
+                import chords
+                found = []
+
+                def _walk(mod, mod_path):
+                    if hasattr(mod, '__path__'):
+                        for info in pkgutil.iter_modules(mod.__path__, f"{mod_path}."):
+                            try:
+                                sub = importlib.import_module(info.name)
+                                if hasattr(sub, '__path__'):
+                                    _walk(sub, info.name)
+                                else:
+                                    meta = getattr(sub, 'METADATA', {})
+                                    cname = meta.get('name', info.name.split('.')[-1]).replace('!', '|').replace('$', '/')
+                                    parts = info.name.split('.')
+                                    ctype = meta.get('type', '') or (parts[-2] if len(parts) >= 2 else '')
+                                    m_ton = re.match(r'^([A-H][#b]?)', cname)
+                                    ton = m_ton.group(1) if m_ton else (cname[0] if cname else '')
+                                    if ton == 'A' and ctype == 'Major':
+                                        vm = re.search(r'_(\d+)$', parts[-1])
+                                        vnum = int(vm.group(1)) if vm else meta.get('variant', 1)
+                                        short = cname.split('|')[0].replace('$', '/')
+                                        found.append({
+                                            'id': f"{short}_{ctype}_v{vnum}",
+                                            'name': cname,
+                                            'short_name': short,
+                                            'variant': vnum,
+                                            'type': ctype,
+                                            'description': meta.get('description', ''),
+                                            'module': sub,
+                                            'path': info.name,
+                                        })
+                            except Exception:
+                                pass
+
+                _walk(chords, 'chords')
+                chords_state.set_all_chords(found)
+        except Exception as e:
+            logger.warning(f"⚠️ Фоновый скан аккордов: {e}")
+
         if on_done:
             Clock.schedule_once(lambda dt: on_done(), 0)
 
     threading.Thread(target=_worker, daemon=True).start()
+
 
 
 def iter_setup_screen_manager():
