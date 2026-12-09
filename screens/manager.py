@@ -59,12 +59,14 @@ SCREEN_SPECS = [
 
 
 def iter_setup_screen_manager():
-    """Пошагово создаёт ScreenManager и каждый экран (по 1 экрану на кадр для плавной анимации)."""
+    """Пошагово создаёт ScreenManager: отдельный кадр на импорт и отдельный кадр на сборку экрана."""
     sm = ScreenManager(transition=NoTransition())
     yield sm, 'init'
 
     for screen_name, module_path, class_name in SCREEN_SPECS:
         mod = importlib.import_module(module_path)
+        yield sm, f'import:{screen_name}'
+
         screen_cls = getattr(mod, class_name)
         sm.add_widget(screen_cls(name=screen_name))
         yield sm, screen_name
@@ -73,6 +75,7 @@ def iter_setup_screen_manager():
     logger.info('✅ ScreenManager настроен с NoTransition')
     logger.info(f'📱 Всего экранов: {len(sm.screens)}')
     logger.info('=' * 60)
+
 
 
 def setup_screen_manager():

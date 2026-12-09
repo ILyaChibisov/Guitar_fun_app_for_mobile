@@ -22,10 +22,9 @@ except ImportError:
 
 
 class StudioGearGuitarLoader(Widget):
-    """Круговая шкала из 16 радиальных сегментов с бегущим неоновым импульсом вокруг металлической гитары."""
+    """Круговая шкала из 16 радиальных сегментов с бегущим неоновым импульсом (без пересборки canvas)."""
 
     phase = NumericProperty(0.0)
-    guitar_pulse = NumericProperty(0.0)
     accent_color = ListProperty([0.22, 0.96, 0.52, 1.0])
 
     NUM_SEGMENTS = 16
@@ -39,7 +38,11 @@ class StudioGearGuitarLoader(Widget):
         self.size_hint = (None, None)
         self.size = (dp(148), dp(148))
         self._spin_event = None
-        self._pulse_anim = None
+        self._pulse_time = 0.0
+        self._seg_colors = []
+        self._guitar_scale = None
+        self._guitar_color = None
+        self._guitar_rect = None
 
         if not StudioGearGuitarLoader._textures_loaded:
             def _load(b64_str):
@@ -52,11 +55,9 @@ class StudioGearGuitarLoader(Widget):
             StudioGearGuitarLoader._textures_loaded = True
 
         self.bind(
-            pos=self._redraw,
-            size=self._redraw,
-            phase=self._redraw,
-            guitar_pulse=self._redraw,
-            accent_color=self._redraw,
+            pos=self._rebuild_geometry,
+            size=self._rebuild_geometry,
+            accent_color=self._update_frame,
         )
         self.update_theme_colors()
 
@@ -70,32 +71,33 @@ class StudioGearGuitarLoader(Widget):
 
     def update_theme_colors(self):
         self.accent_color = self._get_theme_accent(settings_manager.theme)
-        self._redraw()
+        self._rebuild_geometry()
 
     def start_animation(self):
         self.stop_animation()
+        self._pulse_time = 0.0
         self._spin_event = Clock.schedule_interval(self._step_spin, 1.0 / 60.0)
-        self._pulse_anim = (
-            Animation(guitar_pulse=1.0, duration=0.9, t="in_out_sine")
-            + Animation(guitar_pulse=0.0, duration=0.9, t="in_out_sine")
-        )
-        self._pulse_anim.repeat = True
-        self._pulse_anim.start(self)
 
     def stop_animation(self):
         if self._spin_event is not None:
             self._spin_event.cancel()
             self._spin_event = None
-        if self._pulse_anim is not None:
-            self._pulse_anim.cancel(self)
-            self._pulse_anim = None
 
     def _step_spin(self, dt):
-        # Бегущая волна по 16 сегментам по часовой стрелке (~1.3 оборота в секунду)
-        self.phase = (self.phase + dt * 21.0) % self.NUM_SEGMENTS
+        # Ограничиваем dt, чтобы волна не делала резких скачков при фоновой работе
+        safe_dt = min(dt, 0.05)
+        self.phase = (self.phase + safe_dt * 20.0) % self.NUM_SEGMENTS
+        self._pulse_time += safe_dt
+        self._update_frame()
 
-    def _redraw(self, *args):
+    def _rebuild_geometry(self, *args):
+        """Строит инструкции canvas один раз при изменении размера/позиции."""
         self.canvas.clear()
+        self._seg_colors = []
+        self._guitar_scale = None
+        self._guitar_color = None
+        self._guitar_rect = None
+
         if self.width <= 10 or self.height <= 10:
             return
 
@@ -106,24 +108,13 @@ class StudioGearGuitarLoader(Widget):
         box_s = min(self.width, self.height)
         guitar_s = round(box_s * 0.48)
 
-        r, g, b, _ = self.accent_color
-        gp = float(self.guitar_pulse)
         n = self.NUM_SEGMENTS
-        head = float(self.phase)
-
         r_mid = box_s * 0.385
         seg_len = box_s * 0.145
         seg_w = max(dp(3.4), box_s * 0.028)
 
         with self.canvas:
-            # 1. Радиальные сегменты шкалы по кругу
             for i in range(n):
-                dist = (head - i) % n
-                if dist > n - 2.2:
-                    intensity = 0.06
-                else:
-                    intensity = max(0.08, (1.0 - dist / (n - 2.2)) ** 1.65)
-
                 angle_deg = 90.0 - i * (360.0 / n)
                 angle_rad = math.radians(angle_deg)
                 sx = cx + r_mid * math.cos(angle_rad)
@@ -131,40 +122,65 @@ class StudioGearGuitarLoader(Widget):
 
                 PushMatrix()
                 Rotate(angle=angle_deg, origin=(sx, sy))
-
-                if is_light:
-                    Color(
-                        r * intensity + 0.55 * (1.0 - intensity),
-                        g * intensity + 0.60 * (1.0 - intensity),
-                        b * intensity + 0.58 * (1.0 - intensity),
-                        0.28 + 0.72 * intensity,
-                    )
-                else:
-                    Color(
-                        r * intensity + 0.28 * (1.0 - intensity),
-                        g * intensity + 0.32 * (1.0 - intensity),
-                        b * intensity + 0.34 * (1.0 - intensity),
-                        0.18 + 0.82 * intensity,
-                    )
-
+                col_instr = Color(1, 1, 1, 0.2)
+                self._seg_colors.append(col_instr)
                 Rectangle(
                     pos=(sx - seg_len * 0.5, sy - seg_w * 0.5),
                     size=(seg_len, seg_w),
                 )
                 PopMatrix()
 
-            # 2. Чистая металлическая гитара в центре с лёгкой пульсацией (без кружка-подложки)
             if guitar_tex is not None:
-                g_scale = 1.0 + 0.045 * gp
                 PushMatrix()
-                Scale(x=g_scale, y=g_scale, origin=(cx, cy))
-                Color(1, 1, 1, 1)
-                Rectangle(
+                self._guitar_scale = Scale(x=1.0, y=1.0, origin=(cx, cy))
+                self._guitar_color = Color(1, 1, 1, 1)
+                self._guitar_rect = Rectangle(
                     texture=guitar_tex,
                     pos=(round(cx - guitar_s * 0.5), round(cy - guitar_s * 0.5)),
                     size=(guitar_s, guitar_s),
                 )
                 PopMatrix()
+
+        self._update_frame()
+
+    def _update_frame(self, *args):
+        """Мгновенное обновление только цветов сегментов и масштаба гитары без пересборки canvas."""
+        if not self._seg_colors:
+            return
+
+        is_light = settings_manager.theme == "light"
+        r, g, b, _ = self.accent_color
+        n = self.NUM_SEGMENTS
+        head = float(self.phase)
+
+        for i, col_instr in enumerate(self._seg_colors):
+            dist = (head - i) % n
+            if dist > n - 2.2:
+                intensity = 0.06
+            else:
+                intensity = max(0.08, (1.0 - dist / (n - 2.2)) ** 1.65)
+
+            if is_light:
+                col_instr.rgba = (
+                    r * intensity + 0.55 * (1.0 - intensity),
+                    g * intensity + 0.60 * (1.0 - intensity),
+                    b * intensity + 0.58 * (1.0 - intensity),
+                    0.28 + 0.72 * intensity,
+                )
+            else:
+                col_instr.rgba = (
+                    r * intensity + 0.28 * (1.0 - intensity),
+                    g * intensity + 0.32 * (1.0 - intensity),
+                    b * intensity + 0.34 * (1.0 - intensity),
+                    0.18 + 0.82 * intensity,
+                )
+
+        if self._guitar_scale is not None:
+            gp = 0.5 - 0.5 * math.cos(self._pulse_time * (math.pi / 0.9))
+            g_scale = 1.0 + 0.045 * gp
+            self._guitar_scale.x = g_scale
+            self._guitar_scale.y = g_scale
+
 
 class StudioLoadingBadge(Widget):
     """Статичная 3D-гранёная надпись ЗАГРУЗКА / LOADING без бликов и чёрных рамок."""
