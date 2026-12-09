@@ -170,8 +170,8 @@ class SplashScreen(FloatLayout):
             self.logo_widget.update_canvas()
         if hasattr(self.loading_badge, '_redraw'):
             self.loading_badge._redraw()
-        if hasattr(self.gear_loader, '_redraw'):
-            self.gear_loader._redraw()
+        if hasattr(self.gear_loader, '_rebuild_geometry'):
+            self.gear_loader._rebuild_geometry()
 
     @staticmethod
     def _get_theme_accent(theme_id):

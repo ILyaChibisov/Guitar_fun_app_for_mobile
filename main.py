@@ -809,9 +809,9 @@ class GuitarFansApp(MDApp):
                     self.screen_manager.md_bg_color = [0, 0, 0, 0]
                 if step_name == 'home':
                     self.screen_manager.current = 'home'
-                Clock.schedule_once(_next_screen_step, 0.05)
+                Clock.schedule_once(_next_screen_step, 0.08)
             except StopIteration:
-                Clock.schedule_once(_build_nav_step, 0.05)
+                Clock.schedule_once(_build_nav_step, 0.08)
 
         def _build_nav_step(dt_nav):
             from screens.components.bottom_nav import BottomNav
@@ -830,7 +830,7 @@ class GuitarFansApp(MDApp):
             self.bottom_nav = BottomNav(self.screen_manager)
             self.bottom_nav.pos_hint = {'y': 0}
 
-            Clock.schedule_once(_build_sidebar_step, 0.05)
+            Clock.schedule_once(_build_sidebar_step, 0.08)
 
         def _build_sidebar_step(dt_sb):
             from screens.components.sidebar import Sidebar
@@ -843,7 +843,7 @@ class GuitarFansApp(MDApp):
             self.blocking_layer.opacity = 0
             self.blocking_layer.disabled = True
 
-            Clock.schedule_once(_preload_panel_step, 0.05)
+            Clock.schedule_once(_preload_panel_step, 0.08)
 
         def _preload_panel_step(dt_p):
             try:
@@ -851,7 +851,7 @@ class GuitarFansApp(MDApp):
                 preload_panel_textures()
             except Exception as e:
                 logger.warning(f"⚠️ Ошибка предзагрузки панелей: {e}")
-            Clock.schedule_once(_preload_chords_step, 0.05)
+            Clock.schedule_once(_preload_chords_step, 0.08)
 
         def _preload_chords_step(dt_c):
             try:

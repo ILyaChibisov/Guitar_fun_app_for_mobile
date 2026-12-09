@@ -1,7 +1,10 @@
 # splash_utils/loader_widget.py
+# В начале файла splash_utils/loader_widget.py:
 import base64
 import io
 import math
+import time
+
 
 from kivy.animation import Animation
 from kivy.clock import Clock
@@ -75,6 +78,7 @@ class StudioGearGuitarLoader(Widget):
 
     def start_animation(self):
         self.stop_animation()
+        self._anim_start_time = time.perf_counter()
         self._pulse_time = 0.0
         self._spin_event = Clock.schedule_interval(self._step_spin, 1.0 / 60.0)
 
@@ -84,10 +88,10 @@ class StudioGearGuitarLoader(Widget):
             self._spin_event = None
 
     def _step_spin(self, dt):
-        # Ограничиваем dt, чтобы волна не делала резких скачков при фоновой работе
-        safe_dt = min(dt, 0.05)
-        self.phase = (self.phase + safe_dt * 20.0) % self.NUM_SEGMENTS
-        self._pulse_time += safe_dt
+        # Жесткая привязка к реальным часам: скорость вращения 100% постоянна при любой нагрузке
+        elapsed = time.perf_counter() - getattr(self, "_anim_start_time", time.perf_counter())
+        self.phase = (elapsed * 18.0) % self.NUM_SEGMENTS
+        self._pulse_time = elapsed
         self._update_frame()
 
     def _rebuild_geometry(self, *args):
