@@ -760,7 +760,6 @@ class GuitarFansApp(MDApp):
 
         self.root = RootWidget()
 
-        self.root = RootWidget()
 
         def _mount_splash(dt):
             try:
@@ -792,26 +791,30 @@ class GuitarFansApp(MDApp):
         return self.root
 
     def _preload_app(self, dt):
-        print("DEBUG: _preload_app START")
-        try:
-            from screens.songs.base_song_detail_screen import preload_panel_textures
-            from screens.chords.base_chords_screen import preload_chords_textures
-            preload_panel_textures()
-            preload_chords_textures()
-        except Exception as e:
-            print(f"DEBUG: preload textures err: {e}")
+        logger.info("🔄 Фоновая предзагрузка приложения...")
 
-        if not self._components_created:
-            self._create_app_components()
-            self._components_created = True
-
-        Clock.schedule_once(lambda dt: self._preload_favorites(), 0.5)
+        # 1. Запускаем 3-секундный отсчёт сплеша сразу, чтобы шкала крутилась без задержек
         if self.splash_screen:
-            print("DEBUG: starting splash countdown")
-            Clock.schedule_once(lambda dt: self.splash_screen.start_countdown(3.0), 0.05)
-        else:
-            print("DEBUG: splash_screen is None, showing components directly")
-            self._show_app_components()
+            self.splash_screen.start_countdown(3.0)
+
+        # 2. Разбиваем создание компонентов по кадрам, чтобы анимация сплеша не зависала
+        def _step_components(dt2):
+            if not self._components_created:
+                self._create_app_components()
+                self._components_created = True
+            Clock.schedule_once(_step_textures, 0.05)
+
+        def _step_textures(dt3):
+            try:
+                from screens.songs.base_song_detail_screen import preload_panel_textures
+                from screens.chords.base_chords_screen import preload_chords_textures
+                preload_panel_textures()
+                preload_chords_textures()
+            except Exception as e:
+                logger.warning(f"⚠️ Ошибка предзагрузки текстур: {e}")
+            Clock.schedule_once(lambda _dt: self._preload_favorites(), 0.2)
+
+        Clock.schedule_once(_step_components, 0.15)
 
     def _create_app_components(self):
         logger.info("📦 Создание компонентов приложения...")

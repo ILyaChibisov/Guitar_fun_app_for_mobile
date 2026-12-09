@@ -80,10 +80,10 @@ class SplashScreen(FloatLayout):
         # Отступ между логотипом и анимацией
         self.content.add_widget(Widget(size_hint_y=0.14))
 
-        # 2. АНИМАЦИЯ: КРУГОВАЯ ШКАЛА С МЕТАЛЛИЧЕСКОЙ ГИТАРОЙ ПО ЦЕНТРУ (плавно проявляется после presplash)
+        # 2. АНИМАЦИЯ: КРУГОВАЯ ШКАЛА С МЕТАЛЛИЧЕСКОЙ ГИТАРОЙ ПО ЦЕНТРУ (видна сразу с 1-го кадра)
         loader_box = AnchorLayout(anchor_x='center', anchor_y='center', size_hint=(1, None), height=dp(148))
         self.gear_loader = StudioGearGuitarLoader()
-        self.gear_loader.opacity = 0.0
+        self.gear_loader.opacity = 1.0
         loader_box.add_widget(self.gear_loader)
         self.content.add_widget(loader_box)
 
@@ -124,7 +124,6 @@ class SplashScreen(FloatLayout):
 
         self.opacity = 1.0
         self.gear_loader.start_animation()
-        Animation(opacity=1.0, duration=0.35, t='out_quad').start(self.gear_loader)
         Clock.schedule_once(self._force_redraw_all, 0)
         Clock.schedule_once(self._dismiss_native_presplash, 0.15)
         self.min_duration = 3.0
