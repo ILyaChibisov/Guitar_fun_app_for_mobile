@@ -9,8 +9,7 @@ logger = Logger.getChild('State:Nav')
 # Корневые экраны (сброс стека при переходе через нижнее или боковое меню)
 ROOT_SCREENS = {
     'home', 'songs', 'chords', 'tuner', 'metronome',
-    'favorites', 'dictionary', 'profile', 'search',
-    'help', 'promo', 'feedback', 'admin'
+    'favorites', 'dictionary', 'search',
 }
 
 # Жесткие маршруты возврата по умолчанию (если стек пуст)

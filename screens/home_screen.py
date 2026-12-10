@@ -353,24 +353,12 @@ class HomeScreen(BaseScreen):
         logger.info("Вход в главный экран")
 
         self._apply_current_theme(0)
-        self.update_language()
+        for section_id, card in self._cards.items():
+            new_title = get_text(section_id, section_id.capitalize())
+            card.update_language(new_title)
 
         if self.app_name_label:
             Clock.schedule_once(lambda dt: self.app_name_label.start_periodic_animation(), 0.05)
-
-        if api.is_authenticated() and api.user_data:
-            username = api.user_data.get('username', 'Гость')
-            self._update_user_info(username)
-        elif api.is_authenticated() and api.access_token:
-            api.get_current_user(
-                on_success=self._on_user_data_loaded,
-                on_failure=lambda req, err: self._update_user_info(),
-            )
-        elif not api.is_authenticated():
-            if not self.auth_check_done:
-                self._check_auth(0)
-            else:
-                self._update_user_info()
 
     def on_leave(self):
         if self.app_name_label:

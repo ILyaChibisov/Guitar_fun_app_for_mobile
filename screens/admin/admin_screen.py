@@ -219,7 +219,7 @@ class AdminScreen(MDScreen):
             app.top_nav.clear_custom_back_callback()
         if self.manager:
             from state.previous_screen import previous_screen_state
-            target = previous_screen_state.get_previous() or "home"
+            target = previous_screen_state.pop_previous(self.name)
             if target == self.name or not self.manager.has_screen(target):
                 target = "home"
             self.manager.current = target

@@ -410,6 +410,9 @@ class TopNav(MDCard):
                 self.container.remove_widget(self.custom_title_widget)
             self.custom_title_widget = None
 
+        if self.logo_widget in self.container.children:
+            self.container.remove_widget(self.logo_widget)
+
         if self.screen_title not in self.container.children:
             self.container.add_widget(self.screen_title)
         self._adjust_title_width()
@@ -444,13 +447,12 @@ class TopNav(MDCard):
             self.custom_title_widget = None
 
         if screen_name == 'home':
-            if self.screen_title in self.container.children:
-                self.container.remove_widget(self.screen_title)
-            if not self.logo_texture and hasattr(self, 'logo_widget'):
-                fallback = get_text('home')
-                self.logo_widget.text = "GuitarFuns" if fallback == 'home' else fallback
-            if self.logo_widget not in self.container.children:
-                self.container.add_widget(self.logo_widget)
+            if self.logo_widget in self.container.children:
+                self.container.remove_widget(self.logo_widget)
+            if self.screen_title not in self.container.children:
+                self.container.add_widget(self.screen_title)
+            self.screen_title.text = self._get_screen_title('home')
+            self._adjust_title_width()
         else:
             if self.logo_widget in self.container.children:
                 self.container.remove_widget(self.logo_widget)
