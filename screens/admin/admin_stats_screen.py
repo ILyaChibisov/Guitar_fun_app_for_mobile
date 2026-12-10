@@ -596,8 +596,12 @@ class AdminStatsScreen(MDScreen):
     def on_enter(self):
         super().on_enter()
         self.refresh_theme_colors()
-        self.active_category = admin_stats_state.active_category
 
+        app = MDApp.get_running_app()
+        if app and hasattr(app, "top_nav") and app.top_nav:
+            app.top_nav.set_custom_back_callback(self.go_back)
+
+        self.active_category = admin_stats_state.active_category
         if self.category_bar:
             self.category_bar.active_category = self.active_category
             for cid, key in self.category_bar.cat_keys.items():
@@ -616,12 +620,16 @@ class AdminStatsScreen(MDScreen):
 
         logger.info("Вход на экран статистики")
 
+    def go_back(self, instance=None):
+        app = MDApp.get_running_app()
+        if app and hasattr(app, "top_nav") and app.top_nav:
+            app.top_nav.clear_custom_back_callback()
+        if self.manager and self.manager.has_screen("admin"):
+            self.manager.current = "admin"
+
     def on_leave(self):
         logger.info("Выход с экрана статистики")
         app = MDApp.get_running_app()
         if app and hasattr(app, "top_nav") and app.top_nav:
             app.top_nav.clear_custom_title_widget()
 
-    def go_back(self):
-        if self.manager and self.manager.has_screen("admin"):
-            self.manager.current = "admin"

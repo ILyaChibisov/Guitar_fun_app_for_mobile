@@ -45,6 +45,7 @@ BACK_ROUTES = {
 
     # Раздел администратора и парсеров
     'admin_promo': 'admin',
+    'admin_stats': 'admin',
     'amdm_parser': 'admin',
     'mytabs_parser': 'admin',
     'accord_pro_parser': 'admin',

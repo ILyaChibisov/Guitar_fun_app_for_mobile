@@ -22,7 +22,10 @@ DEFAULT_BACK_ROUTES = {
     'term_detail': 'dictionary',
     'search_term_detail': 'search',
     'chord_detail': 'chords',
+    'admin_promo': 'admin',
+    'admin_stats': 'admin',
 }
+
 
 
 class PreviousScreenState:

@@ -606,3 +606,10 @@ class AdminPromoScreen(BaseScreen):
         # Чистим диалоги, чтобы не висели при выходе
         self._close_create_dialog()
         super().on_leave()
+
+    def go_back(self, instance=None):
+        app = MDApp.get_running_app()
+        if app and hasattr(app, 'top_nav') and app.top_nav:
+            app.top_nav.clear_custom_back_callback()
+        if self.manager and self.manager.has_screen('admin'):
+            self.manager.current = 'admin'
