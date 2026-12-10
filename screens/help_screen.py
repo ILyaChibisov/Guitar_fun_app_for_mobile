@@ -1,143 +1,136 @@
 # screens/help_screen.py
-"""Экран помощи (заглушка)"""
-from kivy.metrics import dp, sp
-from kivy.graphics import Color, Rectangle
-from kivy.core.image import Image as CoreImage
-from kivy.uix.widget import Widget
+"""Экран помощи в единой студийной консоли с поддержкой 3 тем (green, dark, light) и пагинацией."""
 from io import BytesIO
 
-from kivymd.uix.boxlayout import MDBoxLayout
-from kivymd.uix.label import MDLabel
-from kivymd.uix.card import MDCard
+from kivy.core.image import Image as CoreImage
+from kivy.graphics import Color, Rectangle
+from kivy.metrics import dp
 from kivymd.app import MDApp
+from kivymd.uix.boxlayout import MDBoxLayout
+from kivymd.uix.screen import MDScreen
 
-from config.theme import theme
-from config.logger_config import screen_logger
 from config.layout_config import layout_config
-from screens.base_screen import BaseScreen
-
-logger = screen_logger('Help')
+from config.logger_config import screen_logger
+from help_utils.help_widget import StudioHelpConsole
+from state.settings_state import settings_state
+from utils.localization import get_text
 
 try:
     from data import load_asset_as_bytes
-
     HAS_ASSETS = True
 except ImportError:
     HAS_ASSETS = False
 
 
-    def load_asset_as_bytes(name):
-        return None
+logger = screen_logger("Help")
 
 
-class HelpScreen(BaseScreen):
-    """Экран помощи"""
+class HelpScreen(MDScreen):
+    """Экран помощи по модулям приложения без вертикальной прокрутки."""
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
-        self.name = 'help'
-        self.bg_image = None
+        self.name = "help"
+        self.current_theme = settings_state.theme
+        self.bg_color_inst = None
+        self.bg_rect = None
+        self.texture = None
+        self.console = None
 
-        self.init_ui()
         self.load_background()
-        logger.info('Экран помощи создан')
+        self.init_ui()
+
+        settings_state.add_theme_listener(self._on_theme_changed)
+        settings_state.add_language_listener(self._on_language_changed)
+        logger.info("HelpScreen создан в студийном дизайне")
 
     def load_background(self):
+        with self.canvas.before:
+            self.bg_color_inst = Color(0, 0, 0, 0)
+            self.bg_rect = Rectangle(pos=self.pos, size=self.size)
+        self.bind(pos=self._update_rect, size=self._update_rect)
         try:
             if HAS_ASSETS:
-                asset_names = ["background_jpg", "background", "bg", "BACKGROUND_JPG"]
-                bg_data = None
-                for name in asset_names:
+                for name in ("background_jpg", "background", "bg", "BACKGROUND_JPG"):
                     bg_data = load_asset_as_bytes(name)
                     if bg_data:
-                        logger.info(f"Фон загружен из ассета: {name}")
+                        self.texture = CoreImage(BytesIO(bg_data), ext="jpg").texture
                         break
-                if bg_data:
-                    img = CoreImage(BytesIO(bg_data), ext="jpg")
-                    with self.canvas.before:
-                        Color(1, 1, 1, 1)
-                        self.bg_image = Rectangle(texture=img.texture, pos=self.pos, size=self.size)
-                    self.bind(pos=self._update_bg, size=self._update_bg)
-                    return
         except Exception as e:
-            logger.error(f'Ошибка загрузки фона: {e}')
+            logger.error(f"Ошибка загрузки фона: {e}")
+        self.update_screen_background()
 
-    def _update_bg(self, *args):
-        if self.bg_image:
-            self.bg_image.pos = self.pos
-            self.bg_image.size = self.size
+    def _update_rect(self, *args):
+        if self.bg_rect:
+            self.bg_rect.pos = self.pos
+            self.bg_rect.size = self.size
+
+    def update_screen_background(self):
+        if not self.bg_color_inst or not self.bg_rect:
+            return
+        theme_id = settings_state.theme
+        if theme_id == "green":
+            if self.texture:
+                self.bg_rect.texture = self.texture
+                self.bg_color_inst.rgba = (1, 1, 1, 1)
+            else:
+                self.bg_rect.texture = None
+                self.bg_color_inst.rgba = (0.1, 0.3, 0.2, 1)
+        elif theme_id == "dark":
+            self.bg_rect.texture = None
+            self.bg_color_inst.rgba = (0.07, 0.07, 0.07, 1)
+        elif theme_id == "light":
+            self.bg_rect.texture = None
+            self.bg_color_inst.rgba = (0.969, 0.976, 0.969, 1)
 
     def init_ui(self):
-        content = MDBoxLayout(
-            orientation='vertical',
-            spacing=dp(16),
-            size_hint_y=None,
-            adaptive_height=True
+        top_offset = layout_config.get_top_padding()
+        bottom_offset = layout_config.get_bottom_nav_total_height()
+        pad_val = layout_config.get_content_padding()
+        side_pad = pad_val[0] if isinstance(pad_val, (list, tuple)) else pad_val
+
+        root_box = MDBoxLayout(
+            orientation="vertical",
+            size_hint=(1, 1),
+            spacing=0,
+            padding=[side_pad, top_offset + dp(8), side_pad, bottom_offset + dp(10)],
         )
 
-        title = MDLabel(
-            text="❓ Помощь",
-            font_size=sp(24),
-            halign="center",
-            size_hint_y=None,
-            height=dp(50),
-            theme_text_color="Custom",
-            text_color=[1, 1, 1, 0.95],
-            bold=True
-        )
-        content.add_widget(title)
+        self.console = StudioHelpConsole()
+        root_box.add_widget(self.console)
+        self.add_widget(root_box)
 
-        info_card = MDCard(
-            orientation='vertical',
-            size_hint=(1, None),
-            height=dp(120),
-            padding=[dp(20), dp(20), dp(20), dp(20)],
-            radius=[theme.CORNER_RADIUS_SMALL] * 4,
-            md_bg_color=[0, 0, 0, 0.06],
-            elevation=0,
-            line_color=[1, 1, 1, 0.15],
-            line_width=0.5
-        )
+    def _on_theme_changed(self, theme_id):
+        self.current_theme = theme_id
+        self.refresh_theme_colors()
 
-        icon_label = MDLabel(
-            text="📖",
-            font_size=sp(48),
-            halign="center",
-            size_hint_y=None,
-            height=dp(56),
-            theme_text_color="Custom",
-            text_color=[1, 1, 1, 0.7]
-        )
+    def _on_language_changed(self, lang_code):
+        self.update_language()
 
-        text_label = MDLabel(
-            text="Раздел помощи\nбудет доступен в следующей версии",
-            font_size=sp(14),
-            halign="center",
-            size_hint_y=None,
-            height=dp(50),
-            theme_text_color="Custom",
-            text_color=[1, 1, 1, 0.6],
-            line_height=1.4
-        )
+    def update_language(self):
+        if self.console:
+            self.console.update_language()
 
-        info_card.add_widget(icon_label)
-        info_card.add_widget(text_label)
-        content.add_widget(info_card)
-
-        content.add_widget(Widget(size_hint_y=1))
-
-        self.build_ui(content_widget=content, use_scroll=True)
+    def refresh_theme_colors(self):
+        self.update_screen_background()
+        if self.console:
+            self.console.update_theme_colors()
 
     def on_enter(self):
         super().on_enter()
+        self.current_theme = settings_state.theme
+        self.refresh_theme_colors()
+        if self.console:
+            self.console.reset_to_first_page()
 
-        logger.info("🚪 Вход в экран помощи")
         app = MDApp.get_running_app()
-        if app and hasattr(app, 'top_nav'):
-            app.top_nav.set_custom_title("Помощь")
-            app.top_nav.back_btn.on_release = self.go_back
+        if app and hasattr(app, "top_nav") and app.top_nav:
+            app.top_nav.set_custom_title(get_text("help", "Справка"))
+            app.top_nav.set_custom_back_callback(self.go_back)
 
     def go_back(self, instance=None):
-        logger.info("🔙 Возврат на home")
-        if hasattr(self, 'manager') and self.manager:
-            self.manager.current = 'home'
+        app = MDApp.get_running_app()
+        if app and hasattr(app, "top_nav") and app.top_nav:
+            app.top_nav.clear_custom_back_callback()
+        if self.manager:
+            self.manager.current = "home"

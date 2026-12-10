@@ -226,8 +226,8 @@ class TopNavConfig:
             'custom_title_widget': None,
         },
 
-        'help': {
-            'title': 'Помощь',
+            'help': {
+            'title': 'Справка',
             'title_type': TITLE_TYPE_STATIC,
             'left_button': LEFT_BUTTON_HAMBURGER,
             'right_button': RIGHT_BUTTON_HOME,
@@ -235,6 +235,7 @@ class TopNavConfig:
             'custom_back_callback': None,
             'custom_title_widget': None,
         },
+
 
         'promo': {
             'title': 'Промокод',

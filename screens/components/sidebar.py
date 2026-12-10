@@ -141,11 +141,11 @@ class Sidebar(FloatLayout):
         self.menu_item_refs = {}
 
         for icon_key, title, screen_name in (
-            ('profile', 'Профиль', 'profile'),
-            ('settings', 'Настройки', 'settings'),
-            ('help', 'Помощь', 'help'),
-            ('promo', 'Промокод', 'promo'),
-            ('feedback', 'Обратная связь', 'feedback'),
+                ('profile', 'Профиль', 'profile'),
+                ('settings', 'Настройки', 'settings'),
+                ('help', 'Справка', 'help'),
+                ('promo', 'Промокод', 'promo'),
+                ('feedback', 'Обратная связь', 'feedback'),
         ):
             item = self.add_menu_item(icon_key, title, screen_name)
             self.menu_item_refs[screen_name] = item
