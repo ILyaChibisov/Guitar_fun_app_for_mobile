@@ -353,6 +353,7 @@ class StudioAvatarSection(MDBoxLayout):
 
         left_col = AnchorLayout(anchor_x="center", anchor_y="center", size_hint=(0.44, 1))
         title_row = MDBoxLayout(orientation="horizontal", size_hint=(1, None), height=dp(24), spacing=dp(6))
+        title_row.add_widget(Widget(size_hint_x=1))
         self.icon_w = MDIcon(
             icon="account-music-outline",
             font_size=sp(17),
@@ -366,11 +367,16 @@ class StudioAvatarSection(MDBoxLayout):
             text=get_text("avatar", "Аватар"),
             font_size=sp(13.5),
             bold=True,
+            halign="left",
             valign="middle",
+            size_hint=(None, 1),
+            adaptive_width=True,
+            shorten=False,
             theme_text_color="Custom",
         )
         title_row.add_widget(self.icon_w)
         title_row.add_widget(self.title_w)
+        title_row.add_widget(Widget(size_hint_x=1))
         left_col.add_widget(title_row)
         self.add_widget(left_col)
 
@@ -478,7 +484,7 @@ class StudioAvatarSection(MDBoxLayout):
 
     def update_language(self):
         self.title_w.text = get_text("avatar", "Аватар")
-
+        self.title_w.texture_update()
 
 
 class StudioLanguageSection(MDBoxLayout):
@@ -494,7 +500,7 @@ class StudioLanguageSection(MDBoxLayout):
         ("it", "Italiano"),
         ("pl", "Polski"),
         ("hu", "Magyar"),
-        ("uk", "Українська"),
+        ("az", "Azərbaycan"),
         ("kk", "Қазақша"),
         ("tr", "Türkçe"),
     ]
@@ -510,6 +516,7 @@ class StudioLanguageSection(MDBoxLayout):
 
         left_col = AnchorLayout(anchor_x="center", anchor_y="center", size_hint=(0.44, 1))
         title_row = MDBoxLayout(orientation="horizontal", size_hint=(1, None), height=dp(24), spacing=dp(6))
+        title_row.add_widget(Widget(size_hint_x=1))
         self.icon_w = MDIcon(
             icon="translate",
             font_size=sp(17),
@@ -523,11 +530,16 @@ class StudioLanguageSection(MDBoxLayout):
             text=get_text("language", "Язык"),
             font_size=sp(13.5),
             bold=True,
+            halign="left",
             valign="middle",
+            size_hint=(None, 1),
+            adaptive_width=True,
+            shorten=False,
             theme_text_color="Custom",
         )
         title_row.add_widget(self.icon_w)
         title_row.add_widget(self.title_w)
+        title_row.add_widget(Widget(size_hint_x=1))
         left_col.add_widget(title_row)
         self.add_widget(left_col)
 
@@ -624,6 +636,7 @@ class StudioLanguageSection(MDBoxLayout):
 
     def update_language(self):
         self.title_w.text = get_text("language", "Язык")
+        self.title_w.texture_update()
 
     def update_visuals(self, active_theme):
         pal = get_settings_palette(active_theme)

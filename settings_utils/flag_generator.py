@@ -84,6 +84,16 @@ def _draw_spain_emblem(draw, cx, cy, r):
     )
     draw.ellipse([cx - int(sw * 0.7), cy - sh - int(r * 0.35), cx + int(sw * 0.7), cy - sh], fill=(255, 196, 0, 255))
 
+def _draw_eight_point_star(draw, cx, cy, r_outer, r_inner, fill=(255, 255, 255, 255)):
+    """Рисует восьмиконечную звезду для флага Азербайджана."""
+    pts = []
+    for i in range(16):
+        r = r_outer if i % 2 == 0 else r_inner
+        ang = math.radians(-90 + i * 22.5)
+        pts.append((cx + r * math.cos(ang), cy + r * math.sin(ang)))
+    draw.polygon(pts, fill=fill)
+
+
 
 def _draw_kazakhstan_flat(w, h):
     """Флаг Казахстана: бирюзово-голубой фон, золотое солнце с лучами, парящий орёл и орнамент слева."""
@@ -238,11 +248,26 @@ def _create_flat_flag(lang_code, w, h):
         draw.rectangle([0, h3, w, h3 * 2], fill=(244, 245, 247, 255))
         draw.rectangle([0, h3 * 2, w, h], fill=(71, 112, 80, 255))
 
-    elif lang_code == "uk":
-        # Украина: синий верх, жёлтый низ
-        h2 = h // 2
-        draw.rectangle([0, 0, w, h2], fill=(0, 87, 183, 255))
-        draw.rectangle([0, h2, w, h], fill=(255, 215, 0, 255))
+
+    elif lang_code == "az":
+        # Азербайджан: голубой, красный, зелёный + белый полумесяц и 8-конечная звезда
+        h3 = h // 3
+        blue = (0, 181, 226, 255)
+        red = (239, 51, 64, 255)
+        green = (80, 158, 47, 255)
+        white = (255, 255, 255, 255)
+        draw.rectangle([0, 0, w, h3], fill=blue)
+        draw.rectangle([0, h3, w, h3 * 2], fill=red)
+        draw.rectangle([0, h3 * 2, w, h], fill=green)
+        cx, cy = int(w * 0.48), h // 2
+        r_out = int(h3 * 0.44)
+        r_in = int(h3 * 0.35)
+        draw.ellipse([cx - r_out, cy - r_out, cx + r_out, cy + r_out], fill=white)
+        off_x = int(h3 * 0.11)
+        draw.ellipse([cx + off_x - r_in, cy - r_in, cx + off_x + r_in, cy + r_in], fill=red)
+        star_cx = cx + int(h3 * 0.46)
+        _draw_eight_point_star(draw, star_cx, cy, int(h3 * 0.24), int(h3 * 0.11), fill=white)
+
 
     elif lang_code == "kk":
         img = _draw_kazakhstan_flat(w, h)
@@ -394,7 +419,7 @@ def save_flag_assets():
 
     lang_codes = [
         "ru", "en", "es", "pt", "de", "fr",
-        "it", "pl", "hu", "uk", "kk", "tr",
+        "it", "pl", "hu", "az", "kk", "tr",
     ]
 
     flags_b64 = {}

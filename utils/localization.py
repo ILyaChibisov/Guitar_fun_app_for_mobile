@@ -1,7 +1,7 @@
 # utils/localization.py
 """
 Локализация приложения GuitarFans.
-12 языков: ru, en, es, pt, de, fr, it, pl, hu, uk, kk, tr.
+12 языков: ru, en, es, pt, de, fr, it, pl, hu, az, kk, tr.
 Ключи сгруппированы по экранам и модулям.
 """
 from config.logger_config import get_logger
@@ -16,7 +16,7 @@ TRANSLATIONS = {
     "ru": {
         "home": "Главная", "songs": "Песни", "chords": "Аккорды", "tuner": "Тюнер",
         "metronome": "Метроном", "favorites": "Избранное", "dictionary": "Словарь",
-        "profile": "Профиль", "settings": "Настройки", "help": "Помощь",
+        "profile": "Профиль", "settings": "Настройки", "help": "Справка",
         "promo": "Промокод", "feedback": "Обратная связь", "admin": "Админка",
 
         "search": "Поиск", "find": "Найти", "theme": "Тема", "language": "Язык",
@@ -25,7 +25,7 @@ TRANSLATIONS = {
         "loading": "Загрузка...", "min_chars": "Введите минимум 2 символа",
         "selected_lang": "Выбран", "lang_ru": "Русский", "lang_en": "English",
         "lang_digits": "0-9", "load_error": "Ошибка: не удалось загрузить песню",
-        "close": "Закрыть", "cancel": "Отмена", "ok": "ОК", "apply": "Применить",
+        "close": "Закрити", "cancel": "Отмена", "ok": "ОК", "apply": "Применить",
         "yes": "Да", "no": "Нет", "retry": "Повторить",
         "page_of": "Страница {current} из {total}",
 
@@ -677,77 +677,77 @@ TRANSLATIONS = {
     },
 
     # ============================================================
-    # УКРАЇНСЬКА (uk)
+    # AZƏRBAYCAN (az)
     # ============================================================
-    "uk": {
-        "home": "Головна", "songs": "Пісні", "chords": "Акорди", "tuner": "Тюнер",
-        "metronome": "Метроном", "favorites": "Обране", "dictionary": "Словник",
-        "profile": "Профіль", "settings": "Налаштування", "help": "Допомога",
-        "promo": "Промокод", "feedback": "Зворотний зв'язок", "admin": "Адмінка",
+    "az": {
+        "home": "Əsas səhifə", "songs": "Mahnılar", "chords": "Akkordlar", "tuner": "Tüner",
+        "metronome": "Metronom", "favorites": "Seçilmişlər", "dictionary": "Lüğət",
+        "profile": "Profil", "settings": "Ayarlar", "help": "Məlumat",
+        "promo": "Promokod", "feedback": "Əks əlaqə", "admin": "Admin",
 
-        "search": "Пошук", "find": "Знайти", "theme": "Тема", "language": "Мова",
-        "avatar": "Аватар", "apply_changes": "Прийняти зміни", "changes_saved": "Налаштування збережено",
-        "theme_green": "Зелена", "theme_light": "Світла", "theme_dark": "Темна",
-        "loading": "Завантаження...", "min_chars": "Введіть мінімум 2 символи",
-        "selected_lang": "Обрано", "lang_ru": "Російська", "lang_en": "Англійська",
-        "lang_digits": "0-9", "load_error": "Помилка завантаження пісні",
-        "close": "Закрити", "cancel": "Скасувати", "ok": "ОК", "apply": "Застосувати",
-        "yes": "Так", "no": "Ні", "retry": "Повторити",
-        "page_of": "Сторінка {current} з {total}",
+        "search": "Axtarış", "find": "Tap", "theme": "Mövzu", "language": "Dil",
+        "avatar": "Avatar", "apply_changes": "Dəyişiklikləri tətbiq et", "changes_saved": "Ayarlar yadda saxlanıldı",
+        "theme_green": "Yaşıl", "theme_light": "İşıqlı", "theme_dark": "Qaranlıq",
+        "loading": "Yüklənir...", "min_chars": "Ən azı 2 simvol daxil edin",
+        "selected_lang": "Seçildi", "lang_ru": "Rus dili", "lang_en": "İngilis dili",
+        "lang_digits": "0-9", "load_error": "Xəta: mahnı yüklənmədi",
+        "close": "Bağla", "cancel": "Ləğv et", "ok": "OK", "apply": "Tətbiq et",
+        "yes": "Bəli", "no": "Xeyr", "retry": "Təkrar et",
+        "page_of": "Səhifə {current} / {total}",
 
-        "search_chord": "Пошук акорду", "search_found": "Акорд знайдено",
-        "search_not_found": "Нічого не знайдено", "no_variants": "Немає інших варіантів",
-        "variant": "Варіант", "no_chords": "Немає доступних акордів",
-        "choose_chord": "Оберіть акорд", "choose_tonality": "Оберіть тональність",
-        "choose_type": "Оберіть тип акорду", "mode_notes": "Режим показу нот",
-        "mode_fingers": "Режим постановки пальців",
+        "search_chord": "Akkord axtarışı", "search_found": "Akkord tapıldı",
+        "search_not_found": "Sorğunuza uyğun heç nə tapılmadı", "no_variants": "Başqa variant yoxdur",
+        "variant": "Variant", "no_chords": "Mövcud akkord yoxdur",
+        "choose_chord": "Akkord seçin", "choose_tonality": "Tonallıq seçin",
+        "choose_type": "Akkord növünü seçin", "mode_notes": "Notların göstərilməsi rejimi",
+        "mode_fingers": "Barmaqların qoyuluşu rejimi",
 
-        "search_artists": "Пошук виконавців за алфавітом",
-        "search_results": "Результати пошуку", "artist_songs": "Пісні виконавця",
-        "no_artists": "Немає виконавців", "artists": "Виконавці", "of": "з",
-        "songs_found": "Знайдено пісень", "nothing_found": "Нічого не знайдено",
-        "search_error": "Помилка пошуку\nПеревірте інтернет",
-        "loading_error": "Помилка завантаження\nПеревірте інтернет",
-        "loading_songs": "Завантаження пісень...",
-        "no_artist_songs": "Немає пісень у цього виконавця",
-        "tap_letter_to_retry": "Натисніть літеру ще раз",
+        "search_artists": "İfaçıların əlifba sırası ilə axtarışı",
+        "search_results": "Axtarış nəticələri", "artist_songs": "İfaçının mahnıları",
+        "no_artists": "İfaçı yoxdur", "artists": "İfaçılar", "of": "/",
+        "songs_found": "Tapılan mahnılar", "nothing_found": "Heç nə tapılmadı",
+        "search_error": "Axtarış xətası\nİnterneti yoxlayın",
+        "loading_error": "Yükləmə xətası\nİnterneti yoxlayın",
+        "loading_songs": "Mahnılar yüklənir...",
+        "no_artist_songs": "Bu ifaçının mahnısı yoxdur",
+        "tap_letter_to_retry": "Təkrar etmək üçün hərfə yenidən toxunun",
 
-        "in_tune": "В СТРОЇ!", "in_tune_label": "В СТРОЇ",
-        "cents": "цент", "listening": "Слухаю...", "low": "НИЗЬКО", "high": "ВИСОКО",
-        "guitar": "🎸 Гітара", "bass": "🎸 Бас", "ukulele": "🎵 Укулеле",
-        "choose_tuning": "Оберіть стрій", "tuning": "Стрій",
-        "audio_not_init": "Аудіо не ініціалізовано",
-        "tuning_standard_6": "Стандартний", "tuning_drop_d": "Drop D",
+        "in_tune": "KÖKLƏNDİ!", "in_tune_label": "KÖKLƏNDİ",
+        "cents": "sent", "listening": "Dinlənilir...", "low": "AŞAĞI", "high": "YUXARI",
+        "guitar": "🎸 Gitara", "bass": "🎸 Bas", "ukulele": "🎵 Ukulele",
+        "choose_tuning": "Kökü seçin", "tuning": "Kök",
+        "audio_not_init": "Audio işə salınmayıb",
+        "tuning_standard_6": "Standart", "tuning_drop_d": "Drop D",
         "tuning_open_g": "Open G", "tuning_open_d": "Open D",
-        "tuning_dadgad": "DADGAD", "tuning_half_step_down": "На півтону нижче",
-        "tuning_bass_4": "Бас 4-струнний", "tuning_bass_5": "Бас 5-струнний",
-        "tuning_ukulele": "Укулеле",
+        "tuning_dadgad": "DADGAD", "tuning_half_step_down": "Yarım ton aşağı",
+        "tuning_bass_4": "4 simli bas", "tuning_bass_5": "5 simli bas",
+        "tuning_ukulele": "Ukulele",
 
-        "auth_required_title": "Потрібна авторизація",
-        "auth_required_message": "Щоб бачити обрані треки,\nнеобхідно увійти в акаунт",
-        "no_songs": "Немає пісень", "song_one": "пісня", "songs_many": "пісень",
-        "no_favorites": "Немає обраних пісень", "loading_favorites": "Завантаження обраного...",
-        "remove_from_favorites": "Видалити з обраного?",
-        "favorite_added": "Додано до обраного",
-        "favorite_removed": "Видалено з обраного", "favorite_error": "Помилка обраного",
+        "auth_required_title": "Avtorizasiya tələb olunur",
+        "auth_required_message": "Seçilmiş treklərinizi görmək üçün\nhesaba daxil olmalısınız",
+        "no_songs": "Mahnı yoxdur", "song_one": "mahnı", "songs_many": "mahnı",
+        "no_favorites": "Seçilmiş mahnı yoxdur", "loading_favorites": "Seçilmişlər yüklənir...",
+        "remove_from_favorites": "Seçilmişlərdən silinsin?",
+        "favorite_added": "Seçilmişlərə əlavə edildi",
+        "favorite_removed": "Seçilmişlərdən silindi", "favorite_error": "Seçilmişlər xətası",
 
-        "reset": "Скинути", "accent": "Акцент", "on": "УВІМК", "off": "ВИМК",
-        "started": "Запущено", "stopped": "Зупинено", "audio_error": "Помилка звуку",
-        "sub_none": "Немає", "sub_eighth": "1/8", "sub_triplet": "1/8T", "sub_sixteenth": "1/16",
-        "tone_mechanical": "Механічний", "tone_electronic": "Електронний",
-        "tone_wood": "Дерев'яний", "tone_click": "Клацання", "tone_beep": "Сигнал",
+        "reset": "Sıfırla", "accent": "Vurğu", "on": "AÇIQ", "off": "BAĞLI",
+        "started": "Başladıldı", "stopped": "Dayandırıldı", "audio_error": "Səs xətası",
+        "sub_none": "Yoxdur", "sub_eighth": "1/8", "sub_triplet": "1/8T", "sub_sixteenth": "1/16",
+        "tone_mechanical": "Mexaniki", "tone_electronic": "Elektron",
+        "tone_wood": "Taxta", "tone_click": "Şıqqıltı", "tone_beep": "Siqnal",
 
-        "search_terms": "Пошук термінів", "search_by_alphabet": "Пошук за алфавітом",
-        "terms_by_letter": "Терміни на літеру", "no_terms_for_letter": "Немає термінів",
-        "found_terms": "Знайдені терміни", "term_not_found": "Термін не знайдено",
+        "search_terms": "Terminlərin axtarışı", "search_by_alphabet": "Əlifba üzrə axtarış",
+        "terms_by_letter": "Hərflə başlayan terminlər", "no_terms_for_letter": "Bu hərflə termin yoxdur",
+        "found_terms": "Tapılan terminlər", "term_not_found": "Termin tapılmadı",
 
-        "what_to_search": "Що шукати?", "search_placeholder": "Пошук акордів або пісень...",
-        "searching": "Пошук...", "found_chords": "Знайдені акорди",
-        "found_songs": "Знайдені пісні", "tonality": "Тональність",
-        "unknown_artist": "Невідомий", "untitled": "Без назви",
-        "navigation_error": "Помилка навігації",
-        "chords_not_found": "Екран акордів не знайдено", "song_not_found": "Екран пісні не знайдено",
-        "chord_not_found": "Акорд не знайдено",
+        "what_to_search": "Nə axtaraq?", "search_placeholder": "Akkord və ya mahnı axtarışı...",
+        "searching": "Axtarılır...", "found_chords": "Tapılan akkordlar",
+        "found_songs": "Tapılan mahnılar", "tonality": "Tonallıq",
+        "unknown_artist": "Naməlum", "untitled": "Adsız",
+        "navigation_error": "Naviqasiya xətası",
+        "chords_not_found": "Akkordlar ekranı tapılmadı", "song_not_found": "Mahnı ekranı tapılmadı",
+        "chord_not_found": "Akkord tapılmadı",
     },
 
     # ============================================================
@@ -905,7 +905,6 @@ def get_text(key, default=None):
     lang = settings_manager.language
     if lang not in TRANSLATIONS:
         lang = 'ru'
-
     text = TRANSLATIONS[lang].get(key)
     if text is None:
         text = TRANSLATIONS['en'].get(key)
