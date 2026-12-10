@@ -31,7 +31,7 @@ from config.top_nav_config import top_nav_config
 from data.top_nav import top_nav_assets
 from state.settings_state import settings_state as settings_manager
 from top_nav_utils.top_nav_item_widget import StudioTopNavButton
-from utils.localization import get_text
+from localization.localization import get_text
 
 logger = screen_logger('TopNav')
 

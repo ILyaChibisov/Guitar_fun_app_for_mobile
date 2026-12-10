@@ -17,7 +17,7 @@ from kivymd.app import MDApp
 
 from data.bottom_nav import nav_assets
 from state.settings_state import settings_state as settings_manager
-from utils.localization import get_text
+from localization.localization import get_text
 
 
 class StudioBottomNavItem(ButtonBehavior, FloatLayout):

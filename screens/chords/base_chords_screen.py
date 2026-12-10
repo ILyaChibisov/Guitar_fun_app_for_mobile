@@ -29,10 +29,7 @@ from kivy.core.image import Image as CoreImage
 from kivy.core.window import Window
 from kivy.animation import Animation
 from kivy.uix.carousel import Carousel
-from kivy.graphics import Color, Rectangle
 from kivy.uix.floatlayout import FloatLayout
-from kivy.uix.label import Label
-from kivy.uix.stencilview import StencilView
 from io import BytesIO
 import pkgutil
 import importlib
@@ -59,12 +56,10 @@ from config.layout_config import layout_config
 from screens.base_screen import BaseScreen
 from chord_utils.renderer import ChordRenderer
 from utils.notifications import notify
-from state.previous_screen import previous_screen_state
 from api.chords_client import get_chords_client
 from state.settings_state import settings_state as settings_manager
-from utils.localization import get_text
+from localization.localization import get_text
 from state.chords_state import chords_state
-from pathlib import Path
 from utils.perf import perf, perf_registry
 
 _SHARED_CHORDS_BG_TEXTURE = None
@@ -2923,7 +2918,6 @@ class BaseChordsScreen(BaseScreen):
         return match.group(1) if match else (chord_name[0] if chord_name else "")
 
     def _load_module_from_file(self, file_path_str):
-        import importlib
         import importlib.util
         import os
         import sys

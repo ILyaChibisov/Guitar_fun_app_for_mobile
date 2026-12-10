@@ -2,7 +2,6 @@
 import re
 
 from kivy.animation import Animation
-from kivy.clock import Clock
 from kivy.metrics import dp, sp
 from kivy.uix.anchorlayout import AnchorLayout
 from kivy.uix.behaviors import ButtonBehavior
@@ -25,7 +24,7 @@ from auth_utils.auth_widget import (
 from config.logger_config import get_logger
 from config.theme import theme
 from state.settings_state import settings_state
-from utils.localization import get_text
+from localization.localization import get_text
 from utils.notifications import notify
 
 logger = get_logger("AuthModal")

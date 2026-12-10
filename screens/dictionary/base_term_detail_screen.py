@@ -5,10 +5,9 @@
   - TermDetailScreen (screens/term_detail_screen.py)
   - SearchTermDetailScreen (screens/search_term_detail_screen.py)
 """
-import math
 from io import BytesIO
 from kivy.metrics import dp, sp
-from kivy.graphics import Color, Rectangle, RoundedRectangle, Line
+from kivy.graphics import Color, Rectangle
 from kivy.core.image import Image as CoreImage
 from kivy.core.window import Window
 from kivy.clock import Clock
@@ -19,8 +18,7 @@ from kivy.uix.image import Image as KivyImage
 
 from kivymd.uix.label import MDLabel, MDIcon
 from kivymd.uix.boxlayout import MDBoxLayout
-from kivymd.uix.card import MDCard, MDSeparator
-from songs_utils.fader_widget import SongsPanelFader
+from kivymd.uix.card import MDCard
 from kivymd.uix.scrollview import MDScrollView
 from kivymd.app import MDApp
 
@@ -30,7 +28,7 @@ from config.navigation_config import navigate_back
 from screens.base_screen import BaseScreen
 from state.settings_state import settings_state as settings_manager
 from state.base_term_detail_state import term_detail_state
-from utils.localization import get_text
+from localization.localization import get_text
 from api.client import api
 from utils.notifications import notify
 from screens.components.loading_spinner import LoadingSpinner

@@ -22,7 +22,7 @@ from kivymd.uix.card import MDCard
 from kivymd.uix.label import MDLabel
 
 from state.settings_state import settings_state as settings_manager
-from utils.localization import get_text
+from localization.localization import get_text
 
 try:
     from data.songs_alfa import menu_assets

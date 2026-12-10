@@ -37,7 +37,7 @@ from screens.components.loading_spinner import LoadingSpinner
 from state.artist_songs_state import artist_songs_state
 from state.previous_screen import previous_screen_state
 from state.settings_state import settings_state as settings_manager
-from utils.localization import get_text
+from localization.localization import get_text
 from utils.notifications import notify
 from utils.perf import perf, perf_registry
 

@@ -25,7 +25,7 @@ from search_utils.search_widget import (
 from state.previous_screen import previous_screen_state
 from state.search_state import search_state
 from state.settings_state import settings_state as settings_manager
-from utils.localization import get_text
+from localization.localization import get_text
 
 logger = screen_logger('SearchScreen')
 

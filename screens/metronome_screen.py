@@ -30,7 +30,6 @@ import os
 import random
 from kivy.uix.anchorlayout import AnchorLayout
 from kivymd.uix.label import MDLabel
-from kivymd.uix.card import MDCard
 from kivymd.uix.boxlayout import MDBoxLayout
 from kivymd.uix.button import MDIconButton
 from kivymd.uix.slider import MDSlider
@@ -40,7 +39,7 @@ from config.logger_config import screen_logger
 from config.layout_config import layout_config
 from screens.base_screen import BaseScreen
 from state.settings_state import settings_state as settings_manager
-from utils.localization import get_text
+from localization.localization import get_text
 from metronome_utils.pendulum_widget import MetronomePendulumWidget
 from metronome_utils.fader_widget import StudioVerticalSlider
 from metronome_utils.button_widget import StudioHardwareButton

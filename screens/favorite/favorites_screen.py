@@ -17,13 +17,12 @@ from kivy.clock import Clock
 from kivy.core.image import Image as CoreImage
 from kivy.core.window import Window
 from kivy.graphics import Color, Rectangle
-from kivy.metrics import dp, sp
+from kivy.metrics import dp
 from kivy.uix.floatlayout import FloatLayout
 from kivy.uix.widget import Widget
 
 from kivymd.app import MDApp
 from kivymd.uix.boxlayout import MDBoxLayout
-from kivymd.uix.label import MDLabel
 
 from api.client import api
 from config.layout_config import layout_config
@@ -38,7 +37,7 @@ from screens.base_screen import BaseScreen
 from screens.components.loading_spinner import LoadingSpinner
 from state.favorites_state import favorites_state
 from state.settings_state import settings_state as settings_manager
-from utils.localization import get_text
+from localization.localization import get_text
 from utils.notifications import notify
 from utils.perf import perf, perf_registry
 

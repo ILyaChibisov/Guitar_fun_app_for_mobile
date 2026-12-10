@@ -9,14 +9,14 @@
 from kivymd.app import MDApp
 from kivymd.uix.label import MDLabel, MDIcon
 from kivymd.uix.scrollview import MDScrollView
-from kivymd.uix.card import MDCard, MDSeparator
+from kivymd.uix.card import MDCard
 from kivymd.uix.boxlayout import MDBoxLayout
 from kivymd.uix.button import MDRaisedButton
 from kivymd.uix.dialog import MDDialog
 from songs_utils.fader_widget import SongsPanelFader
 from kivy.metrics import dp, sp
 from kivy.clock import Clock
-from kivy.graphics import Color, Rectangle, RoundedRectangle, Line
+from kivy.graphics import Color, Rectangle
 from kivy.core.image import Image as CoreImage
 from kivy.animation import Animation
 from kivy.core.window import Window
@@ -25,7 +25,6 @@ from kivy.uix.image import Image as KivyImage
 from kivy.utils import platform
 from io import BytesIO
 import re
-from config.navigation_config import navigate_back
 from chord_utils.chord_parser import is_chord_line
 from config.logger_config import screen_logger
 from config.layout_config import layout_config
@@ -36,7 +35,7 @@ from api.chords_client import get_chords_client
 from utils.notifications import notify
 from state.base import BaseStateManager
 from state.settings_state import settings_state as settings_manager
-from utils.localization import get_text
+from localization.localization import get_text
 from chord_utils.chord_highlighter import (
     ChordTextLabel,
     highlight_chords_in_text,

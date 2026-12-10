@@ -25,7 +25,7 @@ from favorites_utils.pagination_widget import (
 from songs_alfa_utils.card_widget import SongsCountLedBox, _BaseStudioRackCard
 from songs_alfa_utils.menu_widget import StudioFindButton, _HardwareTextures, _draw_crisp_hardware_key
 from state.settings_state import settings_state as settings_manager
-from utils.localization import get_text
+from localization.localization import get_text
 
 try:
     from data.search import search_assets
@@ -687,4 +687,3 @@ class StudioSearchResultCard(_BaseStudioRackCard):
         else:
             tex = self._panel_dark_tex
         self._draw_rack_textures(tex, search_assets.CARD_META)
-

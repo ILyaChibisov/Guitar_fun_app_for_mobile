@@ -117,7 +117,7 @@ class StudioDictionaryHeaderBlock(StudioSongsHeaderBlock):
         super().set_current_letter(letter.upper() if letter else None)
 
     def update_language(self):
-        from utils.localization import get_text
+        from localization.localization import get_text
         self.search_field.hint_text = get_text("search", "Поиск")
         self.search_btn.text = get_text("find", "Найти")
 

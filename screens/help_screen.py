@@ -13,7 +13,7 @@ from config.layout_config import layout_config
 from config.logger_config import screen_logger
 from help_utils.help_widget import StudioHelpConsole
 from state.settings_state import settings_state
-from utils.localization import get_text
+from localization.localization import get_text
 
 try:
     from data import load_asset_as_bytes

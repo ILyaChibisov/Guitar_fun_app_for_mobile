@@ -17,7 +17,7 @@ from kivy.core.text import Label as CoreLabel
 from kivy.uix.textinput import TextInput
 from kivymd.uix.button import MDIconButton
 from kivymd.uix.card import MDCard
-from utils.localization import get_text
+from localization.localization import get_text
 from kivy.uix.label import Label
 from kivy.animation import Animation
 from kivy.uix.scrollview import ScrollView

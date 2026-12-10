@@ -17,15 +17,11 @@ from kivy.graphics import Color, Rectangle, Line, Triangle, RoundedRectangle
 from kivy.core.text import Label as CoreLabel
 from kivy.core.image import Image as CoreImage
 from kivy.uix.widget import Widget
-from kivy.uix.anchorlayout import AnchorLayout
 from kivy.clock import Clock
-from kivy.uix.label import Label
 from kivy.animation import Animation
 from kivy.properties import NumericProperty, StringProperty, BooleanProperty, ListProperty
 from kivy.utils import platform
-import io
 from io import BytesIO
-import base64
 import math
 import threading
 import struct
@@ -35,26 +31,19 @@ import os
 import array
 import tempfile
 from kivy.core.audio import SoundLoader
-from data.tuner import tuner_assets
 from kivymd.uix.label import MDLabel
 from kivymd.uix.card import MDCard
 from kivymd.uix.boxlayout import MDBoxLayout
-from kivymd.uix.button import MDRaisedButton, MDIconButton
-from kivymd.uix.dialog import MDDialog
 from kivymd.app import MDApp
-from kivy.uix.behaviors import ButtonBehavior
 
 from config.logger_config import screen_logger
 from config.layout_config import layout_config
-from config.system_bars import get_navigation_bar_height
 from screens.base_screen import BaseScreen
 from tuner_utils.menu_widget import StudioTunerMenu, StudioTunerCard
-from utils.notifications import notify
 from state.settings_state import settings_state as settings_manager
-from utils.localization import get_text
+from localization.localization import get_text
 from tuner_utils.headstock_widget import HeadstockWidget
 from kivy.uix.anchorlayout import AnchorLayout
-from kivy.uix.image import Image as KivyImage
 
 logger = screen_logger('Tuner')
 

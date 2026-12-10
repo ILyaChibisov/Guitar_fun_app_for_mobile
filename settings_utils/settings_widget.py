@@ -19,7 +19,7 @@ from kivymd.uix.label import MDIcon, MDLabel
 from settings_utils.flag_widget import WavingFlagImage
 from songs_alfa_utils.menu_widget import AlfaArrowPad, _draw_crisp_hardware_key
 from state.settings_state import settings_state as settings_manager
-from utils.localization import get_text
+from localization.localization import get_text
 
 try:
     from data.settings import settings_assets

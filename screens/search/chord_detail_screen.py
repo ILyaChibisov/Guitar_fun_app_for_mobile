@@ -10,7 +10,7 @@ from config.logger_config import screen_logger
 from config.navigation_config import navigate_back
 from screens.chords.base_chords_screen import BaseChordsScreen
 from state.previous_screen import previous_screen_state
-from utils.localization import get_text
+from localization.localization import get_text
 
 logger = screen_logger('ChordDetail')
 

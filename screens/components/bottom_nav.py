@@ -18,7 +18,7 @@ from config.logger_config import get_logger
 from config.system_bars import get_navigation_bar_height
 from data.bottom_nav import nav_assets
 from state.settings_state import settings_state as settings_manager
-from utils.localization import get_text
+from localization.localization import get_text
 
 logger = get_logger("BottomNav")
 

@@ -27,7 +27,7 @@ from screens.components.loading_spinner import LoadingSpinner
 from state.dictionary_state import dictionary_state
 from state.previous_screen import previous_screen_state
 from state.settings_state import settings_state as settings_manager
-from utils.localization import get_text
+from localization.localization import get_text
 from utils.perf import perf
 
 logger = screen_logger('Dictionary')
