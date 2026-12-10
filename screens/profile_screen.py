@@ -439,7 +439,7 @@ class ProfileScreen(BaseScreen):
         app = MDApp.get_running_app()
         if app and hasattr(app, 'top_nav') and app.top_nav:
             app.top_nav.set_custom_title("Профиль")
-            app.top_nav.set_custom_back_callback(self._go_home)
+            app.top_nav.set_custom_back_callback(self.go_back)
 
         if not api.is_authenticated():
             self._go_home()
@@ -464,8 +464,18 @@ class ProfileScreen(BaseScreen):
         super().on_leave()
 
     def _go_home(self, *args):
+        self.go_back()
+
+    def go_back(self, *args):
+        app = MDApp.get_running_app()
+        if app and hasattr(app, 'top_nav') and app.top_nav:
+            app.top_nav.clear_custom_back_callback()
         if self.manager:
-            self.manager.current = 'home'
+            from state.previous_screen import previous_screen_state
+            target = previous_screen_state.get_previous() or 'home'
+            if target == self.name or not self.manager.has_screen(target):
+                target = 'home'
+            self.manager.current = target
 
     def _reset_profile_fields(self):
         """Очищает отображаемые данные профиля при выходе или удалении аккаунта."""

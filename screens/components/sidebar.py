@@ -262,7 +262,9 @@ class Sidebar(FloatLayout):
         if self.sm.current == screen_name:
             return
 
-        previous_screen_state.set_previous(self.sm.current)
+        SIDEBAR_SUBSCREENS = {'profile', 'settings', 'help', 'promo', 'feedback', 'admin'}
+        if self.sm.current not in SIDEBAR_SUBSCREENS:
+            previous_screen_state.set_previous(self.sm.current)
 
         def do_navigation(dt):
             try:
@@ -278,6 +280,13 @@ class Sidebar(FloatLayout):
             return
         self.close()
         if self.sm and self.sm.has_screen('profile'):
+            if self.sm.current == 'profile':
+                return
+
+            SIDEBAR_SUBSCREENS = {'profile', 'settings', 'help', 'promo', 'feedback'}
+            if self.sm.current not in SIDEBAR_SUBSCREENS:
+                previous_screen_state.set_previous(self.sm.current)
+
             def do_navigation(dt):
                 try:
                     self.sm.current = 'profile'

@@ -21,13 +21,9 @@ ROOT_SCREENS = {
     'metronome',
     'favorites',
     'dictionary',
-    'profile',
     'search',
-    'help',
-    'promo',
-    'feedback',
-    'admin',
 }
+
 
 # Жёсткие привязки: { 'текущий_экран': 'экран_возврата' }
 BACK_ROUTES = {
@@ -84,7 +80,14 @@ def navigate_back(screen_manager, current_screen_name: str = None) -> str:
         return current
     _last_back_timestamp = now
 
-    target = get_back_target(current, fallback='home')
+    SIDEBAR_SUBSCREENS = {'profile', 'settings', 'help', 'promo', 'feedback', 'admin'}
+    if current in SIDEBAR_SUBSCREENS:
+        from state.previous_screen import previous_screen_state
+        target = previous_screen_state.get_previous() or 'home'
+        if target == current or not screen_manager.has_screen(target):
+            target = 'home'
+    else:
+        target = get_back_target(current, fallback='home')
 
     # Сбрасываем кастомный виджет заголовка в TopNav перед уходом
     app = MDApp.get_running_app()

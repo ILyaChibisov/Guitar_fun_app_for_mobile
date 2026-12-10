@@ -95,10 +95,10 @@ class TopNavConfig:
         'profile': {
             'title': 'Профиль',
             'title_type': TITLE_TYPE_STATIC,
-            'left_button': LEFT_BUTTON_HAMBURGER,
+            'left_button': LEFT_BUTTON_BACK,
             'right_button': RIGHT_BUTTON_HOME,
-            'show_back_button': False,
-            'custom_back_callback': None,
+            'show_back_button': True,
+            'custom_back_callback': 'go_back',
             'custom_title_widget': None,
         },
 
@@ -115,12 +115,13 @@ class TopNavConfig:
         'admin': {
             'title': 'Админка',
             'title_type': TITLE_TYPE_STATIC,
-            'left_button': LEFT_BUTTON_HAMBURGER,
+            'left_button': LEFT_BUTTON_BACK,
             'right_button': RIGHT_BUTTON_HOME,
-            'show_back_button': False,
-            'custom_back_callback': None,
+            'show_back_button': True,
+            'custom_back_callback': 'go_back',
             'custom_title_widget': None,
         },
+
 
         'search': {
             'title': 'Поиск',
@@ -226,34 +227,33 @@ class TopNavConfig:
             'custom_title_widget': None,
         },
 
-            'help': {
+        'help': {
             'title': 'Справка',
             'title_type': TITLE_TYPE_STATIC,
-            'left_button': LEFT_BUTTON_HAMBURGER,
+            'left_button': LEFT_BUTTON_BACK,
             'right_button': RIGHT_BUTTON_HOME,
-            'show_back_button': False,
-            'custom_back_callback': None,
+            'show_back_button': True,
+            'custom_back_callback': 'go_back',
             'custom_title_widget': None,
         },
-
 
         'promo': {
             'title': 'Промокод',
             'title_type': TITLE_TYPE_STATIC,
-            'left_button': LEFT_BUTTON_HAMBURGER,
+            'left_button': LEFT_BUTTON_BACK,
             'right_button': RIGHT_BUTTON_HOME,
-            'show_back_button': False,
-            'custom_back_callback': None,
+            'show_back_button': True,
+            'custom_back_callback': 'go_back',
             'custom_title_widget': None,
         },
 
         'feedback': {
             'title': 'Обратная связь',
             'title_type': TITLE_TYPE_STATIC,
-            'left_button': LEFT_BUTTON_HAMBURGER,
+            'left_button': LEFT_BUTTON_BACK,
             'right_button': RIGHT_BUTTON_HOME,
-            'show_back_button': False,
-            'custom_back_callback': None,
+            'show_back_button': True,
+            'custom_back_callback': 'go_back',
             'custom_title_widget': None,
         },
 

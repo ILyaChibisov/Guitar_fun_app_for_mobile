@@ -12,13 +12,12 @@ from kivymd.uix.card import MDCard
 from kivymd.uix.textfield import MDTextField
 from kivymd.uix.button import MDRaisedButton
 from kivymd.app import MDApp
-
 from config.theme import theme
 from config.logger_config import screen_logger
 from config.layout_config import layout_config
 from screens.base_screen import BaseScreen
 from utils.notifications import notify
-
+from localization.localization import get_text
 logger = screen_logger('Feedback')
 
 try:
@@ -155,14 +154,19 @@ class FeedbackScreen(BaseScreen):
 
     def on_enter(self):
         super().on_enter()
-
-        logger.info("🚪 Вход в экран обратной связи")
         app = MDApp.get_running_app()
-        if app and hasattr(app, 'top_nav'):
-            app.top_nav.set_custom_title("Обратная связь")
-            app.top_nav.back_btn.on_release = self.go_back
+        if app and hasattr(app, 'top_nav') and app.top_nav:
+            app.top_nav.set_custom_title(get_text('feedback', 'Обратная связь'))
+            app.top_nav.set_custom_back_callback(self.go_back)
 
     def go_back(self, instance=None):
-        logger.info("🔙 Возврат на home")
+        app = MDApp.get_running_app()
+        if app and hasattr(app, 'top_nav') and app.top_nav:
+            app.top_nav.clear_custom_back_callback()
         if hasattr(self, 'manager') and self.manager:
-            self.manager.current = 'home'
+            from state.previous_screen import previous_screen_state
+            target = previous_screen_state.get_previous() or 'home'
+            if target == self.name or not self.manager.has_screen(target):
+                target = 'home'
+            self.manager.current = target
+

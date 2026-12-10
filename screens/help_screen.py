@@ -133,4 +133,8 @@ class HelpScreen(MDScreen):
         if app and hasattr(app, "top_nav") and app.top_nav:
             app.top_nav.clear_custom_back_callback()
         if self.manager:
-            self.manager.current = "home"
+            from state.previous_screen import previous_screen_state
+            target = previous_screen_state.get_previous() or "home"
+            if target == self.name or not self.manager.has_screen(target):
+                target = "home"
+            self.manager.current = target

@@ -208,7 +208,21 @@ class AdminScreen(MDScreen):
     def on_enter(self):
         super().on_enter()
         self.refresh_theme_colors()
+        app = MDApp.get_running_app()
+        if app and hasattr(app, "top_nav") and app.top_nav:
+            app.top_nav.set_custom_back_callback(self.go_back)
         logger.info("Вход в админ панель")
+
+    def go_back(self, instance=None):
+        app = MDApp.get_running_app()
+        if app and hasattr(app, "top_nav") and app.top_nav:
+            app.top_nav.clear_custom_back_callback()
+        if self.manager:
+            from state.previous_screen import previous_screen_state
+            target = previous_screen_state.get_previous() or "home"
+            if target == self.name or not self.manager.has_screen(target):
+                target = "home"
+            self.manager.current = target
 
     def on_leave(self):
         logger.info("Выход из админ панели")

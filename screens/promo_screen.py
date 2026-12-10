@@ -15,6 +15,7 @@ from kivymd.uix.label import MDLabel
 from api.client import api
 from config.layout_config import layout_config
 from config.logger_config import screen_logger
+from localization import get_text
 from promo_utils import (
     StudioPromoActionButton,
     StudioPromoInput,
@@ -270,18 +271,6 @@ class PromoScreen(BaseScreen):
 
     # ============ ЖИЗНЕННЫЙ ЦИКЛ ============
 
-    def on_enter(self):
-        super().on_enter()
-        self.update_theme_colors()
-        self._clear_status()
-
-        app = MDApp.get_running_app()
-        if app and hasattr(app, 'top_nav'):
-            app.top_nav.set_custom_title("Промокод")
-            app.top_nav.back_btn.on_release = self.go_back
-
-        Clock.schedule_once(lambda dt: setattr(self.promo_input, 'focus', True), 0.3)
-
     def on_leave(self):
         self._clear_status()
         app = MDApp.get_running_app()
@@ -292,6 +281,21 @@ class PromoScreen(BaseScreen):
                 pass
         super().on_leave()
 
+    def on_enter(self):
+        super().on_enter()
+        app = MDApp.get_running_app()
+        if app and hasattr(app, 'top_nav') and app.top_nav:
+            app.top_nav.set_custom_title(get_text('promo', 'Промокод'))
+            app.top_nav.set_custom_back_callback(self.go_back)
+
     def go_back(self, instance=None):
+        app = MDApp.get_running_app()
+        if app and hasattr(app, 'top_nav') and app.top_nav:
+            app.top_nav.clear_custom_back_callback()
         if hasattr(self, 'manager') and self.manager:
-            self.manager.current = 'home'
+            from state.previous_screen import previous_screen_state
+            target = previous_screen_state.get_previous() or 'home'
+            if target == self.name or not self.manager.has_screen(target):
+                target = 'home'
+            self.manager.current = target
+
