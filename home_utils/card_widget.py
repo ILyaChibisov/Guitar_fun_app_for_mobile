@@ -77,6 +77,7 @@ class StudioHomeGridCard(ButtonBehavior, FloatLayout):
     _textures_loaded = False
     _frame_dark = None
     _frame_light = None
+    _frame_green = None
 
     def __init__(self, section_id, title, icon_asset, on_click=None, **kwargs):
         super().__init__(**kwargs)
@@ -94,6 +95,8 @@ class StudioHomeGridCard(ButtonBehavior, FloatLayout):
 
             StudioHomeGridCard._frame_dark = _load(home_assets.FRAME_DARK_B64)
             StudioHomeGridCard._frame_light = _load(home_assets.FRAME_LIGHT_B64)
+            green_b64 = getattr(home_assets, "FRAME_GREEN_B64", None)
+            StudioHomeGridCard._frame_green = _load(green_b64) if green_b64 else StudioHomeGridCard._frame_dark
             StudioHomeGridCard._textures_loaded = True
 
         # Внутренний контейнер с отступами под боковые уши с винтами
@@ -232,8 +235,13 @@ class StudioHomeGridCard(ButtonBehavior, FloatLayout):
         if self.width <= 4 or self.height <= 4:
             return
 
-        is_light = self._current_theme == "light"
-        frame_tex = self._frame_light if is_light else self._frame_dark
+        theme_id = self._current_theme
+        if theme_id == "light":
+            frame_tex = self._frame_light
+        elif theme_id == "green":
+            frame_tex = self._frame_green
+        else:
+            frame_tex = self._frame_dark
 
         cx, cy = self.center
         sc = float(self.card_scale)
