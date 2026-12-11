@@ -724,6 +724,11 @@ class ProfileScreen(BaseScreen):
         except Exception:
             pass
 
+        try:
+            settings_state.set_authenticated(False)
+        except Exception:
+            pass
+
         app = MDApp.get_running_app()
         if app:
             if getattr(app, "sidebar", None):
@@ -731,12 +736,19 @@ class ProfileScreen(BaseScreen):
                     app.sidebar.update_user_info()
                 except Exception as e:
                     logger.debug(f"Не удалось обновить сайдбар: {e}")
+
             if app.screen_manager and app.screen_manager.has_screen("home"):
                 home = app.screen_manager.get_screen("home")
                 if hasattr(home, "_update_user_info"):
                     Clock.schedule_once(lambda dt: home._update_user_info(), 0)
                 if hasattr(home, "hide_subscription_status"):
                     Clock.schedule_once(lambda dt: home.hide_subscription_status(), 0)
+                app.screen_manager.current = "home"
+
+            # Сразу открываем модальное окно авторизации с блокировкой приложения
+            if hasattr(app, "open_profile"):
+                Clock.schedule_once(lambda dt: app.open_profile(), 0.15)
+            return
 
         self._go_home()
 
@@ -790,6 +802,11 @@ class ProfileScreen(BaseScreen):
         except Exception:
             pass
 
+        try:
+            settings_state.set_authenticated(False)
+        except Exception:
+            pass
+
         app = MDApp.get_running_app()
         if app:
             if getattr(app, "sidebar", None):
@@ -797,11 +814,17 @@ class ProfileScreen(BaseScreen):
                     app.sidebar.update_user_info()
                 except Exception as e:
                     logger.debug(f"Не удалось обновить сайдбар: {e}")
+
             if app.screen_manager and app.screen_manager.has_screen("home"):
                 home = app.screen_manager.get_screen("home")
                 if hasattr(home, "_update_user_info"):
                     Clock.schedule_once(lambda dt: home._update_user_info(), 0)
                 if hasattr(home, "hide_subscription_status"):
                     Clock.schedule_once(lambda dt: home.hide_subscription_status(), 0)
+                app.screen_manager.current = "home"
+
+            if hasattr(app, "open_profile"):
+                Clock.schedule_once(lambda dt: app.open_profile(), 0.15)
+            return
 
         self._go_home()

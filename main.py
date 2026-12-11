@@ -467,7 +467,6 @@ class GuitarFansApp(MDApp):
                 self._show_auth_modal_on_screen(current_screen)
 
     def _show_auth_modal_on_screen(self, screen):
-        # Не открываем окно авторизации, пока идёт загрузка SplashScreen
         if self.splash_screen is not None:
             Clock.schedule_once(lambda dt: self._show_auth_modal_on_screen(screen), 0.5)
             return
@@ -477,6 +476,7 @@ class GuitarFansApp(MDApp):
         if self.current_auth_modal:
             return
 
+        self.set_blocking(True)
         self.current_auth_modal = AuthModal(
             parent_screen=screen,
             on_close=self._on_auth_modal_close,
