@@ -204,6 +204,28 @@ def generate_sidebar_icon_png(icon_key, color_rgba, light_theme=False):
         d.pieslice([cx - 122, 206, cx + 122, 396], start=180, end=360, fill=W)
         d.rounded_rectangle([cx - 122, 294, cx + 122, 336], radius=18, fill=W)
 
+        # sidebar_utils/sidebar_generator.py (фрагмент в generate_sidebar_icon_png)
+
+    elif icon_key == "paywall":
+    # Студийная VIP-корона подписки с тремя вершинами и основанием
+        crown_poly = [
+            (62, 266),
+            (46, 126),
+            (132, 186),
+            (cx, 94),
+            (S - 132, 186),
+            (S - 46, 126),
+            (S - 62, 266),
+        ]
+        d.polygon(crown_poly, fill=W)
+        # Три жемчужины на вершинах короны
+        d.ellipse([28, 98, 66, 136], fill=W)
+        d.ellipse([cx - 20, 68, cx + 20, 108], fill=W)
+        d.ellipse([S - 66, 98, S - 28, 136], fill=W)
+        # Нижняя планка короны
+        d.rounded_rectangle([62, 284, S - 62, 318], radius=14, fill=W)
+
+
     elif icon_key == "settings":
         # Студийная шестерня-регулятор (8 зубцов)
         r_out = 148
@@ -276,7 +298,7 @@ def save_sidebar_assets():
         for tid in ("green", "dark", "light")
     }
 
-    icon_keys = ("profile", "settings", "help", "promo", "feedback", "admin")
+    icon_keys = ("profile", "paywall", "settings", "help", "promo", "feedback", "admin")
     theme_states = {
         "green": {
             "normal": ((188, 232, 206, 230), False),

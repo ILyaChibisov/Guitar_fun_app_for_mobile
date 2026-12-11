@@ -143,8 +143,9 @@ class Sidebar(FloatLayout):
         for icon_key, title, screen_name in (
                 ('profile', 'Профиль', 'profile'),
                 ('settings', 'Настройки', 'settings'),
-                ('help', 'Справка', 'help'),
+                ('paywall', 'Подписка', 'paywall'),
                 ('promo', 'Промокод', 'promo'),
+                ('help', 'Справка', 'help'),
                 ('feedback', 'Обратная связь', 'feedback'),
         ):
             item = self.add_menu_item(icon_key, title, screen_name)
@@ -256,13 +257,13 @@ class Sidebar(FloatLayout):
         self.close()
         if not self.sm or not self.sm.has_screen(screen_name):
             return
-        if screen_name == 'settings':
-            settings_screen = self.sm.get_screen('settings')
-            settings_screen._return_screen = self.sm.current
+        if screen_name in ('settings', 'paywall'):
+            target_screen = self.sm.get_screen(screen_name)
+            target_screen._return_screen = self.sm.current
         if self.sm.current == screen_name:
             return
 
-        SIDEBAR_SUBSCREENS = {'profile', 'settings', 'help', 'promo', 'feedback', 'admin'}
+        SIDEBAR_SUBSCREENS = {'profile', 'paywall', 'settings', 'promo', 'help', 'feedback', 'admin'}
         if self.sm.current not in SIDEBAR_SUBSCREENS:
             previous_screen_state.set_previous(self.sm.current)
 
@@ -283,7 +284,7 @@ class Sidebar(FloatLayout):
             if self.sm.current == 'profile':
                 return
 
-            SIDEBAR_SUBSCREENS = {'profile', 'settings', 'help', 'promo', 'feedback'}
+            SIDEBAR_SUBSCREENS = {'profile', 'paywall', 'settings', 'help', 'promo', 'feedback', 'admin'}
             if self.sm.current not in SIDEBAR_SUBSCREENS:
                 previous_screen_state.set_previous(self.sm.current)
 
