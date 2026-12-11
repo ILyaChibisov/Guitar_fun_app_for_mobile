@@ -42,8 +42,8 @@ def _draw_screw(draw, sx, sy, r=9, light_theme=False):
 
 
 def generate_promo_panel_png(theme="dark"):
-    """Генерирует ровную студийную рэковую панель 960x680 для экрана промокода."""
-    W, H = 960, 680
+    """Генерирует пропорциональную студийную рэковую панель 960x520."""
+    W, H = 960, 520
     light_theme = theme == "light"
     green_theme = theme == "green"
     canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
@@ -53,14 +53,13 @@ def generate_promo_panel_png(theme="dark"):
     x2, y2 = W - pad, H - pad
     radius = 32
 
-    # 1. Шлифованная металлическая плита
     plate = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     p_draw = ImageDraw.Draw(plate)
     for y in range(y1, y2 + 1):
         t = (y - y1) / max(1, (y2 - y1))
         if light_theme:
-            v = int(228 - 32 * t)
-            col = (v, v + 2, v + 4, 252)
+            v = int(234 - 32 * t)
+            col = (v, v + 2, v + 5, 254)
         else:
             if t < 0.08:
                 v = int(78 - 24 * (t / 0.08))
@@ -68,7 +67,7 @@ def generate_promo_panel_png(theme="dark"):
                 v = int(54 - 22 * ((t - 0.08) / 0.84))
             else:
                 v = int(32 - 10 * ((t - 0.92) / 0.08))
-            col = (v, v + 2, v + 4, 252)
+            col = (v, v + 2, v + 4, 254)
         p_draw.line([(x1, y), (x2, y)], fill=col)
 
     plate = _add_brushed_metal_grain(plate, x1, y1, x2, y2, strength=4)
@@ -76,41 +75,38 @@ def generate_promo_panel_png(theme="dark"):
     ImageDraw.Draw(mask).rounded_rectangle([x1, y1, x2, y2], radius=radius, fill=255)
     canvas.paste(plate, (0, 0), mask)
 
-    # 2. Двойная внешняя фаска
     bevel = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     bv_draw = ImageDraw.Draw(bevel)
     bv_draw.rounded_rectangle(
         [x1, y1, x2, y2],
         radius=radius,
-        outline=(255, 255, 255, 195 if light_theme else 90),
+        outline=(255, 255, 255, 200 if light_theme else 85),
         width=2,
     )
     bv_draw.rounded_rectangle(
         [x1 + 2, y1 + 2, x2 - 2, y2 - 2],
         radius=radius - 2,
-        outline=(0, 0, 0, 60 if light_theme else 175),
+        outline=(0, 0, 0, 55 if light_theme else 175),
         width=2,
     )
     canvas.paste(Image.alpha_composite(canvas, bevel), (0, 0), mask)
 
-    # 3. Утопленная центральная ниша без сдвинутой двойной фаски
-    bay_x1, bay_y1 = x1 + 42, y1 + 20
-    bay_x2, bay_y2 = x2 - 42, y2 - 20
+    bay_x1, bay_y1 = x1 + 42, y1 + 22
+    bay_x2, bay_y2 = x2 - 42, y2 - 22
     bay_r = 22
 
     draw = ImageDraw.Draw(canvas)
-
     bay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     b_draw = ImageDraw.Draw(bay)
     if light_theme:
-        bay_fill = (232, 236, 238, 255)
-        shadow_alpha = 110
+        bay_fill = (226, 231, 236, 255)
+        shadow_alpha = 105
     elif green_theme:
-        bay_fill = (18, 24, 22, 248)
+        bay_fill = (16, 24, 20, 250)
         shadow_alpha = 225
     else:
-        bay_fill = (14, 16, 20, 255)
-        shadow_alpha = 240
+        bay_fill = (14, 17, 22, 255)
+        shadow_alpha = 235
 
     b_draw.rounded_rectangle([bay_x1, bay_y1, bay_x2, bay_y2], radius=bay_r, fill=bay_fill)
     bay_sh = Image.new("RGBA", (W, H), (0, 0, 0, shadow_alpha))
@@ -123,7 +119,6 @@ def generate_promo_panel_png(theme="dark"):
     ImageDraw.Draw(bay_mask).rounded_rectangle([bay_x1, bay_y1, bay_x2, bay_y2], radius=bay_r, fill=255)
     canvas.paste(bay, (0, 0), bay_mask)
 
-    # 4. Четыре винта строго по центру боковых стоек
     screw_r = 9
     for sx, sy in [
         (x1 + 21, y1 + 28),
@@ -137,21 +132,21 @@ def generate_promo_panel_png(theme="dark"):
 
 
 def generate_promo_rim_overlay_png(theme="dark"):
-    """Генерирует идеально сглаженную окантовку внутренней ниши (4x SSAA -> 960x680)."""
-    W, H = 960, 680
+    """Генерирует сглаженную окантовку внутренней ниши (4x SSAA -> 960x520)."""
+    W, H = 960, 520
     SS = 4
     SW, SH = W * SS, H * SS
 
     pad = 8
     bay_x1 = (pad + 42) * SS
-    bay_y1 = (pad + 20) * SS
+    bay_y1 = (pad + 22) * SS
     bay_x2 = (W - pad - 42) * SS
-    bay_y2 = (H - pad - 20) * SS
+    bay_y2 = (H - pad - 22) * SS
     bay_r = 22 * SS
 
     if theme == "light":
         col = (20, 148, 76, 175)
-        glow_col = (20, 148, 76, 45)
+        glow_col = (20, 148, 76, 42)
     elif theme == "dark":
         col = (255, 134, 12, 165)
         glow_col = (255, 134, 12, 42)
@@ -160,8 +155,6 @@ def generate_promo_rim_overlay_png(theme="dark"):
         glow_col = (46, 235, 102, 42)
 
     layer = Image.new("RGBA", (SW, SH), (0, 0, 0, 0))
-
-    # Мягкое неоновое свечение
     glow = Image.new("RGBA", (SW, SH), (0, 0, 0, 0))
     ImageDraw.Draw(glow).rounded_rectangle(
         [bay_x1, bay_y1, bay_x2, bay_y2],
@@ -169,10 +162,7 @@ def generate_promo_rim_overlay_png(theme="dark"):
         outline=glow_col,
         width=6 * SS,
     )
-    glow = glow.filter(ImageFilter.GaussianBlur(radius=3 * SS))
-    layer.alpha_composite(glow)
-
-    # Чёткая гладкая линия строго по периметру ниши
+    layer.alpha_composite(glow.filter(ImageFilter.GaussianBlur(radius=3 * SS)))
     ImageDraw.Draw(layer).rounded_rectangle(
         [bay_x1, bay_y1, bay_x2, bay_y2],
         radius=bay_r,
@@ -184,7 +174,7 @@ def generate_promo_rim_overlay_png(theme="dark"):
 
 
 def generate_promo_input_well_png(theme="dark"):
-    """Генерирует утопленную шахту ввода 860x108 в стиле StudioSearchBar из ChordsScreen."""
+    """Генерирует утопленную шахту ввода 860x108."""
     W, H = 860, 108
     light_theme = theme == "light"
     green_theme = theme == "green"
@@ -251,6 +241,7 @@ def save_promo_assets():
     out_path = os.path.join(OUTPUT_DIR, "promo_assets.py")
     with open(out_path, "w", encoding="utf-8") as f:
         f.write('"""HD-текстуры студийной панели, окантовки и поля ввода промокода."""\n\n')
+        f.write('PANEL_RATIO = "960x520"\n')
         f.write(f'PANEL_DARK_B64 = "{to_b64(dark_img)}"\n')
         f.write(f'PANEL_GREEN_B64 = "{to_b64(green_img)}"\n')
         f.write(f'PANEL_LIGHT_B64 = "{to_b64(light_img)}"\n\n')

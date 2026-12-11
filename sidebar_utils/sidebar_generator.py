@@ -242,14 +242,43 @@ def generate_sidebar_icon_png(icon_key, color_rgba, light_theme=False):
         d.ellipse([cx - r_mid, cy - r_mid, cx + r_mid, cy + r_mid], fill=W)
         d.ellipse([cx - r_in, cy - r_in, cx + r_in, cy + r_in], fill=T)
 
+
     elif icon_key == "help":
-        # Студийное кольцо со знаком вопроса
+        # Студийное кольцо со знаком вопроса (идеально гладкие 4x SSAA контуры)
         d.ellipse([44, 44, S - 44, S - 44], fill=W)
         d.ellipse([78, 78, S - 78, S - 78], fill=T)
-        # Дуга знака вопроса
-        d.arc([cx - 56, 104, cx + 56, 206], start=190, end=45, fill=W, width=28)
-        d.rounded_rectangle([cx - 14, 186, cx + 14, 232], radius=10, fill=W)
-        d.ellipse([cx - 16, 252, cx + 16, 284], fill=W)
+        # Верхний плавный крючок знака вопроса (через концентрические круги)
+        q_cy = 152
+        r_out_q = 48
+        r_in_q = 22
+        d.ellipse([cx - r_out_q, q_cy - r_out_q, cx + r_out_q, q_cy + r_out_q], fill=W)
+        d.ellipse([cx - r_in_q, q_cy - r_in_q, cx + r_in_q, q_cy + r_in_q], fill=T)
+        # Вырезаем левый нижний сектор крючка, чтобы открыть вход
+        d.polygon([
+            (cx - 60, q_cy + 8),
+            (cx, q_cy),
+            (cx, q_cy + 60),
+            (cx - 60, q_cy + 60),
+        ], fill=T)
+
+        # Скругляем левый кончик крючка
+        cap_r = (r_out_q - r_in_q) // 2
+        cap_x = cx - (r_out_q + r_in_q) // 2
+        d.ellipse([cap_x - cap_r, q_cy + 8 - cap_r, cap_x + cap_r, q_cy + 8 + cap_r], fill=W)
+
+        # Плавный переход в вертикальную ножку
+        d.polygon([
+            (cx, q_cy + r_in_q),
+            (cx + 34, q_cy + 34),
+            (cx + 13, q_cy + 62),
+            (cx - 13, q_cy + 62),
+            (cx - 13, q_cy + 36),
+        ], fill=W)
+        d.rounded_rectangle([cx - 13, 196, cx + 13, 236], radius=13, fill=W)
+
+        # Точка знака вопроса
+        d.ellipse([cx - 15, 254, cx + 15, 284], fill=W)
+
 
     elif icon_key == "promo":
         # Студийный билет / купон со скидкой %

@@ -24,7 +24,6 @@ from promo_utils import (
 )
 from screens.base_screen import BaseScreen
 from state.settings_state import settings_state as settings_manager
-from utils.notifications import notify
 
 logger = screen_logger('Promo')
 
@@ -38,113 +37,186 @@ except ImportError:
         return None
 
 
-COLOR_SUCCESS = [0.20, 0.85, 0.42, 1.0]
-COLOR_ERROR = [0.95, 0.30, 0.30, 1.0]
+COLOR_SUCCESS = [0.22, 0.90, 0.45, 1.0]
+COLOR_ERROR = [0.95, 0.36, 0.36, 1.0]
 
 
 class PromoScreen(BaseScreen):
-    """Экран активации промокода в студийном стиле."""
+    """Экран активации промокода в студийном стиле с поддержкой тем и локализации."""
+
+    PANEL_HEIGHT = dp(248)
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.name = 'promo'
-        self.bg_image = None
+        self.bg_color_inst = None
+        self.bg_rect = None
+        self.bg_texture = None
         self._status_hide_event = None
+        self._is_checking = False
 
-        self.init_ui()
         self.load_background()
+        self.init_ui()
+
+        settings_manager.add_theme_listener(self._on_theme_changed)
+        settings_manager.add_language_listener(self._on_language_changed)
         logger.info('Экран промокода создан')
 
-    # ============ ФОН ============
+    # ============ ФОН И ТЕМЫ ============
 
     def load_background(self):
+        with self.canvas.before:
+            self.bg_color_inst = Color(0, 0, 0, 0)
+            self.bg_rect = Rectangle(pos=self.pos, size=self.size)
+        self.bind(pos=self._update_bg, size=self._update_bg)
+
         try:
             if HAS_ASSETS:
                 for name in ("background_jpg", "background", "bg", "BACKGROUND_JPG"):
                     bg_data = load_asset_as_bytes(name)
                     if bg_data:
-                        img = CoreImage(BytesIO(bg_data), ext="jpg")
-                        with self.canvas.before:
-                            Color(1, 1, 1, 1)
-                            self.bg_image = Rectangle(texture=img.texture, pos=self.pos, size=self.size)
-                        self.bind(pos=self._update_bg, size=self._update_bg)
-                        return
+                        self.bg_texture = CoreImage(BytesIO(bg_data), ext="jpg").texture
+                        break
         except Exception as e:
-            logger.error(f'Ошибка загрузки фона: {e}')
+            logger.error(f'Ошибка загрузки фона PromoScreen: {e}')
+
+        self.update_screen_background()
 
     def _update_bg(self, *args):
-        if self.bg_image:
-            self.bg_image.pos = self.pos
-            self.bg_image.size = self.size
+        if self.bg_rect:
+            self.bg_rect.pos = self.pos
+            self.bg_rect.size = self.size
+
+    def update_screen_background(self):
+        if not self.bg_color_inst or not self.bg_rect:
+            return
+        theme_id = settings_manager.theme
+        if theme_id == 'green':
+            if self.bg_texture:
+                self.bg_rect.texture = self.bg_texture
+                self.bg_color_inst.rgba = (1, 1, 1, 1)
+            else:
+                self.bg_rect.texture = None
+                self.bg_color_inst.rgba = (0.10, 0.30, 0.20, 1)
+        elif theme_id == 'dark':
+            self.bg_rect.texture = None
+            self.bg_color_inst.rgba = (0.07, 0.07, 0.07, 1)
+        else:
+            self.bg_rect.texture = None
+            self.bg_color_inst.rgba = (0.969, 0.976, 0.969, 1)
+
+    def _on_theme_changed(self, theme_id):
+        self.update_theme_colors()
+
+    def _on_language_changed(self, lang_code):
+        self.update_language()
 
     # ============ UI ============
 
     def init_ui(self):
-        content = MDBoxLayout(
+        top_offset = layout_config.get_top_padding()
+        bottom_offset = layout_config.get_bottom_nav_total_height()
+        pad_val = layout_config.get_content_padding()
+        side_pad = pad_val[0] if isinstance(pad_val, (list, tuple)) else pad_val
+
+        root_box = MDBoxLayout(
             orientation='vertical',
-            spacing=dp(14),
-            size_hint_y=None,
-            adaptive_height=True,
-            padding=[dp(4), dp(8), dp(4), dp(8)],
+            size_hint=(1, 1),
+            spacing=dp(10),
+            padding=[side_pad, top_offset + dp(10), side_pad, bottom_offset + dp(10)],
         )
 
-        self.info_card = StudioPromoPanel(height=dp(268))
+        self.info_card = StudioPromoPanel(height=self.PANEL_HEIGHT)
+        self.info_card.padding = [dp(28), dp(22), dp(28), dp(22)]
+        self.info_card.spacing = 0
+
+        # Заголовок карточки
+        self.info_card.add_widget(Widget(size_hint_y=None, height=dp(10)))
 
         self.title_label = MDLabel(
-            text="Активация промокода",
-            font_size=sp(20),
+            text=get_text("promo_card_title", "Активация промокода"),
+            font_size=sp(19),
             halign="center",
             valign="middle",
+            max_lines=1,
             size_hint_y=None,
-            height=dp(30),
+            height=dp(26),
             theme_text_color="Custom",
             bold=True,
         )
         self.info_card.add_widget(self.title_label)
 
+        # Гибкий отступ, опускающий подпись прямо к рамке ввода кода
+        self.info_card.add_widget(Widget(size_hint_y=1))
+
         self.subtitle_label = MDLabel(
-            text="Введите код для продления доступа",
+            text=get_text("promo_subtitle", "Введите код продления доступа"),
             font_size=sp(13),
             halign="center",
             valign="middle",
+            max_lines=1,
+            shorten=True,
+            shorten_from="right",
             size_hint_y=None,
-            height=dp(24),
+            height=dp(20),
             theme_text_color="Custom",
         )
         self.info_card.add_widget(self.subtitle_label)
 
+        self.info_card.add_widget(Widget(size_hint_y=None, height=dp(6)))
+
+        # Поле ввода промокода
         self.promo_input = StudioPromoInput(
-            hint_text="Например: GUITAR20",
+            hint_text=get_text("promo_hint", "Например: GUITAR20"),
             on_validate=self._activate_promo,
         )
         self.info_card.add_widget(self.promo_input)
 
-        self.status_label = MDLabel(
-            text="",
-            font_size=sp(12.5),
-            halign="center",
-            valign="middle",
-            size_hint_y=None,
-            height=dp(22),
-            theme_text_color="Custom",
-            text_color=COLOR_SUCCESS,
-            opacity=0,
-        )
-        self.info_card.add_widget(self.status_label)
+        self.info_card.add_widget(Widget(size_hint_y=None, height=dp(8)))
 
         self.activate_btn = StudioPromoActionButton(
-            text="Активировать",
+            text=get_text("promo_activate", "Активировать"),
             on_release=self._activate_promo,
         )
         self.info_card.add_widget(self.activate_btn)
 
-        content.add_widget(self.info_card)
-        content.add_widget(Widget(size_hint_y=1))
+        self.info_card.add_widget(Widget(size_hint_y=None, height=dp(4)))
 
-        self.build_ui(content_widget=content, use_scroll=True)
+        root_box.add_widget(self.info_card)
+
+        # Подсказки / статус строго ПОД карточкой
+        self.status_label = MDLabel(
+            text="",
+            font_size=sp(13),
+            bold=True,
+            halign="center",
+            valign="middle",
+            max_lines=2,
+            size_hint_y=None,
+            height=dp(24),
+            theme_text_color="Custom",
+            text_color=COLOR_SUCCESS,
+            opacity=0,
+        )
+        root_box.add_widget(self.status_label)
+
+        root_box.add_widget(Widget(size_hint_y=1))
+
+        self.add_widget(root_box)
         self.update_theme_colors()
 
+    def update_language(self):
+        if hasattr(self, 'title_label'):
+            self.title_label.text = get_text("promo_card_title", "Активация промокода")
+        if hasattr(self, 'subtitle_label'):
+            self.subtitle_label.text = get_text("promo_subtitle", "Введите код продления доступа")
+        if hasattr(self, 'promo_input'):
+            self.promo_input.hint_text = get_text("promo_hint", "Например: GUITAR20")
+        if hasattr(self, 'activate_btn') and not self._is_checking:
+            self.activate_btn.text = get_text("promo_activate", "Активировать")
+
     def update_theme_colors(self):
+        self.update_screen_background()
         pal = get_promo_theme_palette(settings_manager.theme)
         self.title_label.text_color = pal["text_primary"]
         self.subtitle_label.text_color = pal["text_secondary"]
@@ -159,20 +231,20 @@ class PromoScreen(BaseScreen):
         raw = str(err).strip() if err else ""
         low = raw.lower()
         if not raw or "not found" in low or "404" in low or "invalid" in low:
-            return "Промокод не найден"
+            return get_text("promo_err_not_found", "Промокод не найден")
         if "expired" in low:
-            return "Срок действия промокода истёк"
+            return get_text("promo_err_expired", "Срок действия промокода истёк")
         if "already" in low or "used" in low or "activated" in low:
-            return "Промокод уже использован"
+            return get_text("promo_err_used", "Промокод уже использован")
         if "limit" in low or "max" in low:
-            return "Лимит активаций исчерпан"
+            return get_text("promo_err_limit", "Лимит активаций исчерпан")
         if "unauthorized" in low or "401" in low:
-            return "Требуется авторизация"
+            return get_text("promo_err_auth", "Требуется авторизация")
         if "connection" in low or "timeout" in low or "network" in low:
-            return "Ошибка подключения к серверу"
+            return get_text("promo_err_network", "Ошибка подключения к серверу")
         return raw
 
-    # ============ INLINE-СТАТУС ============
+    # ============ СТАТУС ПОД КАРТОЧКОЙ ============
 
     def _show_status(self, text: str, color, auto_hide: float = 0.0):
         if self._status_hide_event:
@@ -181,18 +253,23 @@ class PromoScreen(BaseScreen):
 
         self.status_label.text = text
         self.status_label.text_color = color
-        Animation(opacity=1, duration=0.15).start(self.status_label)
+        Animation.cancel_all(self.status_label)
+        Animation(opacity=1, duration=0.18, t="out_quad").start(self.status_label)
 
         if auto_hide > 0:
-            self._status_hide_event = Clock.schedule_once(
-                lambda dt: Animation(opacity=0, duration=0.25).start(self.status_label),
-                auto_hide,
-            )
+            self._status_hide_event = Clock.schedule_once(lambda dt: self._hide_status_animated(), auto_hide)
+
+    def _hide_status_animated(self):
+        Animation.cancel_all(self.status_label)
+        anim_lbl = Animation(opacity=0, duration=0.22, t="out_quad")
+        anim_lbl.bind(on_complete=lambda *a: setattr(self.status_label, "text", ""))
+        anim_lbl.start(self.status_label)
 
     def _clear_status(self):
         if self._status_hide_event:
             self._status_hide_event.cancel()
             self._status_hide_event = None
+        Animation.cancel_all(self.status_label)
         self.status_label.text = ""
         self.status_label.opacity = 0
 
@@ -201,37 +278,44 @@ class PromoScreen(BaseScreen):
     def _activate_promo(self, instance=None):
         code = self.promo_input.text.strip().upper()
         if not code:
-            self._show_status("Введите промокод", COLOR_ERROR, auto_hide=2.5)
+            self._show_status(
+                get_text("promo_err_empty", "Введите промокод"),
+                COLOR_ERROR,
+                auto_hide=2.5,
+            )
             return
 
         self._clear_status()
-        self.activate_btn.text = "Проверка..."
+        self._is_checking = True
+        self.activate_btn.text = get_text("promo_checking", "Проверка...")
         self.activate_btn.disabled = True
         self.promo_input.disabled = True
 
         def on_success(res):
-            self.activate_btn.text = "Активировать"
+            self._is_checking = False
+            self.activate_btn.text = get_text("promo_activate", "Активировать")
             self.activate_btn.disabled = False
             self.promo_input.disabled = False
 
             days = res.get("days_added") if isinstance(res, dict) else None
-            msg = (res.get("message") if isinstance(res, dict) else None) or "Промокод активирован"
+            msg = (res.get("message") if isinstance(res, dict) else None) or get_text(
+                "promo_activated", "Промокод активирован"
+            )
+            days_suffix = get_text("promo_days_suffix", "дн.")
+            status_msg = f"{msg} (+{days} {days_suffix})" if days else msg
 
-            status_msg = f"{msg} (+{days} дн.)" if days else msg
             self._show_status(status_msg, COLOR_SUCCESS, auto_hide=4.0)
-
-            notify.success(status_msg)
             self.promo_input.text = ""
             self._refresh_user_and_subscription()
 
         def on_failure(req, err):
-            self.activate_btn.text = "Активировать"
+            self._is_checking = False
+            self.activate_btn.text = get_text("promo_activate", "Активировать")
             self.activate_btn.disabled = False
             self.promo_input.disabled = False
 
             err_text = self._format_promo_error(err)
             self._show_status(err_text, COLOR_ERROR, auto_hide=4.0)
-            notify.error(err_text)
 
         api.activate_promo(code, on_success=on_success, on_failure=on_failure)
 
@@ -283,6 +367,9 @@ class PromoScreen(BaseScreen):
 
     def on_enter(self):
         super().on_enter()
+        self.update_theme_colors()
+        self.update_language()
+
         app = MDApp.get_running_app()
         if app and hasattr(app, 'top_nav') and app.top_nav:
             app.top_nav.set_custom_title(get_text('promo', 'Промокод'))
@@ -292,10 +379,10 @@ class PromoScreen(BaseScreen):
         app = MDApp.get_running_app()
         if app and hasattr(app, 'top_nav') and app.top_nav:
             app.top_nav.clear_custom_back_callback()
+
         if hasattr(self, 'manager') and self.manager:
             from state.previous_screen import previous_screen_state
             target = previous_screen_state.get_previous() or 'home'
             if target == self.name or not self.manager.has_screen(target):
                 target = 'home'
             self.manager.current = target
-

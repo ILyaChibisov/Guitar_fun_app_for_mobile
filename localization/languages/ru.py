@@ -67,4 +67,20 @@ TRANSLATIONS = {
     "navigation_error": "Ошибка навигации",
     "chords_not_found": "Экран аккордов не найден", "song_not_found": "Экран песни не найден",
     "chord_not_found": "Аккорд не найден",
+
+    "promo_card_title": "Активация промокода",
+    "promo_subtitle": "Введите код для продления доступа",
+    "promo_hint": "Например: GUITAR20",
+    "promo_activate": "Активировать",
+    "promo_checking": "Проверка...",
+    "promo_activated": "Промокод активирован",
+    "promo_days_suffix": "дн.",
+    "promo_err_empty": "Введите промокод",
+    "promo_err_not_found": "Промокод не найден",
+    "promo_err_expired": "Срок действия промокода истёк",
+    "promo_err_used": "Промокод уже использован",
+    "promo_err_limit": "Лимит активаций исчерпан",
+    "promo_err_auth": "Требуется авторизация",
+    "promo_err_network": "Ошибка подключения к серверу",
+
 }

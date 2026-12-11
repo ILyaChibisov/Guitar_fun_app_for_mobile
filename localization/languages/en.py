@@ -67,4 +67,20 @@ TRANSLATIONS = {
     "navigation_error": "Navigation error",
     "chords_not_found": "Chords screen not found", "song_not_found": "Song screen not found",
     "chord_not_found": "Chord not found",
+
+    "promo_card_title": "Promo Code Activation",
+    "promo_subtitle": "Enter a code to extend your access",
+    "promo_hint": "Example: GUITAR20",
+    "promo_activate": "Activate",
+    "promo_checking": "Checking...",
+    "promo_activated": "Promo code activated",
+    "promo_days_suffix": "d.",
+    "promo_err_empty": "Enter a promo code",
+    "promo_err_not_found": "Promo code not found",
+    "promo_err_expired": "Promo code has expired",
+    "promo_err_used": "Promo code already used",
+    "promo_err_limit": "Activation limit reached",
+    "promo_err_auth": "Authorization required",
+    "promo_err_network": "Server connection error",
+
 }

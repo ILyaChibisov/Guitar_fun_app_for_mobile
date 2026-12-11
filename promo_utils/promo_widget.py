@@ -22,6 +22,8 @@ from state.settings_state import settings_state as settings_manager
 
 try:
     from data.promo import promo_assets
+    if getattr(promo_assets, "PANEL_RATIO", "") != "960x520":
+        raise ImportError("Outdated promo_assets ratio")
 except ImportError:
     from promo_utils.promo_generator import save_promo_assets
     save_promo_assets()
@@ -34,8 +36,8 @@ def get_promo_theme_palette(theme_id):
         return {
             "accent": [0.08, 0.58, 0.30, 1.0],
             "text_primary": [0.10, 0.16, 0.13, 1.0],
-            "text_secondary": [0.36, 0.44, 0.40, 0.92],
-            "hint": [0.44, 0.50, 0.47, 0.90],
+            "text_secondary": [0.32, 0.40, 0.36, 0.94],
+            "hint": [0.42, 0.48, 0.45, 0.90],
         }
     elif theme_id == "dark":
         return {
@@ -67,7 +69,7 @@ class StudioPromoPanel(MDBoxLayout):
         super().__init__(**kwargs)
         self.orientation = "vertical"
         self.size_hint = (1, None)
-        self.padding = [dp(26), dp(22), dp(26), dp(22)]
+        self.padding = [dp(28), dp(22), dp(28), dp(22)]
         self.spacing = dp(12)
 
         if StudioPromoPanel._dark_tex is None:
@@ -123,9 +125,8 @@ class StudioPromoPanel(MDBoxLayout):
             Rectangle(texture=rim_tex, pos=self.pos, size=self.size)
 
 
-
 class StudioPromoInput(FloatLayout):
-    """Утопленное рэковое поле ввода в стиле StudioSearchBar из ChordsScreen."""
+    """Утопленное рэковое поле ввода промокода."""
 
     _in_dark_tex = None
     _in_green_tex = None
@@ -134,7 +135,7 @@ class StudioPromoInput(FloatLayout):
     def __init__(self, hint_text="Например: GUITAR20", on_validate=None, **kwargs):
         super().__init__(**kwargs)
         self.size_hint = (1, None)
-        self.height = dp(52)
+        self.height = dp(50)
 
         if StudioPromoInput._in_dark_tex is None:
             StudioPromoInput._in_dark_tex = CoreImage(
@@ -240,6 +241,14 @@ class StudioPromoInput(FloatLayout):
         self.text_input.text = val
 
     @property
+    def hint_text(self):
+        return self.text_input.hint_text
+
+    @hint_text.setter
+    def hint_text(self, val):
+        self.text_input.hint_text = val
+
+    @property
     def focus(self):
         return self.text_input.focus
 
@@ -293,6 +302,7 @@ class StudioPromoInput(FloatLayout):
     def update_theme_colors(self):
         theme_id = settings_manager.theme
         pal = get_promo_theme_palette(theme_id)
+
         if theme_id == "light":
             self._well_rect.texture = self._in_light_tex
         elif theme_id == "green":
