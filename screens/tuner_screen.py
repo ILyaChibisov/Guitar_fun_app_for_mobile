@@ -5,12 +5,11 @@
 
 ЛОГИКА:
   - Кнопка Play включает/выключает микрофон (прослушивание).
-  - Нажатие на кнопку ноты:
-      1) Играет эталонный звук.
-      2) Фиксирует ноту (is_manual_mode = True) и подсвечивает кнопку.
-      3) Микрофон НЕ включается автоматически.
-  - Если микрофон включен (Play нажат) и выбрана нота — тюнер показывает отклонение строго от неё.
-  - Повторное нажатие на выбранную ноту снимает фиксацию (возврат к авто-режиму).
+  - На табло отображаются ТОЛЬКО ноты выбранного строя (как на грифе).
+  - По умолчанию (при старте, сбросе, смене строя/инструмента) показывается 1-я (самая высокая) струна.
+  - При выключении микрофона на табло остаётся последняя отображавшаяся нота.
+  - При попадании в ноту (±3 цента) соответствующая кнопка на грифе и нота на табло мигают зелёной подсветкой.
+  - Нажатие на ноту на грифе проигрывает эталонный звук с кратковременной подсветкой без фиксации.
 """
 from kivy.metrics import dp, sp
 from kivy.graphics import Color, Rectangle, Line, Triangle, RoundedRectangle
@@ -152,6 +151,7 @@ class TunerColors:
 
 
 # ============ СТРОИ ============
+# Порядок струн в списках: от самой толстой (индекс 0) к самой тонкой/высокой 1-й струне (индекс -1)
 TUNINGS = {
     'standard_6': {
         'name_key': 'tuning_standard_6', 'strings': 6,
@@ -207,24 +207,6 @@ TUNINGS = {
         'freqs': [392.00, 261.63, 329.63, 440.00],
         'note_names': ['G', 'C', 'E', 'A'],
     },
-}
-
-NOTES = {
-    'B0': 30.87, 'C1': 32.70, 'C#1': 34.65, 'D1': 36.71, 'D#1': 38.89,
-    'E1': 41.20, 'F1': 43.65, 'F#1': 46.25, 'G1': 49.00, 'G#1': 51.91,
-    'A1': 55.00, 'A#1': 58.27, 'B1': 61.74, 'C2': 65.41, 'C#2': 69.30,
-    'D2': 73.42, 'D#2': 77.78, 'E2': 82.41, 'F2': 87.31, 'F#2': 92.50,
-    'G2': 98.00, 'G#2': 103.83, 'A2': 110.00, 'A#2': 116.54, 'B2': 123.47,
-    'C3': 130.81, 'C#3': 138.59, 'D3': 146.83, 'D#3': 155.56, 'E3': 164.81,
-    'F3': 174.61, 'F#3': 185.00, 'G3': 196.00, 'G#3': 207.65, 'A3': 220.00,
-    'A#3': 233.08, 'B3': 246.94, 'C4': 261.63, 'C#4': 277.18, 'D4': 293.66,
-    'D#4': 311.13, 'E4': 329.63, 'F4': 349.23, 'F#4': 369.99, 'G4': 392.00,
-    'G#4': 415.30, 'A4': 440.00, 'A#4': 466.16, 'B4': 493.88, 'C5': 523.25,
-    'C#5': 554.37, 'D5': 587.33, 'D#5': 622.25, 'E5': 659.25, 'F5': 698.46,
-    'F#5': 739.99, 'G5': 783.99, 'G#5': 830.61, 'A5': 880.00, 'A#5': 932.33,
-    'B5': 987.77, 'C6': 1046.50, 'C#6': 1108.73, 'D6': 1174.66, 'D#6': 1244.51,
-    'E6': 1318.51, 'F6': 1396.91, 'F#6': 1479.98, 'G6': 1567.98, 'G#6': 1661.22,
-    'A6': 1760.00, 'A#6': 1864.66, 'B6': 1975.53,
 }
 
 
@@ -335,40 +317,34 @@ def detect_pitch(audio_data, sample_rate=SAMPLE_RATE, min_freq=28.0, max_freq=85
         denom = 2.0 * (2.0 * s1 - s2 - s0)
         if denom != 0:
             better_tau += (s2 - s0) / denom
-
     if better_tau <= 0:
         return 0.0
-
     freq = sample_rate / better_tau
     if min_freq <= freq <= max_freq:
         return freq
     return 0.0
 
 
-def freq_to_note(freq, tuning_note_names=None, tuning_freqs=None):
-    if freq <= 0:
-        return None, None, None
-    if tuning_note_names and tuning_freqs:
-        closest_note, closest_freq, min_diff = None, None, float('inf')
-        for i, note in enumerate(tuning_note_names):
-            if i < len(tuning_freqs):
-                diff = abs(freq - tuning_freqs[i])
-                if diff < min_diff:
-                    min_diff = diff
-                    closest_note = note
-                    closest_freq = tuning_freqs[i]
-        if min_diff < max(3, freq * 0.05) and closest_note is not None:
-            return closest_note, closest_freq, min_diff
-    closest_note, closest_freq, min_diff = None, None, float('inf')
-    for note, note_freq in NOTES.items():
-        diff = abs(freq - note_freq)
-        if diff < min_diff:
-            min_diff = diff
-            closest_note = note
-            closest_freq = note_freq
-    if min_diff < max(30, freq * 0.03) and closest_note is not None:
-        return closest_note, closest_freq, min_diff
-    return None, None, None
+def freq_to_tuning_string(freq, tuning_note_names, tuning_freqs, tuning_notes=None):
+    """
+    Возвращает ближайшую по частоте (в логарифмической шкале центов) струну
+    строго из выбранного строя. Посторонние ноты не возвращаются.
+    """
+    if freq <= 0 or not tuning_note_names or not tuning_freqs:
+        return None, None, None, -1
+    best_idx = -1
+    best_cents_dist = float('inf')
+    for i, target_f in enumerate(tuning_freqs):
+        if i >= len(tuning_note_names) or target_f <= 0:
+            continue
+        cents_dist = abs(1200.0 * math.log2(freq / target_f))
+        if cents_dist < best_cents_dist:
+            best_cents_dist = cents_dist
+            best_idx = i
+    if best_idx == -1:
+        return None, None, None, -1
+    full_note = tuning_notes[best_idx] if (tuning_notes and best_idx < len(tuning_notes)) else None
+    return tuning_note_names[best_idx], tuning_freqs[best_idx], full_note, best_idx
 
 
 def cents_deviation(freq, target_freq):
@@ -410,8 +386,6 @@ class ModernHorizontalTuner(Widget):
     def on_deviation(self, instance, value):
         clamped = max(-50.0, min(50.0, float(value)))
         Animation.cancel_all(self, 'animated_deviation')
-        # В зоне точной настройки (±3) ставим мгновенно, без анимации,
-        # чтобы стрелка не «доезжала» и не рассинхронивалась с текстом «0 цент».
         if abs(clamped) <= 3.0:
             self.animated_deviation = clamped
         else:
@@ -453,6 +427,7 @@ class ModernHorizontalTuner(Widget):
         self.canvas.clear()
         if self.width <= 0 or self.height <= 0:
             return
+
         scale_w = self.width * 0.94
         scale_x = self.x + (self.width - scale_w) / 2
         scale_y = self.center_y - dp(2)
@@ -463,33 +438,28 @@ class ModernHorizontalTuner(Widget):
         min_h = dp(14)
 
         dev = max(-50.0, min(50.0, self.animated_deviation))
-
-        # МАГНИТ: в зоне точной настройки стрелка ровно в центре,
-        # чтобы совпадала с текстом «0 цент» и центральным сегментом.
         if abs(dev) <= 3.0:
             dev = 0.0
 
-        # Шаг сегментов = 100 / (num_segments - 1) = 5 центов
         step = 100.0 / (num_segments - 1)
-
-        # Ближайший сегмент считается уже после магнита — подсветка строго одного
         nearest_idx = int(round((dev + 50.0) / step))
         nearest_idx = max(0, min(num_segments - 1, nearest_idx))
-
-        # Точная настройка: центральный сегмент И отклонение в пределах ±3
         is_tuned = (nearest_idx == num_segments // 2) and abs(dev) <= 3.0
 
         if is_tuned:
             active_rgb = (0.2, 0.95, 0.65)
         else:
             sr, sg, sb = self._get_segment_color(dev, 50)
-            active_rgb = (min(1.0, sr * 0.9 + 0.1), min(1.0, sg * 0.9 + 0.1), min(1.0, sb * 0.9 + 0.1))
-        self.indicator_color = [active_rgb[0], active_rgb[1], active_rgb[2], 1.0]
+            active_rgb = (
+                min(1.0, sr * 0.9 + 0.1),
+                min(1.0, sg * 0.9 + 0.1),
+                min(1.0, sb * 0.9 + 0.1),
+            )
 
+        self.indicator_color = [active_rgb[0], active_rgb[1], active_rgb[2], 1.0]
         is_light = (settings_manager.theme == 'light')
 
         with self.canvas:
-            # Деления -50, -25, 0, +25, +50
             ticks_indices = [(0, -50), (5, -25), (10, 0), (15, 25), (20, 50)]
             label_y = scale_y + max_h / 2 + dp(6)
             Color(1, 1, 1, 1)
@@ -513,7 +483,6 @@ class ModernHorizontalTuner(Widget):
                 r, g, b = self._get_segment_color(value, 50)
                 seg_w = max(dp(1), segment_width - gap)
 
-                # Тёмный колодец LED-ячейки
                 Color(0.05, 0.06, 0.07, 0.65 if not is_light else 0.22)
                 if seg_w > 0:
                     RoundedRectangle(
@@ -522,8 +491,6 @@ class ModernHorizontalTuner(Widget):
                         radius=[dp(4.5)],
                     )
 
-                # Мягкое затухание соседних сегментов:
-                # главный (nearest) — яркий, соседний (±1) — слабый glow, остальные — спокойные
                 if i == nearest_idx:
                     Color(r, g, b, 0.38)
                     RoundedRectangle(
@@ -547,23 +514,18 @@ class ModernHorizontalTuner(Widget):
                     alpha = 0.76
 
                 if seg_w > 0:
-                    # Основное тело LED-сегмента
                     Color(r * brightness, g * brightness, b * brightness, alpha)
                     RoundedRectangle(pos=(x, scale_y - curr_height / 2), size=(seg_w, curr_height), radius=[dp(4)])
 
-                    # Верхний студийный блик стекла LED-ячейки
-                    Color(1.0, 1.0, 1.0, 0.26 if i == nearest_idx else 0.12)
-                    RoundedRectangle(
-                        pos=(x + dp(1), scale_y + curr_height * 0.06),
-                        size=(max(dp(1), seg_w - dp(2)), curr_height * 0.38),
-                        radius=[dp(3)],
-                    )
+                Color(1.0, 1.0, 1.0, 0.26 if i == nearest_idx else 0.12)
+                RoundedRectangle(
+                    pos=(x + dp(1), scale_y + curr_height * 0.06),
+                    size=(max(dp(1), seg_w - dp(2)), curr_height * 0.38),
+                    radius=[dp(3)],
+                )
+                Color(*outline_color)
+                Line(rounded_rectangle=(x, scale_y - curr_height / 2, seg_w, curr_height, dp(4)), width=1.1)
 
-                    # Чёткая окантовка ячейки
-                    Color(*outline_color)
-                    Line(rounded_rectangle=(x, scale_y - curr_height / 2, seg_w, curr_height, dp(4)), width=1.1)
-
-            # Указатель-медиатор под шкалой
             ix = scale_x + ((dev + 50.0) / 100.0) * scale_w
             bar_bottom = scale_y - max_h / 2
             tip_y = bar_bottom - dp(8)
@@ -574,14 +536,15 @@ class ModernHorizontalTuner(Widget):
             Triangle(
                 points=[ix, tip_y + dp(3), ix - half_w - dp(4), base_y - dp(2), ix + half_w + dp(4), base_y - dp(2)]
             )
-
             Color(active_rgb[0], active_rgb[1], active_rgb[2], 1.0)
             Triangle(points=[ix, tip_y, ix - half_w, base_y, ix, base_y + dp(4)])
-
             Color(active_rgb[0] * 0.76, active_rgb[1] * 0.76, active_rgb[2] * 0.76, 1.0)
             Triangle(points=[ix, tip_y, ix + half_w, base_y, ix, base_y + dp(4)])
 
-            Color(0.95, 0.98, 0.97, 0.55) if not is_light else Color(0.15, 0.20, 0.18, 0.65)
+            if not is_light:
+                Color(0.95, 0.98, 0.97, 0.55)
+            else:
+                Color(0.15, 0.20, 0.18, 0.65)
             Line(points=[ix, tip_y, ix - half_w, base_y, ix, base_y + dp(4)], width=1.2)
             Line(points=[ix, tip_y, ix + half_w, base_y, ix, base_y + dp(4)], width=1.2)
 
@@ -604,20 +567,17 @@ class NoteButton(MDCard):
         self.on_press_callback = on_press
         self._sound = None
         self._sound_data = None
-
         self.orientation = 'vertical'
         self.size_hint = (None, None)
         self.size = (dp(44), dp(44))
         self.radius = [dp(22)] * 4
         self.elevation = 0
         self.ripple_behavior = True
-
         self.label = MDLabel(
             text=display_name, font_size=sp(15), halign="center", valign="middle",
             theme_text_color="Custom", bold=True, size_hint=(1, 1)
         )
         self.add_widget(self.label)
-
         self.bind(on_release=self._on_press)
         self.update_theme_colors()
         Clock.schedule_once(self._load_sound_from_assets, 0.1)
@@ -634,9 +594,15 @@ class NoteButton(MDCard):
         try:
             import importlib
             tuning_map = {
-                'standard_6': 'standard', 'drop_d': 'drop_d', 'open_g': 'open_g',
-                'open_d': 'open_d', 'dadgad': 'dadgad', 'half_step_down': 'half_step_down',
-                'bass_4': 'bass_4', 'bass_5': 'bass_5', 'ukulele': 'ukulele',
+                'standard_6': 'standard',
+                'drop_d': 'drop_d',
+                'open_g': 'open_g',
+                'open_d': 'open_d',
+                'dadgad': 'dadgad',
+                'half_step_down': 'half_step_down',
+                'bass_4': 'bass_4',
+                'bass_5': 'bass_5',
+                'ukulele': 'ukulele',
             }
             module_name = tuning_map.get(self.tuning_id, self.tuning_id)
             module = importlib.import_module(f"data.sounds.{module_name}")
@@ -657,18 +623,17 @@ class NoteButton(MDCard):
                 audio_data = generate_reference_note(self.frequency, 2.0, 0.5)
                 with tempfile.NamedTemporaryFile(delete=False, suffix='.wav', dir=get_temp_path()) as f:
                     tmp_path = f.name
-                    with open(tmp_path, 'wb') as fout:
-                        fout.write(b'RIFF')
-                        fout.write(struct.pack('<I', 36 + len(audio_data) * 2))
-                        fout.write(b'WAVEfmt ')
-                        fout.write(struct.pack('<IHHIIHH', 16, 1, 1, 44100, 44100 * 2, 2, 16))
-                        fout.write(b'data')
-                        fout.write(struct.pack('<I', len(audio_data) * 2))
-                        audio_data.tofile(fout)
+                with open(tmp_path, 'wb') as fout:
+                    fout.write(b'RIFF')
+                    fout.write(struct.pack('<I', 36 + len(audio_data) * 2))
+                    fout.write(b'WAVEfmt ')
+                    fout.write(struct.pack('<IHHIIHH', 16, 1, 1, 44100, 44100 * 2, 2, 16))
+                    fout.write(b'data')
+                    fout.write(struct.pack('<I', len(audio_data) * 2))
+                    audio_data.tofile(fout)
                 Clock.schedule_once(lambda dt: self._load_fallback_sound(tmp_path), 0)
             except Exception as e:
                 logger.error(f"Ошибка генерации: {e}")
-
         threading.Thread(target=generate, daemon=True).start()
 
     def _load_fallback_sound(self, path):
@@ -708,16 +673,13 @@ class NoteButton(MDCard):
         self.is_active = active
         if active:
             accent = TunerColors.get_accent(settings_manager.theme)
-            self.md_bg_color = accent[:3] + [0.8]
+            self.md_bg_color = [accent[0], accent[1], accent[2], 0.28]
             self.line_color = accent
             self.elevation = 2
             self.label.text_color = [1, 1, 1, 1]
         else:
             self.elevation = 0
             self.update_theme_colors()
-
-
-
 
 
 # ============ ОСНОВНОЙ ЭКРАН ============
@@ -742,26 +704,28 @@ class TunerScreen(BaseScreen):
         self._sounddevice_stream = None
         self._pyaudio_stream = None
         self._pyaudio = None
+        self._working_params = {}
         self._error_message = ""
+        self._hint_timer = None
         self._note_buttons = []
-
         self.current_tuning = 'standard_6'
         self.current_instrument = 'guitar'
         self.tuning_notes = TUNINGS[self.current_tuning]['notes']
         self.tuning_freqs = TUNINGS[self.current_tuning]['freqs']
         self.tuning_note_names = TUNINGS[self.current_tuning]['note_names']
-
-        # Переменные для ручного режима и сглаживания
-        self.selected_string_index = 0
-        self.is_manual_mode = False
+        # По умолчанию (и при сбросе) показывается 1-я, самая высокая струна (последний элемент)
+        self.selected_string_index = len(self.tuning_note_names) - 1
         self._smoothed_freq = 0.0
         self.target_note = self.tuning_note_names[self.selected_string_index]
         self.target_freq = self.tuning_freqs[self.selected_string_index]
-
+        # Состояние мигания зелёной подсветкой при точном попадании
+        self._blink_event = None
+        self._blink_note = None
+        self._blink_state = False
+        self._flash_event = None
         self.load_background()
         self.init_ui()
         self._set_debug_callback()
-        _audio_initialized = False
         logger.info('Экран тюнера создан')
 
     def load_background(self):
@@ -805,45 +769,36 @@ class TunerScreen(BaseScreen):
 
     def update_theme_colors(self):
         self.update_screen_background()
-        self.tuner_gauge._build_tick_textures()
-        self.tuner_gauge.update_gauge()
+        if hasattr(self, 'tuner_gauge'):
+            self.tuner_gauge._build_tick_textures()
+            self.tuner_gauge.update_gauge()
         theme_id = settings_manager.theme
         text_p = TunerColors.get_text_primary(theme_id)
         text_s = TunerColors.get_text_secondary(theme_id)
-
         if hasattr(self, 'main_tuner_card'):
             self.main_tuner_card.update_theme_colors()
-
         if hasattr(self, 'tuning_name_label'):
             self.tuning_name_label.text_color = text_s
-
         if hasattr(self, 'note_label'):
             is_tuned = abs(self.current_deviation) <= 3.0 and self.is_listening
             if is_tuned:
-                self.note_label.text_color = [0.06, 0.62, 0.34, 1.0] if theme_id == 'light' else [0.2, 0.95, 0.65, 1.0]
+                self.note_label.text_color = [0.06, 0.65, 0.32, 1] if theme_id == 'light' else [0.2, 0.95, 0.65, 1]
             else:
                 self.note_label.text_color = text_p
             self.note_label.font_size = sp(88)
-
         if hasattr(self, 'freq_label'):
             self.freq_label.text_color = TunerColors.get_accent(theme_id)
-
         if hasattr(self, 'label_low'):
             self.label_low.text_color = text_s
             self.label_high.text_color = text_s
-
         if hasattr(self, 'cents_label'):
             self.update_cents_ui()
-
         if hasattr(self, 'menu_stack'):
             self.menu_stack.update_theme_colors()
-
         if hasattr(self, '_hint_label'):
             self._hint_label.text_color = TunerColors.get_hint_color(theme_id)
-
         if hasattr(self, 'headstock_widget'):
             self.headstock_widget.set_theme(theme_id)
-
         self.update_text_outlines()
 
     def update_text_outlines(self):
@@ -877,7 +832,6 @@ class TunerScreen(BaseScreen):
     def _debug_log(self, message, level="INFO"):
         logger.debug(f"[AudioJNI] {message}")
 
-
     def _update_hint_ui(self, message, level="INFO"):
         if hasattr(self, '_hint_label') and not self._error_message:
             self._hint_label.text = message
@@ -890,7 +844,7 @@ class TunerScreen(BaseScreen):
             if hasattr(self, '_hint_label'):
                 self._hint_label.text = message
                 self._hint_label.opacity = 1
-                self._hint_label.text_color = [0.8, 0.2, 0.2, 1]
+                self._hint_label.text_color = [1.0, 0.35, 0.35, 1]
         Clock.schedule_once(lambda dt: _update(), 0)
 
     def _show_success(self, message):
@@ -899,9 +853,9 @@ class TunerScreen(BaseScreen):
                 self._hint_label.text = message
                 self._hint_label.opacity = 1
                 self._hint_label.text_color = TunerColors.get_hint_color(settings_manager.theme)
-                if hasattr(self, '_hint_timer') and self._hint_timer:
-                    Clock.unschedule(self._hint_timer)
-                self._hint_timer = Clock.schedule_once(lambda dt: self._hide_hint(), 3.0)
+            if self._hint_timer:
+                Clock.unschedule(self._hint_timer)
+            self._hint_timer = Clock.schedule_once(lambda dt: self._hide_hint(), 3.0)
         Clock.schedule_once(lambda dt: _update(), 0)
 
     def _hide_hint(self):
@@ -922,7 +876,6 @@ class TunerScreen(BaseScreen):
     def update_cents_ui(self):
         if not hasattr(self, 'cents_label'):
             return
-
         dev = self.current_deviation
         if not self.is_listening or abs(dev) <= 3.0:
             self.cents_label.text = f"0 {get_text('cents')}"
@@ -940,7 +893,92 @@ class TunerScreen(BaseScreen):
             self.cents_label.bold = True
             self.cents_label.text_color = TunerColors.get_accent(settings_manager.theme)
 
+    # ============ МИГАНИЕ И ПОДСВЕТКА КНОПОК НА ГРИФЕ И НОТЫ ============
+
+    def _apply_green_highlight(self, btn, active):
+        if not btn:
+            return
+        if active:
+            green_border = [0.20, 0.95, 0.55, 1.0]
+            btn.is_active = True
+            if hasattr(btn, 'md_bg_color'):
+                btn.md_bg_color = [0.16, 0.85, 0.48, 0.42]
+            if hasattr(btn, 'line_color'):
+                btn.line_color = green_border
+            if hasattr(btn, 'line_width'):
+                btn.line_width = 2.2
+            if hasattr(btn, 'label') and btn.label:
+                btn.label.text_color = [0.85, 1.0, 0.90, 1.0]
+        else:
+            if hasattr(btn, 'set_active'):
+                btn.set_active(False)
+            elif hasattr(btn, 'update_theme_colors'):
+                btn.is_active = False
+                btn.update_theme_colors()
+
+    def _apply_note_label_blink(self, active):
+        if not hasattr(self, 'note_label'):
+            return
+        theme_id = settings_manager.theme
+        if active:
+            self.note_label.text_color = [0.06, 0.68, 0.34, 1] if theme_id == 'light' else [0.2, 0.95, 0.65, 1]
+            self.note_label.outline_color = (0.12, 0.85, 0.48, 0.85)
+            self.note_label.outline_width = 2.5
+        else:
+            self.note_label.text_color = TunerColors.get_text_primary(theme_id)
+            self.update_text_outlines()
+
+    def _start_tuned_blink(self, full_note):
+        if self._blink_note == full_note and self._blink_event is not None:
+            return
+        self._stop_tuned_blink()
+        self._blink_note = full_note
+        self._blink_state = True
+        self._tick_tuned_blink(0)
+        self._blink_event = Clock.schedule_interval(self._tick_tuned_blink, 0.25)
+
+    def _tick_tuned_blink(self, dt):
+        if not self._blink_note:
+            return
+        # Синхронно мигают кнопка струны на грифе и нота на верхнем табло
+        if hasattr(self, 'headstock_widget'):
+            btn = self.headstock_widget.note_buttons.get(self._blink_note)
+            if btn:
+                self._apply_green_highlight(btn, self._blink_state)
+            self._apply_note_label_blink(self._blink_state)
+            self._blink_state = not self._blink_state
+
+    def _stop_tuned_blink(self):
+        if self._blink_event is not None:
+            Clock.unschedule(self._blink_event)
+            self._blink_event = None
+        prev_note = self._blink_note
+        self._blink_note = None
+        self._blink_state = False
+        if prev_note and hasattr(self, 'headstock_widget'):
+            btn = self.headstock_widget.note_buttons.get(prev_note)
+            if btn:
+                self._apply_green_highlight(btn, False)
+            self._apply_note_label_blink(False)
+
+    def _flash_headstock_note(self, full_note, duration=0.32):
+        """Кратковременно подсвечивает кнопку ноты на грифе при нажатии и сразу гасит."""
+        if not hasattr(self, 'headstock_widget'):
+            return
+        if self._flash_event is not None:
+            Clock.unschedule(self._flash_event)
+            self._flash_event = None
+        self.headstock_widget.set_active_note(full_note, pluck=True)
+
+        def _clear_flash(dt):
+            self._flash_event = None
+            if hasattr(self, 'headstock_widget') and self._blink_note != full_note:
+                self.headstock_widget.reset_active()
+
+        self._flash_event = Clock.schedule_once(_clear_flash, duration)
+
     # ============ АУДИО ============
+
     def _init_audio(self, dt=0, auto_start=False):
         if IS_ANDROID:
             try:
@@ -974,8 +1012,7 @@ class TunerScreen(BaseScreen):
                 return
             except Exception as e:
                 logger.error(f"Ошибка запроса разрешения RECORD_AUDIO: {e}")
-
-            self._audio_backend = 'none'
+                self._audio_backend = 'none'
         else:
             self._init_audio_windows()
 
@@ -992,8 +1029,6 @@ class TunerScreen(BaseScreen):
                         })
             except Exception as e:
                 logger.error(f"Ошибка опроса sounddevice: {e}")
-
-        # Запускаем PyAudio только если sounddevice не нашёл ни одного устройства
         if not all_devices and HAS_PYAUDIO:
             try:
                 p = pyaudio.PyAudio()
@@ -1015,6 +1050,7 @@ class TunerScreen(BaseScreen):
             return
 
         all_devices.sort(key=lambda d: 0 if 'realtek' in d['name'].lower() and 'mic' in d['name'].lower() else 1)
+
         for dev in all_devices:
             for fmt_name in (['float32'] if dev['library'] == 'sounddevice' else ['paInt16', 'paInt32']):
                 for rate in (44100, 48000):
@@ -1039,7 +1075,6 @@ class TunerScreen(BaseScreen):
                             s.stop()
                             s.close()
                             p.terminate()
-
                         self._working_params = {
                             'library': dev['library'], 'device_index': dev['index'],
                             'device_name': dev['name'], 'rate': rate,
@@ -1060,8 +1095,11 @@ class TunerScreen(BaseScreen):
         self._running = True
         if self._audio_backend == 'android_jni' and self._audio_recorder:
             try:
-                self._audio_recorder.start_recording(callback=self._on_audio_data,
-                                                     sample_rate=SAMPLE_RATE, chunk_size=CHUNK_SIZE)
+                self._audio_recorder.start_recording(
+                    callback=self._on_audio_data,
+                    sample_rate=SAMPLE_RATE,
+                    chunk_size=CHUNK_SIZE
+                )
             except Exception:
                 self._running = False
         elif self._audio_backend == 'sounddevice':
@@ -1111,9 +1149,11 @@ class TunerScreen(BaseScreen):
         try:
             p = pyaudio.PyAudio()
             fmt = pyaudio.paInt16 if self._working_params['fmt_name'] == 'paInt16' else pyaudio.paInt32
-            stream = p.open(format=fmt, channels=1, rate=self._working_params['rate'],
-                            input=True, input_device_index=self._working_params['device_index'],
-                            frames_per_buffer=CHUNK_SIZE, start=True)
+            stream = p.open(
+                format=fmt, channels=1, rate=self._working_params['rate'],
+                input=True, input_device_index=self._working_params['device_index'],
+                frames_per_buffer=CHUNK_SIZE, start=True
+            )
             self._pyaudio = p
             self._pyaudio_stream = stream
             while self._running:
@@ -1167,111 +1207,57 @@ class TunerScreen(BaseScreen):
     def _process_frequency(self, freq):
         if not self.is_listening:
             return
-
         if self._smoothed_freq <= 0 or abs(freq - self._smoothed_freq) > self._smoothed_freq * 0.15:
             self._smoothed_freq = freq
         else:
             self._smoothed_freq = 0.65 * self._smoothed_freq + 0.35 * freq
-
         smooth_f = self._smoothed_freq
         self.current_frequency = smooth_f
-
-        if self.is_manual_mode and self.target_freq > 0:
-            note = self.target_note
-            note_freq = self.target_freq
-            raw_cents = 1200.0 * math.log2(smooth_f / note_freq)
-            cents = max(-50.0, min(50.0, raw_cents))
-        else:
-            note, note_freq, _ = freq_to_note(smooth_f, self.tuning_note_names, self.tuning_freqs)
-            if not note:
-                return
-            cents = cents_deviation(smooth_f, note_freq)
-            self.target_note = note
-            self.target_freq = note_freq
-
+        # Определяем ближайшую струну СТРОГО из выбранного строя
+        note, note_freq, full_note, string_idx = freq_to_tuning_string(
+            smooth_f,
+            self.tuning_note_names,
+            self.tuning_freqs,
+            self.tuning_notes,
+        )
+        if not note or note_freq is None:
+            return
+        cents = cents_deviation(smooth_f, note_freq)
+        self.selected_string_index = string_idx
+        self.target_note = note
+        self.target_freq = note_freq
         self.current_deviation = cents
-
         if hasattr(self, 'tuner_gauge'):
             self.tuner_gauge.set_value(cents)
 
+        is_tuned = abs(cents) <= 3.0
         if hasattr(self, 'note_label'):
             self.note_label.text = note
-            is_tuned = abs(cents) <= 3.0
-            self.note_label.text_color = (
-                [0.2, 0.95, 0.65, 1.0]
-                if is_tuned
-                else TunerColors.get_text_primary(settings_manager.theme)
-            )
-
         if hasattr(self, 'freq_label'):
             self.freq_label.text = f"{smooth_f:.2f} Hz"
 
-        if not self.is_manual_mode and hasattr(self, 'headstock_widget'):
-            if note in self.tuning_note_names:
-                idx = self.tuning_note_names.index(note)
-                full_note = self.tuning_notes[idx]
-                self.headstock_widget.set_active_note(full_note, pluck=(abs(cents) <= 3.0))
-
+        # При попадании в ноту (±3 цента) кнопка на грифе и сама нота мигают зелёным
+        if is_tuned and full_note:
+            self._start_tuned_blink(full_note)
+        else:
+            self._stop_tuned_blink()
+            if hasattr(self, 'note_label'):
+                self.note_label.text_color = TunerColors.get_text_primary(settings_manager.theme)
         self.update_cents_ui()
 
     def on_reference_note_pressed(self, note_name, frequency):
-        already_active = (
-            hasattr(self, 'headstock_widget')
-            and any(b.note_name == note_name and b.is_active for b in self.headstock_widget.note_buttons.values())
-        )
-
-        if hasattr(self, 'headstock_widget'):
-            self.headstock_widget.reset_active()
-
-        if already_active:
-            # Возврат в авто-режим
-            self.is_manual_mode = False
-            self._smoothed_freq = 0.0
-            self.current_deviation = 0
-            if hasattr(self, 'tuner_gauge'):
-                self.tuner_gauge.set_value(0)
-            if hasattr(self, 'freq_label'):
-                self.freq_label.text = "-- Hz" if not self.is_listening else self.freq_label.text
-            if hasattr(self, 'note_label'):
-                if not self.is_listening:
-                    self.note_label.text = self.target_note
-                self.note_label.text_color = TunerColors.get_text_primary(settings_manager.theme)
-            self.update_cents_ui()
-            self._show_success("Автоматический режим")
-            return
-
-        # Фиксация выбранной ноты
-        if hasattr(self, 'headstock_widget'):
-            self.headstock_widget.set_active_note(note_name, pluck=False)
-
-        display_name = ''.join(c for c in note_name if not c.isdigit())
-        self.is_manual_mode = True
-        self._smoothed_freq = 0.0
-        self.target_note = display_name
-        self.target_freq = frequency
-        self.current_deviation = 0
-
-        if hasattr(self, 'tuner_gauge'):
-            self.tuner_gauge.set_value(0)
-        if hasattr(self, 'freq_label'):
-            self.freq_label.text = f"{frequency:.2f} Hz"
-        if hasattr(self, 'note_label'):
-            self.note_label.text = display_name
-            self.note_label.text_color = TunerColors.get_text_primary(settings_manager.theme)
-
-        self.update_cents_ui()
-
-    def _reset_note_display(self):
-        if hasattr(self, 'note_label'):
-            if self.is_listening and self.current_frequency > 0:
-                note, _, _ = freq_to_note(self.current_frequency, self.tuning_note_names, self.tuning_freqs)
-                self.note_label.text = note or "--"
-            else:
-                self.note_label.text = self.target_note
-            self.note_label.text_color = TunerColors.get_text_primary(settings_manager.theme)
-            self.update_cents_ui()
+        """
+        Нажатие на кнопку ноты на грифе:
+        проигрывает звук (в NoteButton) и кратковременно подсвечивает кнопку,
+        не фиксируя ноту и не меняя логику определения.
+        """
+        self._flash_headstock_note(note_name, duration=0.32)
 
     def _reset_note_buttons(self):
+        self._stop_tuned_blink()
+        if self._flash_event is not None:
+            Clock.unschedule(self._flash_event)
+            self._flash_event = None
         if hasattr(self, 'headstock_widget'):
             self.headstock_widget.reset_active()
 
@@ -1293,6 +1279,21 @@ class TunerScreen(BaseScreen):
                 asset_key=self._get_grif_asset_key(),
             )
 
+    def _set_first_string_default(self):
+        """Устанавливает на табло 1-ю (самую высокую) струну текущего строя."""
+        first_string_idx = len(self.tuning_note_names) - 1
+        self.selected_string_index = first_string_idx
+        self.target_note = self.tuning_note_names[first_string_idx]
+        self.target_freq = self.tuning_freqs[first_string_idx]
+        self.current_deviation = 0
+        if hasattr(self, 'tuner_gauge'):
+            self.tuner_gauge.set_value(0)
+        if hasattr(self, 'freq_label'):
+            self.freq_label.text = "-- Hz"
+        if hasattr(self, 'note_label'):
+            self.note_label.text = self.target_note
+            self.note_label.text_color = TunerColors.get_text_primary(settings_manager.theme)
+
     def _cycle_tuning(self):
         categories = {
             'guitar': ['standard_6', 'drop_d', 'open_g', 'open_d', 'dadgad', 'half_step_down'],
@@ -1302,41 +1303,23 @@ class TunerScreen(BaseScreen):
         available = categories.get(self.current_instrument, [])
         if not available:
             return
-
         try:
             current_idx = available.index(self.current_tuning)
             next_idx = (current_idx + 1) % len(available)
         except ValueError:
             next_idx = 0
-
         self.current_tuning = available[next_idx]
         t = TUNINGS[self.current_tuning]
         self.tuning_notes = t['notes']
         self.tuning_freqs = t['freqs']
         self.tuning_note_names = t['note_names']
-
-        self.is_manual_mode = False
         self._smoothed_freq = 0.0
-        self.selected_string_index = 0
-        self.target_note = self.tuning_note_names[0]
-        self.target_freq = self.tuning_freqs[0]
-        self.current_deviation = 0
-
-        if hasattr(self, 'tuner_gauge'):
-            self.tuner_gauge.set_value(0)
-        if hasattr(self, 'freq_label'):
-            self.freq_label.text = "-- Hz"
-        if hasattr(self, 'note_label'):
-            self.note_label.text = self.target_note
-            self.note_label.text_color = TunerColors.get_text_primary(settings_manager.theme)
-
+        self._set_first_string_default()
         self._rebuild_note_buttons()
         self._reset_note_buttons()
         self.update_cents_ui()
-
         if hasattr(self, 'tuning_name_label'):
             self.tuning_name_label.text = get_text(t['name_key'])
-
         self._show_success(f"Строй: {get_text(t['name_key'])}")
 
     def _on_instrument_selected(self):
@@ -1346,40 +1329,26 @@ class TunerScreen(BaseScreen):
             self.current_instrument = 'ukulele'
         else:
             self.current_instrument = 'guitar'
-
         self.menu_stack.update_instrument(self.current_instrument)
-
         categories = {
             'guitar': ['standard_6', 'drop_d', 'open_g', 'open_d', 'dadgad', 'half_step_down'],
             'bass': ['bass_4', 'bass_5'],
             'ukulele': ['ukulele']
         }
         available = categories.get(self.current_instrument, [])
-
         if self.current_tuning not in available:
             self.current_tuning = available[0]
-            t = TUNINGS[self.current_tuning]
-            self.tuning_notes = t['notes']
-            self.tuning_freqs = t['freqs']
-            self.tuning_note_names = t['note_names']
-            self.is_manual_mode = False
-            self._smoothed_freq = 0.0
-            self.target_note = self.tuning_note_names[0]
-            self.target_freq = self.tuning_freqs[0]
-            self.current_deviation = 0
-            if hasattr(self, 'tuner_gauge'):
-                self.tuner_gauge.set_value(0)
-            if hasattr(self, 'freq_label'):
-                self.freq_label.text = "-- Hz"
-            if hasattr(self, 'note_label'):
-                self.note_label.text = self.target_note
-                self.note_label.text_color = TunerColors.get_text_primary(settings_manager.theme)
-            self._rebuild_note_buttons()
-            self._reset_note_buttons()
-            self.update_cents_ui()
-            if hasattr(self, 'tuning_name_label'):
-                self.tuning_name_label.text = get_text(t['name_key'])
-
+        t = TUNINGS[self.current_tuning]
+        self.tuning_notes = t['notes']
+        self.tuning_freqs = t['freqs']
+        self.tuning_note_names = t['note_names']
+        self._smoothed_freq = 0.0
+        self._set_first_string_default()
+        self._rebuild_note_buttons()
+        self._reset_note_buttons()
+        self.update_cents_ui()
+        if hasattr(self, 'tuning_name_label'):
+            self.tuning_name_label.text = get_text(t['name_key'])
         instr_name = {'guitar': 'Гитара', 'bass': 'Бас', 'ukulele': 'Укулеле'}[self.current_instrument]
         self._show_success(f"Инструмент: {instr_name}")
 
@@ -1387,17 +1356,14 @@ class TunerScreen(BaseScreen):
         main_layout = MDBoxLayout(orientation='vertical', spacing=0)
         top_padding = layout_config.get_top_padding()
         main_layout.add_widget(Widget(size_hint_y=None, height=top_padding))
-
         nav_bottom = layout_config.get_bottom_nav_total_height()
         padding_bottom = nav_bottom + dp(6)
-
         content_container = MDBoxLayout(
             orientation='vertical',
             size_hint=(1, 1),
             padding=[dp(16), dp(8), dp(16), padding_bottom],
             spacing=dp(4),
         )
-
         # Верхняя секция: карточка dp(330) + меню dp(74) в упор (spacing=0) + подсказка dp(22) = dp(426)
         top_section = MDBoxLayout(
             orientation='vertical',
@@ -1405,10 +1371,8 @@ class TunerScreen(BaseScreen):
             height=dp(426),
             spacing=0,
         )
-
         # 1. КАРТОЧКА ТЮНЕРА — студийная металлическая консоль dp(330)
         self.main_tuner_card = StudioTunerCard()
-
         self.tuning_name_label = MDLabel(
             text=get_text(TUNINGS[self.current_tuning]['name_key']),
             font_size=sp(13), halign="center", valign="top",
@@ -1418,7 +1382,6 @@ class TunerScreen(BaseScreen):
         )
         self.main_tuner_card.add_widget(self.tuning_name_label)
         self.main_tuner_card.add_widget(Widget(size_hint_y=1))
-
         note_anchor = AnchorLayout(size_hint_y=None, height=dp(84))
         self.note_label = MDLabel(
             text=self.target_note, font_size=sp(88), bold=True,
@@ -1430,7 +1393,6 @@ class TunerScreen(BaseScreen):
         note_anchor.add_widget(self.note_label)
         self.main_tuner_card.add_widget(note_anchor)
         self.main_tuner_card.add_widget(Widget(size_hint_y=1))
-
         self.freq_label = MDLabel(
             text="-- Hz", font_size=sp(14), bold=True, halign="center",
             size_hint_y=None, height=dp(20), theme_text_color="Custom",
@@ -1438,13 +1400,11 @@ class TunerScreen(BaseScreen):
         )
         self.main_tuner_card.add_widget(self.freq_label)
         self.main_tuner_card.add_widget(Widget(size_hint_y=1))
-
         gauge_container = MDBoxLayout(orientation='vertical', size_hint_y=None, height=dp(96))
         self.tuner_gauge = ModernHorizontalTuner(size_hint_y=None, height=dp(96))
         self.tuner_gauge.bind(indicator_color=self._update_indicator_color)
         gauge_container.add_widget(self.tuner_gauge)
         self.main_tuner_card.add_widget(gauge_container)
-
         labels_box = MDBoxLayout(size_hint_y=None, height=dp(22), padding=[dp(12), 0])
         self.label_low = MDLabel(
             text=get_text("low", "LOW").upper(), font_size=sp(7.5), bold=False,
@@ -1466,7 +1426,6 @@ class TunerScreen(BaseScreen):
         labels_box.add_widget(self.label_high)
         self.main_tuner_card.add_widget(labels_box)
         top_section.add_widget(self.main_tuner_card)
-
         # 2. МЕНЮ ТЮНЕРА — в упор к верхней карточке (Play -> Reset -> Tune -> Instrument)
         self.menu_container = MDBoxLayout(orientation='vertical', size_hint=(1, None), height=dp(74))
         self.menu_stack = StudioTunerMenu(
@@ -1479,7 +1438,6 @@ class TunerScreen(BaseScreen):
         )
         self.menu_container.add_widget(self.menu_stack)
         top_section.add_widget(self.menu_container)
-
         # 3. СТРОКА ПОДСКАЗОК СРАЗУ ПОД МЕНЮ
         hint_box = MDBoxLayout(orientation='vertical', size_hint_y=None, height=dp(22), padding=[0, dp(4), 0, 0])
         self._hint_label = MDLabel(
@@ -1490,8 +1448,7 @@ class TunerScreen(BaseScreen):
         hint_box.add_widget(self._hint_label)
         top_section.add_widget(hint_box)
         content_container.add_widget(top_section)
-
-        # 4. ГРИФ ГИТАРЫ — увеличен и поднят с аккуратным отступом от bottom_nav
+        # 4. ГРИФ ГИТАРЫ
         self.headstock_widget = HeadstockWidget(
             on_note_press=self.on_reference_note_pressed,
             theme_name=settings_manager.theme,
@@ -1499,10 +1456,8 @@ class TunerScreen(BaseScreen):
         )
         self._rebuild_note_buttons()
         content_container.add_widget(self.headstock_widget)
-
         main_layout.add_widget(content_container)
         self.add_widget(main_layout)
-
         self.update_theme_colors()
         logger.info("UI тюнера построен")
 
@@ -1517,7 +1472,6 @@ class TunerScreen(BaseScreen):
                     return
                 self._show_error(get_text('audio_not_init', 'Микрофон недоступен'))
                 return
-
             self._smoothed_freq = 0.0
             self.is_listening = True
             self.menu_stack.update_state(True)
@@ -1525,10 +1479,12 @@ class TunerScreen(BaseScreen):
             self.update_cents_ui()
             self._show_success(get_text('tuner_started', 'Тюнер запущен'))
         else:
+            # При выключении на табло остаётся последняя отображавшаяся нота (self.target_note)
             self.is_listening = False
             self._smoothed_freq = 0.0
             self.menu_stack.update_state(False)
             self._stop_audio_thread()
+            self._stop_tuned_blink()
             if hasattr(self, 'tuner_gauge'):
                 self.tuner_gauge.set_value(0)
             if hasattr(self, 'freq_label'):
@@ -1538,26 +1494,14 @@ class TunerScreen(BaseScreen):
                 self.note_label.text_color = TunerColors.get_text_primary(settings_manager.theme)
             self.current_deviation = 0
             self.update_cents_ui()
-            if not self.is_manual_mode:
-                self._reset_note_buttons()
+            self._reset_note_buttons()
             self._show_success(get_text('tuner_stopped', 'Тюнер остановлен'))
 
     def reset_tuner(self, *args):
         if self.is_listening:
             self.toggle_tuner()
-        self.is_manual_mode = False
         self._smoothed_freq = 0.0
-        self.selected_string_index = 0
-        self.target_note = self.tuning_note_names[0]
-        self.target_freq = self.tuning_freqs[0]
-        if hasattr(self, 'tuner_gauge'):
-            self.tuner_gauge.set_value(0)
-        if hasattr(self, 'freq_label'):
-            self.freq_label.text = "-- Hz"
-        if hasattr(self, 'note_label'):
-            self.note_label.text = self.target_note
-            self.note_label.text_color = TunerColors.get_text_primary(settings_manager.theme)
-        self.current_deviation = 0
+        self._set_first_string_default()
         self.update_cents_ui()
         self._reset_note_buttons()
         self._clear_error()
