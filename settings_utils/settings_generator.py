@@ -229,6 +229,7 @@ def _img_to_b64(img):
 
 def save_settings_assets():
     """Генерирует и записывает панель, иконки тем и аватары (под 3 темы) в data/settings/settings_assets.py."""
+    import gc
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     out_path = os.path.join(OUTPUT_DIR, "settings_assets.py")
 
@@ -238,19 +239,23 @@ def save_settings_assets():
         img, meta = generate_settings_panel_png(tid)
         panels[tid] = _img_to_b64(img)
         meta_dict[tid] = meta
+        img.close()
 
-    theme_icons = {
-        tid: _img_to_b64(generate_theme_icon_png(tid))
-        for tid in ("green", "light", "dark")
-    }
+    theme_icons = {}
+    for tid in ("green", "light", "dark"):
+        ic = generate_theme_icon_png(tid)
+        theme_icons[tid] = _img_to_b64(ic)
+        ic.close()
 
-    avatars_by_theme = {
-        tid: {
-            name: _img_to_b64(img)
-            for name, img in build_all_avatars(out_size=256, ss=4, theme=tid).items()
-        }
-        for tid in ("dark", "green", "light")
-    }
+    avatars_by_theme = {}
+    for tid in ("dark", "green", "light"):
+        av_map = {}
+        for name, img in build_all_avatars(out_size=256, ss=2, theme=tid).items():
+            av_map[name] = _img_to_b64(img)
+            img.close()
+        avatars_by_theme[tid] = av_map
+        gc.collect()
+
 
     with open(out_path, "w", encoding="utf-8") as f:
         f.write('"""Автоматически сгенерированные HD-ассеты экрана настроек (Base64)."""\n\n')

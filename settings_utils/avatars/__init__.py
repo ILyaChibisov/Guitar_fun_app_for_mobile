@@ -12,6 +12,8 @@ from . import (
     avatar_8,
     avatar_9,
     avatar_10,
+    avatar_11,
+    avatar_12,
 )
 
 AVATAR_MODULES = [
@@ -25,6 +27,9 @@ AVATAR_MODULES = [
     avatar_8,
     avatar_9,
     avatar_10,
+    avatar_11,
+    avatar_12,
+
 ]
 
 

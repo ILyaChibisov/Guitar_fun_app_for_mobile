@@ -38,17 +38,26 @@ def _quad_bezier(p0, p1, p2, steps=28):
 
 
 def _smooth_poly(segments):
-    poly = []
+    raw = []
     for seg in segments:
-        if poly and seg:
-            poly.extend(seg[1:])
+        if raw and seg:
+            raw.extend(seg[1:])
         else:
-            poly.extend(seg)
-    return poly
+            raw.extend(seg)
+    cleaned = []
+    for pt in raw:
+        x, y = float(pt[0]), float(pt[1])
+        if not cleaned or abs(x - cleaned[-1][0]) > 0.25 or abs(y - cleaned[-1][1]) > 0.25:
+            cleaned.append((x, y))
+    if len(cleaned) > 2 and abs(cleaned[0][0] - cleaned[-1][0]) <= 0.25 and abs(cleaned[0][1] - cleaned[-1][1]) <= 0.25:
+        cleaned.pop()
+    return cleaned
 
 
 def _draw_outlined_shape(canvas, pts, fill, ink, width=12, shadow_fn=None, hi_fn=None):
-    """Рисует замкнутую фигуру по кривым Безье с внутренними тенями, бликами и ровной обводкой."""
+    """Безопасно рисует замкнутую фигуру по кривым Безье с внутренними тенями, бликами и ровной обводкой."""
+    if not pts or len(pts) < 3:
+        return
     S = canvas.width
     mask = Image.new("L", (S, S), 0)
     ImageDraw.Draw(mask).polygon(pts, fill=255)
@@ -67,7 +76,7 @@ def _draw_outlined_shape(canvas, pts, fill, ink, width=12, shadow_fn=None, hi_fn
     canvas.alpha_composite(layer_clipped)
 
     od = ImageDraw.Draw(canvas)
-    od.line(pts + [pts[0]], fill=ink, width=width, joint="curve")
+    od.line(pts + [pts[0]], fill=ink, width=max(1, int(width)))
 
 
 def draw_avatar_10(S: int) -> Image.Image:
@@ -99,6 +108,7 @@ def draw_avatar_10(S: int) -> Image.Image:
     JACKET_HI = (78, 82, 92, 255)
     JEANS = (48, 64, 82, 255)
     JEANS_SH = (32, 44, 58, 255)
+    JEANS_HI = (78, 102, 128, 255)
 
     BOOT_GRAY = (118, 122, 130, 255)
     BOOT_DARK = (38, 40, 46, 255)
@@ -113,7 +123,7 @@ def draw_avatar_10(S: int) -> Image.Image:
         [bx - 210 * k, cy + 404 * k, bx + 240 * k, cy + 448 * k],
         fill=(0, 0, 0, 75),
     )
-    sh_layer = sh_layer.filter(ImageFilter.GaussianBlur(int(12 * k)))
+    sh_layer = sh_layer.filter(ImageFilter.GaussianBlur(max(1, int(12 * k))))
     canvas.alpha_composite(sh_layer)
     d = ImageDraw.Draw(canvas)
 
@@ -138,13 +148,15 @@ def draw_avatar_10(S: int) -> Image.Image:
         hi_fn=lambda ld: ld.line([(bx - 216 * k, cy - 20 * k), (bx - 206 * k, cy + 128 * k)], fill=HAIR_GRAY, width=W_MID),
     )
 
-    # 3. Ноги в тёмно-синих джинсах и массивных серо-чёрных ботинках
+    # 3. Непрерывные ноги в тёмно-синих джинсах (плавные S-кривые без разрыва) и массивные ботинки
     legs_pts = _smooth_poly([
         [(bx - 114 * k, cy + 224 * k), (bx + 114 * k, cy + 224 * k)],
-        [(bx + 154 * k, cy + 356 * k), (bx + 76 * k, cy + 356 * k)],
+        _quad_bezier((bx + 114 * k, cy + 224 * k), (bx + 142 * k, cy + 288 * k), (bx + 154 * k, cy + 356 * k)),
+        [(bx + 76 * k, cy + 356 * k)],
         _quad_bezier((bx + 76 * k, cy + 356 * k), (bx + 36 * k, cy + 292 * k), (bx, cy + 272 * k)),
         _quad_bezier((bx, cy + 272 * k), (bx - 36 * k, cy + 292 * k), (bx - 76 * k, cy + 356 * k)),
         [(bx - 154 * k, cy + 356 * k)],
+        _quad_bezier((bx - 154 * k, cy + 356 * k), (bx - 142 * k, cy + 288 * k), (bx - 114 * k, cy + 224 * k)),
     ])
     _draw_outlined_shape(
         canvas,
@@ -153,6 +165,19 @@ def draw_avatar_10(S: int) -> Image.Image:
         ink=INK,
         width=W_OUT,
         shadow_fn=lambda ld: ld.rectangle([bx - 145 * k, cy + 224 * k, bx + 145 * k, cy + 266 * k], fill=JEANS_SH),
+    )
+
+    # Светлый блик вдоль внешних швов джинсов для чёткого непрерывного контура ног
+    d = ImageDraw.Draw(canvas)
+    d.line(
+        _quad_bezier((bx - 110 * k, cy + 246 * k), (bx - 128 * k, cy + 288 * k), (bx - 138 * k, cy + 324 * k)),
+        fill=JEANS_HI,
+        width=W_THIN,
+    )
+    d.line(
+        _quad_bezier((bx + 110 * k, cy + 246 * k), (bx + 128 * k, cy + 288 * k), (bx + 138 * k, cy + 324 * k)),
+        fill=JEANS_HI,
+        width=W_THIN,
     )
 
     # Левый массивный ботинок (смотрит влево)
@@ -206,7 +231,6 @@ def draw_avatar_10(S: int) -> Image.Image:
     ])
     _draw_outlined_shape(canvas, torso_pts, fill=JACKET, ink=INK, width=W_OUT)
     d = ImageDraw.Draw(canvas)
-    # Отвороты косухи и серебристые кнопки
     d.line([(bx - 88 * k, cy + 48 * k), (bx - 32 * k, cy + 88 * k), (bx - 56 * k, cy + 126 * k)], fill=JACKET_HI, width=W_THIN)
     d.line([(bx + 88 * k, cy + 48 * k), (bx + 32 * k, cy + 88 * k), (bx + 56 * k, cy + 126 * k)], fill=JACKET_HI, width=W_THIN)
     d.ellipse([bx - 84 * k, cy + 62 * k, bx - 68 * k, cy + 78 * k], fill=(185, 192, 204, 255), outline=INK, width=max(2, int(3 * k)))
@@ -231,14 +255,12 @@ def draw_avatar_10(S: int) -> Image.Image:
         shadow_fn=lambda ld: ld.pieslice([bx - 178 * k, cy - 96 * k, bx + 178 * k, cy + 20 * k], start=6, end=174, fill=SKIN_SH),
     )
 
-    # Окладистая тёмно-коричневая борода с усами и текстурой щетины
     beard_pts = _smooth_poly([
         [(bx - 166 * k, cy - 114 * k)],
         _quad_bezier((bx - 166 * k, cy - 114 * k), (bx - 174 * k, cy - 36 * k), (bx - 118 * k, cy + 2 * k)),
         _quad_bezier((bx - 118 * k, cy + 2 * k), (bx - 48 * k, cy + 32 * k), (bx, cy + 28 * k)),
         _quad_bezier((bx, cy + 28 * k), (bx + 48 * k, cy + 32 * k), (bx + 118 * k, cy + 2 * k)),
         _quad_bezier((bx + 118 * k, cy + 2 * k), (bx + 174 * k, cy - 36 * k), (bx + 166 * k, cy - 114 * k)),
-        # Верхний контур бороды по щекам
         _quad_bezier((bx + 166 * k, cy - 114 * k), (bx + 136 * k, cy - 64 * k), (bx + 96 * k, cy - 66 * k)),
         _quad_bezier((bx + 96 * k, cy - 66 * k), (bx + 52 * k, cy - 96 * k), (bx, cy - 96 * k)),
         _quad_bezier((bx, cy - 96 * k), (bx - 52 * k, cy - 96 * k), (bx - 96 * k, cy - 66 * k)),
@@ -256,14 +278,13 @@ def draw_avatar_10(S: int) -> Image.Image:
         ],
     )
     d = ImageDraw.Draw(canvas)
-    # Участок кожи под нижней губой и эспаньолка по центру
+
     mouth_skin = _smooth_poly([
         _quad_bezier((bx - 52 * k, cy - 62 * k), (bx, cy - 72 * k), (bx + 52 * k, cy - 62 * k)),
         _quad_bezier((bx + 52 * k, cy - 62 * k), (bx + 46 * k, cy - 12 * k), (bx, cy - 14 * k)),
         _quad_bezier((bx, cy - 14 * k), (bx - 46 * k, cy - 12 * k), (bx - 52 * k, cy - 62 * k)),
     ])
     d.polygon(mouth_skin, fill=SKIN, outline=INK)
-    # Суровый сжатый рот и треугольная бородка под губой
     d.line(_quad_bezier((bx - 32 * k, cy - 48 * k), (bx, cy - 54 * k), (bx + 32 * k, cy - 48 * k), steps=16), fill=INK, width=W_THIN)
     d.polygon(
         [(bx - 24 * k, cy - 14 * k), (bx - 14 * k, cy - 34 * k), (bx, cy - 22 * k), (bx + 14 * k, cy - 34 * k), (bx + 24 * k, cy - 14 * k)],
@@ -272,41 +293,33 @@ def draw_avatar_10(S: int) -> Image.Image:
     )
 
     # 6. Суровые нахмуренные брови, складки на переносице, тёмные глаза с красными кругами и нос
-    # Складки нахмуренного лба
     d.line(_quad_bezier((bx - 46 * k, cy - 216 * k), (bx, cy - 196 * k), (bx + 46 * k, cy - 216 * k), steps=16), fill=INK, width=W_THIN)
     d.line(_quad_bezier((bx - 26 * k, cy - 192 * k), (bx, cy - 178 * k), (bx + 26 * k, cy - 192 * k), steps=16), fill=INK, width=max(2, int(4 * k)))
-    # Глаза с красной подводкой снизу (как на референсе)
-    for ex, s_dir in [(bx - 74 * k, -1), (bx + 74 * k, 1)]:
+
+    for ex in (bx - 74 * k, bx + 74 * k):
         ey = cy - 134 * k
-        # Красные тени под глазами
         d.pieslice([ex - 42 * k, ey - 24 * k, ex + 42 * k, ey + 44 * k], start=0, end=180, fill=EYE_RED)
-        # Крупные чёрные зрачки/глаза
         d.ellipse([ex - 36 * k, ey - 32 * k, ex + 36 * k, ey + 32 * k], fill=INK)
-    # Густые нахмуренные брови сходящиеся к переносице
+
     l_brow = [(bx - 134 * k, cy - 186 * k), (bx - 24 * k, cy - 148 * k), (bx - 28 * k, cy - 128 * k), (bx - 138 * k, cy - 166 * k)]
     r_brow = [(bx + 134 * k, cy - 186 * k), (bx + 24 * k, cy - 148 * k), (bx + 28 * k, cy - 128 * k), (bx + 138 * k, cy - 166 * k)]
     d.polygon(l_brow, fill=HAIR_BLACK, outline=INK)
     d.polygon(r_brow, fill=HAIR_BLACK, outline=INK)
-    # Рельефный нос
     d.arc([bx - 18 * k, cy - 122 * k, bx + 18 * k, cy - 96 * k], start=15, end=165, fill=INK, width=W_THIN)
     d.arc([bx - 36 * k, cy - 118 * k, bx - 14 * k, cy - 100 * k], start=45, end=210, fill=INK, width=max(2, int(4 * k)))
     d.arc([bx + 14 * k, cy - 118 * k, bx + 36 * k, cy - 100 * k], start=330, end=135, fill=INK, width=max(2, int(4 * k)))
 
     # 7. Длинные прямые чёрные волосы с пробором и пепельно-русыми прядями, обрамляющие лицо
     front_hair = _smooth_poly([
-        # Пробор сверху и левый каскад прядей
         [(bx - 12 * k, cy - 344 * k)],
         _quad_bezier((bx - 12 * k, cy - 344 * k), (bx - 108 * k, cy - 354 * k), (bx - 168 * k, cy - 282 * k)),
         _quad_bezier((bx - 168 * k, cy - 282 * k), (bx - 234 * k, cy - 236 * k), (bx - 274 * k, cy - 184 * k)),
         _quad_bezier((bx - 274 * k, cy - 184 * k), (bx - 236 * k, cy - 192 * k), (bx - 216 * k, cy - 194 * k)),
         _quad_bezier((bx - 216 * k, cy - 194 * k), (bx - 246 * k, cy - 146 * k), (bx - 256 * k, cy - 98 * k)),
         _quad_bezier((bx - 256 * k, cy - 98 * k), (bx - 224 * k, cy - 118 * k), (bx - 208 * k, cy - 128 * k)),
-        # Длинная передняя прядь слева вдоль щеки
         _quad_bezier((bx - 208 * k, cy - 128 * k), (bx - 204 * k, cy - 38 * k), (bx - 174 * k, cy + 36 * k)),
         _quad_bezier((bx - 174 * k, cy + 36 * k), (bx - 146 * k, cy - 42 * k), (bx - 142 * k, cy - 134 * k)),
-        # Внутренняя дуга до центрального пробора
         _quad_bezier((bx - 142 * k, cy - 134 * k), (bx - 116 * k, cy - 228 * k), (bx - 12 * k, cy - 318 * k)),
-        # Правый каскад прядей от пробора
         _quad_bezier((bx - 12 * k, cy - 318 * k), (bx + 104 * k, cy - 234 * k), (bx + 144 * k, cy - 126 * k)),
         _quad_bezier((bx + 144 * k, cy - 126 * k), (bx + 154 * k, cy - 38 * k), (bx + 178 * k, cy + 28 * k)),
         _quad_bezier((bx + 178 * k, cy + 28 * k), (bx + 206 * k, cy - 44 * k), (bx + 208 * k, cy - 132 * k)),
@@ -318,7 +331,6 @@ def draw_avatar_10(S: int) -> Image.Image:
     ])
 
     def _hair_streaks(ld):
-        # Фирменные пепельно-русые пряди (мелирование, как на референсе)
         s1 = _smooth_poly([
             _quad_bezier((bx - 36 * k, cy - 332 * k), (bx - 118 * k, cy - 266 * k), (bx - 168 * k, cy - 164 * k)),
             _quad_bezier((bx - 168 * k, cy - 164 * k), (bx - 178 * k, cy - 74 * k), (bx - 172 * k, cy + 12 * k)),
@@ -343,18 +355,15 @@ def draw_avatar_10(S: int) -> Image.Image:
         hi_fn=_hair_streaks,
     )
 
-    # 8. Серебристо-серая электрогитара Gibson SG (симметричные два острых рога)
+    # 8. Серебристо-серая электрогитара Gibson SG
+    # Приподнята и сдвинута правее, чтобы не перекрывать колено и левую ногу
     g_layer = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    gx, gy = bx + 14 * k, cy + 162 * k
+    gx, gy = bx + 28 * k, cy + 148 * k
     sg_pts = _smooth_poly([
-        # Округлый задний край SG
         _cubic_bezier((gx - 92 * k, gy - 108 * k), (gx - 216 * k, gy - 112 * k), (gx - 216 * k, gy + 112 * k), (gx - 92 * k, gy + 108 * k)),
-        # Нижний острый рог SG
         _cubic_bezier((gx - 92 * k, gy + 108 * k), (gx + 14 * k, gy + 104 * k), (gx + 96 * k, gy + 116 * k), (gx + 136 * k, gy + 84 * k)),
         _cubic_bezier((gx + 136 * k, gy + 84 * k), (gx + 146 * k, gy + 64 * k), (gx + 112 * k, gy + 54 * k), (gx + 104 * k, gy + 28 * k)),
-        # Пятка грифа
         [(gx + 104 * k, gy - 28 * k)],
-        # Верхний острый рог SG (зеркальный нижнему)
         _cubic_bezier((gx + 104 * k, gy - 28 * k), (gx + 112 * k, gy - 54 * k), (gx + 146 * k, gy - 64 * k), (gx + 136 * k, gy - 84 * k)),
         _cubic_bezier((gx + 136 * k, gy - 84 * k), (gx + 96 * k, gy - 116 * k), (gx + 14 * k, gy - 104 * k), (gx - 92 * k, gy - 108 * k)),
     ])
@@ -368,7 +377,6 @@ def draw_avatar_10(S: int) -> Image.Image:
         hi_fn=lambda ld: ld.ellipse([gx - 192 * k, gy - 102 * k, gx + 85 * k, gy - 24 * k], fill=SG_HI),
     )
     gd = ImageDraw.Draw(g_layer)
-    # Малый чёрный пикгард SG, бридж Tune-O-Matic, 2 хамбакера и 4 ручки
     pg_pts = [
         (gx - 38 * k, gy - 44 * k),
         (gx + 102 * k, gy - 26 * k),
@@ -382,7 +390,6 @@ def draw_avatar_10(S: int) -> Image.Image:
         gd.rounded_rectangle([px - 14 * k, gy - 34 * k, px + 14 * k, gy + 34 * k], radius=int(4 * k), fill=(48, 52, 60, 255), outline=INK, width=max(2, int(4 * k)))
     for kx, ky in [(gx - 68 * k, gy + 58 * k), (gx - 34 * k, gy + 66 * k), (gx - 58 * k, gy + 84 * k), (gx - 22 * k, gy + 90 * k)]:
         gd.ellipse([kx - 8 * k, ky - 8 * k, kx + 8 * k, ky + 8 * k], fill=SG_DARK, outline=INK, width=max(2, int(3.5 * k)))
-    # Гриф, лады, чёрная голова грифа 3+3 с колками и 6 струн
     gd.rectangle([gx + 102 * k, gy - 22 * k, gx + 382 * k, gy + 22 * k], fill=(42, 40, 44, 255), outline=INK, width=W_MID)
     for fx in range(int(gx + 136 * k), int(gx + 372 * k), max(1, int(36 * k))):
         gd.line([(fx, gy - 18 * k), (fx, gy + 18 * k)], fill=(215, 220, 228, 255), width=max(2, int(4 * k)))
@@ -394,7 +401,6 @@ def draw_avatar_10(S: int) -> Image.Image:
     ]
     _draw_outlined_shape(g_layer, head_pts, fill=(92, 96, 104, 255), ink=INK, width=W_MID)
     gd = ImageDraw.Draw(g_layer)
-    # 3 колка сверху и 3 снизу
     for tx in (gx + 402 * k, gx + 430 * k, gx + 458 * k):
         gd.ellipse([tx - 8 * k, gy - 46 * k, tx + 8 * k, gy - 30 * k], fill=(166, 156, 114, 255), outline=INK, width=max(2, int(3.5 * k)))
         gd.ellipse([tx - 8 * k, gy + 30 * k, tx + 8 * k, gy + 46 * k], fill=(166, 156, 114, 255), outline=INK, width=max(2, int(3.5 * k)))
@@ -405,14 +411,11 @@ def draw_avatar_10(S: int) -> Image.Image:
 
     # 9. Руки в чёрных кожаных рукавах с серыми манжетами
     d = ImageDraw.Draw(canvas)
-    # Правая рука (над струнами)
     d.rounded_rectangle([bx - 168 * k, cy + 54 * k, bx - 104 * k, cy + 162 * k], radius=int(26 * k), fill=JACKET, outline=INK, width=W_OUT)
     d.rounded_rectangle([bx - 156 * k, cy + 136 * k, bx - 94 * k, cy + 166 * k], radius=int(10 * k), fill=JACKET_HI, outline=INK, width=W_THIN)
     d.ellipse([bx - 132 * k, cy + 152 * k, bx - 68 * k, cy + 206 * k], fill=SKIN, outline=INK, width=W_OUT)
-    # Левая рука (на грифе)
     d.rounded_rectangle([bx + 122 * k, cy + 52 * k, bx + 206 * k, cy + 108 * k], radius=int(24 * k), fill=JACKET, outline=INK, width=W_OUT)
     d.ellipse([bx + 178 * k, cy + 28 * k, bx + 242 * k, cy + 88 * k], fill=SKIN, outline=INK, width=W_OUT)
-
     return canvas
 
 
