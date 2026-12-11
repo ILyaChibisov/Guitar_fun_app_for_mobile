@@ -1234,6 +1234,39 @@ class APIClient:
 
         threading.Thread(target=worker, daemon=True).start()
 
+        # api/client.py (добавить после change_password)
+
+        def change_email(self, new_email, on_success=None, on_failure=None):
+            """Смена email"""
+            url = f"{self.config.API_BASE_URL}/users/me/email"
+            data = {"new_email": new_email}
+
+            def worker():
+                try:
+                    response = self.session.put(
+                        url, json=data,
+                        headers=self._get_headers(include_auth=True),
+                        timeout=config.CONNECTION_TIMEOUT
+                    )
+                    response.raise_for_status()
+                    result = response.json()
+                    if on_success:
+                        Clock.schedule_once(lambda dt, res=result: on_success(res), 0)
+                except requests.exceptions.HTTPError as e:
+                    err = "Ошибка смены почты"
+                    try:
+                        err = e.response.json().get("detail", err)
+                    except Exception:
+                        pass
+                    if on_failure:
+                        Clock.schedule_once(lambda dt, m=err: on_failure(None, m), 0)
+                except Exception as e:
+                    err_msg = str(e)
+                    if on_failure:
+                        Clock.schedule_once(lambda dt, m=err_msg: on_failure(None, m), 0)
+
+            threading.Thread(target=worker, daemon=True).start()
+
     def delete_account(self, on_success=None, on_failure=None):
         """Удаление аккаунта"""
         url = f"{self.config.API_BASE_URL}/users/me"

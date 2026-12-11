@@ -9,6 +9,7 @@ from kivy.graphics import Color, Line, Rectangle, RoundedRectangle
 from kivy.metrics import dp, sp
 from kivy.properties import BooleanProperty, ListProperty, StringProperty
 from kivy.uix.behaviors import ButtonBehavior
+from kivy.uix.modalview import ModalView
 from kivy.uix.textinput import TextInput
 from kivy.uix.widget import Widget
 from kivymd.uix.boxlayout import MDBoxLayout
@@ -19,7 +20,7 @@ from state.settings_state import settings_state as settings_manager
 
 try:
     from data.profile import profile_assets
-    if not hasattr(profile_assets, "PROFILE_RACK_META"):
+    if not hasattr(profile_assets, "PANEL_DARK_B64"):
         raise ImportError("Old profile_assets format")
 except ImportError:
     from profile_utils.profile_generator import save_profile_assets
@@ -38,9 +39,9 @@ def get_profile_palette(theme_id):
             "well_bg": [0.87, 0.90, 0.89, 1.0],
             "well_line": [0.42, 0.54, 0.48, 0.58],
             "well_focus": [0.08, 0.58, 0.30, 0.95],
-            "cell_bg": [0.89, 0.92, 0.91, 0.95],
-            "cell_line": [0.48, 0.58, 0.53, 0.42],
-            "divider": [0.10, 0.52, 0.28, 0.26],
+            "modal_bg": [0.93, 0.95, 0.94, 0.99],
+            "modal_line": [0.08, 0.58, 0.30, 0.55],
+            "divider": [0.10, 0.52, 0.28, 0.32],
             "hint_color": [0.45, 0.52, 0.49, 0.85],
             "danger": [0.85, 0.22, 0.22, 1.0],
             "warning": [0.90, 0.48, 0.08, 1.0],
@@ -50,13 +51,13 @@ def get_profile_palette(theme_id):
         return {
             "accent": [1.0, 0.52, 0.04, 1.0],
             "text_primary": [0.96, 0.97, 0.98, 1.0],
-            "text_secondary": [0.66, 0.70, 0.75, 0.88],
+            "text_secondary": [0.68, 0.72, 0.77, 0.88],
             "well_bg": [0.05, 0.06, 0.08, 0.96],
             "well_line": [0.30, 0.34, 0.39, 0.55],
             "well_focus": [1.0, 0.52, 0.04, 0.95],
-            "cell_bg": [0.07, 0.08, 0.11, 0.92],
-            "cell_line": [0.26, 0.30, 0.35, 0.48],
-            "divider": [1.0, 0.52, 0.04, 0.22],
+            "modal_bg": [0.09, 0.10, 0.13, 0.98],
+            "modal_line": [1.0, 0.52, 0.04, 0.55],
+            "divider": [1.0, 0.52, 0.04, 0.28],
             "hint_color": [0.50, 0.54, 0.60, 0.85],
             "danger": [0.96, 0.30, 0.30, 1.0],
             "warning": [1.0, 0.62, 0.12, 1.0],
@@ -65,13 +66,13 @@ def get_profile_palette(theme_id):
     return {
         "accent": [0.18, 0.92, 0.40, 1.0],
         "text_primary": [0.94, 0.99, 0.96, 1.0],
-        "text_secondary": [0.64, 0.80, 0.72, 0.88],
+        "text_secondary": [0.66, 0.82, 0.74, 0.88],
         "well_bg": [0.04, 0.07, 0.06, 0.96],
         "well_line": [0.20, 0.44, 0.32, 0.58],
         "well_focus": [0.18, 0.92, 0.40, 0.95],
-        "cell_bg": [0.06, 0.10, 0.08, 0.92],
-        "cell_line": [0.18, 0.38, 0.28, 0.48],
-        "divider": [0.18, 0.92, 0.40, 0.22],
+        "modal_bg": [0.07, 0.11, 0.09, 0.98],
+        "modal_line": [0.18, 0.92, 0.40, 0.55],
+        "divider": [0.18, 0.92, 0.40, 0.28],
         "hint_color": [0.46, 0.64, 0.55, 0.85],
         "danger": [0.96, 0.32, 0.32, 1.0],
         "warning": [1.0, 0.64, 0.14, 1.0],
@@ -80,16 +81,16 @@ def get_profile_palette(theme_id):
 
 
 class StudioProfileRackBox(MDBoxLayout):
-    """Отдельный рэковый модуль с металлической рамкой, 4 винтами и сглаженной HD-окантовкой."""
+    """Единая студийная рэковая панель профиля с металлической рамкой и 4 винтами."""
 
     _tex_cache = {}
 
-    def __init__(self, preset="TOP", **kwargs):
+    def __init__(self, preset="FULL", **kwargs):
         super().__init__(**kwargs)
         self.preset = preset.upper()
         self.orientation = "vertical"
-        self.padding = [dp(22), dp(12), dp(22), dp(12)]
-        self.spacing = dp(6)
+        self.padding = [dp(24), dp(18), dp(24), dp(18)]
+        self.spacing = dp(12)
 
         self._ensure_textures()
         self.bind(pos=self._redraw, size=self._redraw)
@@ -99,10 +100,14 @@ class StudioProfileRackBox(MDBoxLayout):
     def _ensure_textures(cls):
         if cls._tex_cache:
             return
-        for p in ("TOP", "MID", "BOT"):
-            for th in ("DARK", "GREEN", "LIGHT"):
-                attr = f"PANEL_{p}_{th}_B64"
-                b64_data = getattr(profile_assets, attr, None)
+        for th in ("DARK", "GREEN", "LIGHT"):
+            b64_full = getattr(profile_assets, f"PANEL_{th}_B64", None)
+            if b64_full:
+                cls._tex_cache[("FULL", th.lower())] = CoreImage(
+                    io.BytesIO(base64.b64decode(b64_full)), ext="png"
+                ).texture
+            for p in ("TOP", "MID", "BOT"):
+                b64_data = getattr(profile_assets, f"PANEL_{p}_{th}_B64", None)
                 if b64_data:
                     cls._tex_cache[(p, th.lower())] = CoreImage(
                         io.BytesIO(base64.b64decode(b64_data)), ext="png"
@@ -120,7 +125,7 @@ class StudioProfileRackBox(MDBoxLayout):
         theme_id = settings_manager.theme
         if theme_id not in ("light", "green", "dark"):
             theme_id = "dark"
-        tex = self._tex_cache.get((self.preset, theme_id))
+        tex = self._tex_cache.get((self.preset, theme_id)) or self._tex_cache.get(("FULL", theme_id))
         if not tex:
             return
 
@@ -129,16 +134,8 @@ class StudioProfileRackBox(MDBoxLayout):
             Rectangle(texture=tex, pos=self.pos, size=self.size)
 
 
-
-class StudioProfileConsole(StudioProfileRackBox):
-    """Обратная совместимость с прежним именем."""
-
-    def __init__(self, **kwargs):
-        super().__init__(preset="TOP", **kwargs)
-
-
 class StudioProfileDivider(Widget):
-    """Неоновый разделитель секций внутри рэкового блока."""
+    """Тонкий неоновый разделитель между строками данных."""
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
@@ -154,120 +151,86 @@ class StudioProfileDivider(Widget):
         r, g, b, a = pal["divider"]
         with self.canvas:
             Color(r, g, b, a)
-            Line(points=[self.x + dp(2), self.center_y, self.right - dp(2), self.center_y], width=dp(1.0))
+            Line(points=[self.x + dp(6), self.center_y, self.right - dp(6), self.center_y], width=dp(1.0))
 
 
-class StudioProfileMetaCell(MDBoxLayout):
-    """Компактная аппаратная ячейка для отображения даты / статуса в сетке 2x2."""
+class StudioProfileInfoRow(MDBoxLayout):
+    """Чистая информационная строка без фонового прямоугольника (иконка + текст)."""
 
-    def __init__(self, title_text, value_text="—", icon_name="", **kwargs):
+    def __init__(self, icon_name="account-outline", text="—", bold=False, is_accent=False, **kwargs):
         super().__init__(**kwargs)
         self.orientation = "horizontal"
-        self.size_hint = (1, 1)
-        self.padding = [dp(8), dp(4), dp(8), dp(4)]
-        self.spacing = dp(6)
-
-        with self.canvas.before:
-            self._bg_col = Color(0.06, 0.09, 0.08, 0.92)
-            self._bg_rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(9)])
-        with self.canvas.after:
-            self._line_col = Color(0.25, 0.35, 0.30, 0.45)
-            self._line = Line(
-                rounded_rectangle=(self.x, self.y, self.width, self.height, dp(9)),
-                width=dp(1.0),
-            )
-        self.bind(pos=self._sync_bg, size=self._sync_bg)
+        self.size_hint = (1, None)
+        self.height = dp(28)
+        self.padding = [dp(8), 0, dp(8), 0]
+        self.spacing = dp(9)
+        self._is_accent = is_accent
 
         self.icon_w = MDIcon(
             icon=icon_name,
-            font_size=sp(16),
-            halign="center",
-            valign="middle",
+            font_size=sp(17),
             size_hint=(None, 1),
             width=dp(20),
+            halign="center",
+            valign="middle",
             theme_text_color="Custom",
         )
-        text_col = MDBoxLayout(orientation="vertical", size_hint=(1, 1), spacing=dp(1))
         self.title_lbl = MDLabel(
-            text=title_text,
-            font_size=sp(10),
-            valign="bottom",
-            size_hint_y=0.45,
+            text=text,
+            font_size=sp(13),
+            bold=bold,
+            max_lines=1,
+            valign="middle",
+            size_hint=(1, 1),
             shorten=True,
             shorten_from="right",
             theme_text_color="Custom",
         )
-        self.value_lbl = MDLabel(
-            text=value_text,
-            font_size=sp(11),
-            bold=True,
-            valign="top",
-            size_hint_y=0.55,
-            shorten=True,
-            shorten_from="right",
-            theme_text_color="Custom",
-        )
-        text_col.add_widget(self.title_lbl)
-        text_col.add_widget(self.value_lbl)
 
         self.add_widget(self.icon_w)
-        self.add_widget(text_col)
+        self.add_widget(self.title_lbl)
         self.update_theme_colors()
 
-    def _sync_bg(self, *args):
-        self._bg_rect.pos = self.pos
-        self._bg_rect.size = self.size
-        self._line.rounded_rectangle = (self.x, self.y, self.width, self.height, dp(9))
-
-    def set_value(self, text, value_color=None):
-        self.value_lbl.text = text
-        if value_color is not None:
-            self.value_lbl.text_color = value_color
-        else:
-            pal = get_profile_palette(settings_manager.theme)
-            self.value_lbl.text_color = pal["text_primary"]
-
-    def set_title(self, text):
-        self.title_lbl.text = text
+    def set_accent(self, is_accent: bool):
+        self._is_accent = is_accent
+        self.update_theme_colors()
 
     def update_theme_colors(self):
         pal = get_profile_palette(settings_manager.theme)
-        self._bg_col.rgba = pal["cell_bg"]
-        self._line_col.rgba = pal["cell_line"]
         self.icon_w.text_color = pal["accent"]
-        self.title_lbl.text_color = pal["text_secondary"]
-        self.value_lbl.text_color = pal["text_primary"]
+        self.title_lbl.text_color = pal["accent"] if self._is_accent else pal["text_primary"]
 
 
 class StudioProfileInputWell(MDBoxLayout):
-    """Утопленный аппаратный слот ввода с вертикальной центровкой текста."""
+    """Утопленный аппаратный слот ввода для модальных окон профиля."""
 
     def __init__(self, icon_name, hint_text="", password=False, **kwargs):
         super().__init__(**kwargs)
         self.orientation = "horizontal"
-        self.size_hint = (1, 1)
-        self.padding = [dp(7), 0, dp(5), 0]
-        self.spacing = dp(5)
+        self.size_hint = (1, None)
+        self.height = dp(46)
+        self.padding = [dp(10), 0, dp(8), 0]
+        self.spacing = dp(8)
         self._is_password = password
 
         with self.canvas.before:
             self._bg_col = Color(0.05, 0.08, 0.07, 0.96)
-            self._bg_rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(9)])
+            self._bg_rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(10)])
         with self.canvas.after:
             self._line_col = Color(0.25, 0.40, 0.34, 0.55)
             self._line = Line(
-                rounded_rectangle=(self.x, self.y, self.width, self.height, dp(9)),
-                width=dp(1.05),
+                rounded_rectangle=(self.x, self.y, self.width, self.height, dp(10)),
+                width=dp(1.1),
             )
         self.bind(pos=self._sync_bg, size=self._sync_bg)
 
         self.icon_w = MDIcon(
             icon=icon_name,
-            font_size=sp(15),
+            font_size=sp(18),
             halign="center",
             valign="middle",
             size_hint=(None, 1),
-            width=dp(18),
+            width=dp(22),
             theme_text_color="Custom",
         )
 
@@ -275,11 +238,11 @@ class StudioProfileInputWell(MDBoxLayout):
             hint_text=hint_text,
             password=password,
             multiline=False,
-            font_size=sp(11.5),
+            font_size=sp(14),
             background_normal="",
             background_active="",
             background_color=[0, 0, 0, 0],
-            padding=[dp(1), dp(6), dp(1), dp(6)],
+            padding=[dp(2), dp(10), dp(2), dp(10)],
             size_hint=(1, 1),
             write_tab=False,
         )
@@ -294,12 +257,12 @@ class StudioProfileInputWell(MDBoxLayout):
 
     def _center_input_padding(self, instance, h):
         v_pad = max(dp(2), (h - instance.line_height) * 0.5)
-        instance.padding = [dp(1), v_pad, dp(1), v_pad]
+        instance.padding = [dp(2), v_pad, dp(2), v_pad]
 
     def _sync_bg(self, *args):
         self._bg_rect.pos = self.pos
         self._bg_rect.size = self.size
-        self._line.rounded_rectangle = (self.x, self.y, self.width, self.height, dp(9))
+        self._line.rounded_rectangle = (self.x, self.y, self.width, self.height, dp(10))
 
     def _on_focus(self, instance, focused):
         pal = get_profile_palette(settings_manager.theme)
@@ -335,10 +298,10 @@ class _EyeToggleButton(ButtonBehavior, MDBoxLayout):
         super().__init__(**kwargs)
         self.on_toggle = on_toggle
         self.size_hint = (None, 1)
-        self.width = dp(20)
+        self.width = dp(24)
         self.icon_w = MDIcon(
             icon="eye-off-outline",
-            font_size=sp(14),
+            font_size=sp(17),
             halign="center",
             valign="middle",
             theme_text_color="Custom",
@@ -351,29 +314,53 @@ class _EyeToggleButton(ButtonBehavior, MDBoxLayout):
 
 
 class StudioProfileHardwareButton(ButtonBehavior, Widget):
-    """Аппаратная клавиша в стиле рэковой консоли с неоновой подсветкой."""
+    """Аппаратная металлическая клавиша с иконкой, текстом (по центру или слева) и стрелкой справа."""
 
     text = StringProperty("")
     icon_name = StringProperty("")
     variant = StringProperty("accent")
+    align = StringProperty("center")
+    show_arrow = BooleanProperty(False)
     is_pressed = BooleanProperty(False)
     accent_color = ListProperty([0.18, 0.92, 0.40, 1.0])
 
-    def __init__(self, text="", icon_name="", variant="accent", on_release=None, **kwargs):
+    def __init__(self, text="", icon_name="", variant="accent", align="center",
+                 show_arrow=False, on_release=None, **kwargs):
         super().__init__(**kwargs)
         self.text = text
         self.icon_name = icon_name
         self.variant = variant
+        self.align = align
+        self.show_arrow = show_arrow
         self._on_release_cb = on_release
-        self.size_hint = (1, 1)
+        self.size_hint = (1, None)
+        self.height = kwargs.get("height", dp(40))
+        self._icon_w = MDIcon(
+            icon=icon_name or "circle-small",
+            font_size=sp(18),
+            halign="center",
+            valign="middle",
+            size=(dp(20), dp(20)),
+            opacity=1.0 if icon_name else 0.0,
+            theme_text_color="Custom",
+        )
+        self.add_widget(self._icon_w)
         self.bind(
             pos=self._redraw,
             size=self._redraw,
             text=self._redraw,
+            icon_name=self._on_icon_changed,
+            align=self._redraw,
+            show_arrow=self._redraw,
             is_pressed=self._redraw,
             accent_color=self._redraw,
         )
         self.update_theme_colors()
+
+    def _on_icon_changed(self, instance, val):
+        self._icon_w.icon = val or "circle-small"
+        self._icon_w.opacity = 1.0 if val else 0.0
+        self._redraw()
 
     def on_press(self):
         Clock.unschedule(self._reset_press)
@@ -398,15 +385,17 @@ class StudioProfileHardwareButton(ButtonBehavior, Widget):
         self._redraw()
 
     def _redraw(self, *args):
-        self.canvas.clear()
+        self.canvas.before.clear()
         if self.width <= 6 or self.height <= 6:
             return
+
         is_light = settings_manager.theme == "light"
         c = list(self.accent_color)
         r, g, b = float(c[0]), float(c[1]), float(c[2])
         lit = self.variant in ("accent", "danger")
+
         kx, ky, kw, kh = _draw_crisp_hardware_key(
-            self.canvas,
+            self.canvas.before,
             self.x,
             self.y,
             self.width,
@@ -419,24 +408,163 @@ class StudioProfileHardwareButton(ButtonBehavior, Widget):
             b=b,
             lit_rim=lit,
         )
+
         if self.variant == "danger":
             txt_col = (0.82, 0.16, 0.16, 1.0) if is_light else (1.0, 0.46, 0.46, 1.0)
+            ico_col = txt_col
         elif self.variant == "neutral":
-            txt_col = (0.24, 0.30, 0.27, 0.92) if is_light else (0.82, 0.86, 0.90, 0.90)
+            txt_col = (0.14, 0.20, 0.17, 0.96) if is_light else (0.92, 0.94, 0.96, 0.95)
+            pal = get_profile_palette(settings_manager.theme)
+            ico_col = pal["accent"]
         else:
             txt_col = (
                 (0.06, 0.48, 0.24, 1.0)
                 if is_light
                 else (min(1.0, r + 0.26), min(1.0, g + 0.26), min(1.0, b + 0.26), 1.0)
             )
-        lbl = CoreLabel(text=self.text, font_size=sp(11.5), bold=True, color=txt_col)
+            ico_col = txt_col
+
+        self._icon_w.text_color = ico_col
+        self._icon_w.icon_color = ico_col
+
+        lbl = CoreLabel(text=self.text, font_size=sp(13.5), bold=True, color=txt_col)
         lbl.refresh()
         tex = lbl.texture
+        has_icon = bool(self.icon_name)
+        ico_w = dp(20) if has_icon else 0
+        gap = dp(8) if has_icon else 0
+
         if tex:
-            with self.canvas:
+            if self.align == "left":
+                start_x = kx + dp(12)
+            else:
+                total_w = ico_w + gap + tex.width
+                start_x = kx + (kw - total_w) * 0.5
+
+            if has_icon:
+                self._icon_w.pos = (round(start_x), round(ky + (kh - self._icon_w.height) * 0.5))
+
+            with self.canvas.before:
                 Color(1, 1, 1, 1)
                 Rectangle(
                     texture=tex,
-                    pos=(round(kx + (kw - tex.width) * 0.5), round(ky + (kh - tex.height) * 0.5)),
+                    pos=(round(start_x + ico_w + gap), round(ky + (kh - tex.height) * 0.5)),
                     size=tex.size,
                 )
+
+        if self.show_arrow:
+            arrow_col = (
+                (0.82, 0.16, 0.16, 0.85) if self.variant == "danger"
+                else ((0.30, 0.38, 0.34, 0.85) if is_light else (0.72, 0.76, 0.80, 0.85))
+            )
+            arr_lbl = CoreLabel(text="›", font_size=sp(19), bold=True, color=arrow_col)
+            arr_lbl.refresh()
+            arr_tex = arr_lbl.texture
+            if arr_tex:
+                with self.canvas.before:
+                    Color(1, 1, 1, 1)
+                    Rectangle(
+                        texture=arr_tex,
+                        pos=(round(kx + kw - dp(18)), round(ky + (kh - arr_tex.height) * 0.5 + dp(1))),
+                        size=arr_tex.size,
+                    )
+
+
+class StudioProfileModal(ModalView):
+    """Модальное окно профиля в едином стиле тем GuitarFans (green, dark, light)."""
+
+    def __init__(self, title_text, icon_name="cog-outline", body_widgets=None,
+                 confirm_text="Сохранить", cancel_text="Отмена",
+                 is_danger=False, on_confirm=None, **kwargs):
+        super().__init__(**kwargs)
+        self.size_hint = (0.90, None)
+        self.background = ""
+        self.background_color = [0, 0, 0, 0]
+        self.overlay_color = [0, 0, 0, 0.68]
+        self.auto_dismiss = True
+        self._on_confirm = on_confirm
+        pal = get_profile_palette(settings_manager.theme)
+        accent_col = pal["danger"] if is_danger else pal["accent"]
+
+        card = MDBoxLayout(
+            orientation="vertical",
+            size_hint=(1, None),
+            adaptive_height=True,
+            padding=[dp(18), dp(18), dp(18), dp(16)],
+            spacing=dp(12),
+        )
+        with card.canvas.before:
+            self._bg_col = Color(*pal["modal_bg"])
+            self._bg_rect = RoundedRectangle(pos=card.pos, size=card.size, radius=[dp(18)])
+        with card.canvas.after:
+            r, g, b, _ = accent_col
+            self._line_col = Color(r, g, b, 0.65)
+            self._line = Line(
+                rounded_rectangle=(card.x, card.y, card.width, card.height, dp(18)),
+                width=dp(1.3),
+            )
+        card.bind(
+            pos=lambda inst, v: (
+                setattr(self._bg_rect, "pos", v),
+                setattr(self._line, "rounded_rectangle", (inst.x, inst.y, inst.width, inst.height, dp(18))),
+            ),
+            size=lambda inst, v: (
+                setattr(self._bg_rect, "size", v),
+                setattr(self._line, "rounded_rectangle", (inst.x, inst.y, inst.width, inst.height, dp(18))),
+            ),
+        )
+
+        # Заголовок модалки
+        title_row = MDBoxLayout(orientation="horizontal", size_hint=(1, None), height=dp(26), spacing=dp(8))
+        ico = MDIcon(
+            icon=icon_name,
+            font_size=sp(20),
+            size_hint=(None, 1),
+            width=dp(24),
+            valign="middle",
+            theme_text_color="Custom",
+            text_color=accent_col,
+        )
+        lbl = MDLabel(
+            text=title_text,
+            font_size=sp(16),
+            bold=True,
+            valign="middle",
+            size_hint=(1, 1),
+            theme_text_color="Custom",
+            text_color=pal["text_primary"],
+        )
+        title_row.add_widget(ico)
+        title_row.add_widget(lbl)
+        card.add_widget(title_row)
+
+        # Содержимое
+        for w in (body_widgets or []):
+            card.add_widget(w)
+
+        # Нижние кнопки Отмена / Подтвердить
+        btn_row = MDBoxLayout(orientation="horizontal", size_hint=(1, None), height=dp(42), spacing=dp(10))
+        cancel_btn = StudioProfileHardwareButton(
+            text=cancel_text,
+            variant="neutral",
+            size_hint=(0.46, None),
+            height=dp(42),
+            on_release=self.dismiss,
+        )
+        self.confirm_btn = StudioProfileHardwareButton(
+            text=confirm_text,
+            variant="danger" if is_danger else "accent",
+            size_hint=(0.54, None),
+            height=dp(42),
+            on_release=self._handle_confirm,
+        )
+        btn_row.add_widget(cancel_btn)
+        btn_row.add_widget(self.confirm_btn)
+        card.add_widget(btn_row)
+
+        card.bind(minimum_height=lambda inst, h: setattr(self, "height", h))
+        self.add_widget(card)
+
+    def _handle_confirm(self):
+        if self._on_confirm:
+            self._on_confirm(self)
