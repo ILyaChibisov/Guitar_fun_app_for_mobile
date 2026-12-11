@@ -1,6 +1,7 @@
 # screens/profile_screen.py
 """
 Экран профиля пользователя в единой студийной рэковой консоли GuitarFans.
+Адаптирован под Windows и Android (размер рамки как в HelpScreen).
 """
 
 import logging
@@ -9,6 +10,7 @@ from io import BytesIO
 
 from kivy.clock import Clock
 from kivy.core.image import Image as CoreImage
+from kivy.core.window import Window
 from kivy.graphics import Color, Rectangle
 from kivy.metrics import dp, sp
 from kivy.uix.anchorlayout import AnchorLayout
@@ -32,7 +34,6 @@ from profile_utils.profile_widget import (
 from screens.base_screen import BaseScreen
 from state.settings_state import settings_state
 from state.subscription_state import subscription_state
-from utils.notifications import notify
 
 try:
     from data import load_asset_as_bytes
@@ -60,7 +61,7 @@ def _fmt_date(iso_str, with_time=False, default="—"):
 
 
 class ProfileScreen(BaseScreen):
-    """Единая студийная панель профиля пользователя."""
+    """Единая студийная панель профиля пользователя на всю рабочую область."""
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
@@ -141,7 +142,7 @@ class ProfileScreen(BaseScreen):
             self.avatar_img.texture = tex
 
     # ==========================================================
-    # СБОРКА ИНТЕРФЕЙСА (ОДНА ЕДИНАЯ ПАНЕЛЬ)
+    # СБОРКА ИНТЕРФЕЙСА (НА ВСЮ ВЫСОТУ КАК HELPSCREEN)
     # ==========================================================
     def _build_screen(self):
         top_offset = layout_config.get_top_padding()
@@ -152,24 +153,23 @@ class ProfileScreen(BaseScreen):
         root_box = MDBoxLayout(
             orientation="vertical",
             size_hint=(1, 1),
-            padding=[side_pad, top_offset + dp(8), side_pad, bot_offset + dp(8)],
             spacing=0,
+            padding=[side_pad, top_offset + dp(8), side_pad, bot_offset + dp(10)],
         )
 
-        # Единая студийная рэковая панель
-        self.console = StudioProfileRackBox(preset="FULL", size_hint=(1, None))
-        self.console.padding = [dp(22), dp(16), dp(22), dp(16)]
+        self.console = StudioProfileRackBox(preset="FULL", size_hint=(1, 1))
         self.console.spacing = dp(8)
 
-        # --- СЕКЦИЯ 1: АВАТАР ПО ЦЕНТРУ + ИКОНКА СТАТУСА В ПРАВОМ ВЕРХНЕМ УГЛУ + НИК ---
-        avatar_block = MDBoxLayout(
+        # --- СЕКЦИЯ 1: АВАТАР ПО ЦЕНТРУ + КОРОНА В ПРАВОМ ВЕРХНЕМ УГЛУ + НИК ---
+        self.avatar_block = MDBoxLayout(
             orientation="vertical",
             size_hint=(1, None),
-            height=dp(96),
-            spacing=dp(2),
+            adaptive_height=True,
+            spacing=dp(6),
+            padding=[dp(4), dp(4), dp(4), 0],
         )
 
-        header_area = FloatLayout(size_hint=(1, None), height=dp(72))
+        self.header_area = FloatLayout(size_hint=(1, None), height=dp(76))
 
         self.avatar_frame = AnchorLayout(
             anchor_x="center",
@@ -179,65 +179,68 @@ class ProfileScreen(BaseScreen):
         )
         self.avatar_img = Image(
             size_hint=(None, None),
-            size=(dp(72), dp(72)),
+            size=(dp(74), dp(74)),
             allow_stretch=True,
             keep_ratio=True,
         )
         self.avatar_frame.add_widget(self.avatar_img)
-        header_area.add_widget(self.avatar_frame)
+        self.header_area.add_widget(self.avatar_frame)
 
-        # Чистая цветная иконка статуса в правом верхнем углу без круглой обводки
+        # Иконка статуса в правом верхнем углу с аккуратным отступом от рамки
         self.status_icon = MDIcon(
             icon="account-outline",
-            font_size=sp(13),
+            font_size=sp(18),
             adaptive_size=True,
-            pos_hint={"right": 0.99, "top": 0.98},
+            pos_hint={"right": 0.98, "top": 0.96},
             theme_text_color="Custom",
         )
-        header_area.add_widget(self.status_icon)
+        self.header_area.add_widget(self.status_icon)
 
-        avatar_block.add_widget(header_area)
+        self.avatar_block.add_widget(self.header_area)
 
-        # Никнейм строго по центру под кругом аватара
         self.username_lbl = MDLabel(
             text="Загрузка...",
-            font_size=sp(17),
+            font_size=sp(17.5),
             bold=True,
             max_lines=1,
             halign="center",
             valign="middle",
             size_hint=(1, None),
-            height=dp(22),
+            height=dp(24),
             shorten=True,
             shorten_from="right",
             theme_text_color="Custom",
         )
-        avatar_block.add_widget(self.username_lbl)
-        self.console.add_widget(avatar_block)
+        self.avatar_block.add_widget(self.username_lbl)
+        self.console.add_widget(self.avatar_block)
 
-        # Отступ от ника до данных
-        self.console.add_widget(Widget(size_hint_y=None, height=dp(12)))
+        # Небольшой отступ перед строками данных
+        self.console.add_widget(Widget(size_hint_y=None, height=dp(6)))
 
         # --- СЕКЦИЯ 2: 3 ЧИСТЫЕ СТРОКИ ДАННЫХ ---
         self.info_rows_box = MDBoxLayout(
             orientation="vertical",
             size_hint=(1, None),
             adaptive_height=True,
-            spacing=dp(2),
+            spacing=dp(4),
+            padding=[dp(4), 0, dp(4), 0],
         )
         self.email_row = StudioProfileInfoRow(
             icon_name="email-outline",
             text="—",
+            height=dp(26),
         )
         self.reg_row = StudioProfileInfoRow(
             icon_name="calendar-check-outline",
             text="Зарегистрирован(а): —",
+            height=dp(26),
         )
         self.exp_row = StudioProfileInfoRow(
             icon_name="crown-outline",
             text="Статус: —",
             bold=True,
             is_accent=True,
+            height=dp(26),
         )
 
         for item in (self.email_row, self.reg_row, self.exp_row):
@@ -245,8 +248,8 @@ class ProfileScreen(BaseScreen):
 
         self.console.add_widget(self.info_rows_box)
 
-        # Отступ после данных перед кнопками
-        self.console.add_widget(Widget(size_hint_y=None, height=dp(12)))
+        # Гибкая распорка: прижимает блок кнопок к низу рамки на любом экране
+        self.console.add_widget(Widget(size_hint_y=1))
 
         # --- СЕКЦИЯ 3: КНОПКА ПРОДЛЕНИЯ ПОДПИСКИ ---
         self.sub_action_btn = StudioProfileHardwareButton(
@@ -260,7 +263,7 @@ class ProfileScreen(BaseScreen):
         )
         self.console.add_widget(self.sub_action_btn)
 
-        # --- СЕКЦИЯ 4: АППАРАТНЫЕ КНОПКИ УПРАВЛЕНИЯ АККАУНТОМ ---
+        # --- СЕКЦИЯ 4: КНОПКИ УПРАВЛЕНИЯ АККАУНТОМ ---
         self.menu_box = MDBoxLayout(
             orientation="vertical",
             size_hint=(1, None),
@@ -268,9 +271,9 @@ class ProfileScreen(BaseScreen):
             spacing=dp(7),
         )
         menu_items = [
-            ("Поменять логин", "account-edit-outline", "neutral", self._open_change_login_modal),
-            ("Поменять почту", "email-edit-outline", "neutral", self._open_change_email_modal),
-            ("Поменять пароль", "lock-reset", "neutral", self._open_change_password_modal),
+            ("Сменить логин", "account-edit-outline", "neutral", self._open_change_login_modal),
+            ("Сменить почту", "email-edit-outline", "neutral", self._open_change_email_modal),
+            ("Сменить пароль", "lock-reset", "neutral", self._open_change_password_modal),
             ("Выйти из аккаунта", "logout", "neutral", self._open_logout_modal),
             ("Удалить аккаунт", "delete-forever-outline", "danger", self._open_delete_account_modal),
         ]
@@ -288,16 +291,7 @@ class ProfileScreen(BaseScreen):
 
         self.console.add_widget(self.menu_box)
 
-        # Точный расчёт высоты единой панели
-        info_h = dp(28) * 3 + dp(2) * 2
-        menu_h = dp(44) * 5 + dp(7) * 4
-        self.console.height = (
-            dp(16) + dp(96) + dp(8) + dp(12) + dp(8) + info_h + dp(8) + dp(12) + dp(8)
-            + dp(46) + dp(8) + menu_h + dp(16)
-        )
-
         root_box.add_widget(self.console)
-        root_box.add_widget(Widget(size_hint_y=1))
         self.add_widget(root_box)
 
         self._apply_theme_colors()
@@ -492,41 +486,46 @@ class ProfileScreen(BaseScreen):
             self.exp_row.set_accent(False)
 
     # ==========================================================
-    # МОДАЛЬНЫЕ ОКНА ПОД ТЕКУЩУЮ ТЕМУ
+    # МОДАЛЬНЫЕ ОКНА ПОД ТЕКУЩУЮ ТЕМУ (С ВСТРОЕННЫМ СТАТУСОМ)
     # ==========================================================
     def _close_modal(self):
         if self._active_modal:
             self._active_modal.dismiss()
             self._active_modal = None
 
-    # 1. ПОМЕНЯТЬ ЛОГИН
+    # 1. СМЕНИТЬ ЛОГИН
     def _open_change_login_modal(self):
         self._close_modal()
-        login_well = StudioProfileInputWell(icon_name="account-edit-outline", hint_text="Введите новый логин")
+        login_well = StudioProfileInputWell(
+            icon_name="account-edit-outline",
+            hint_text="Введите новый логин",
+            on_validate=lambda inst: _submit(self._active_modal) if self._active_modal else None,
+        )
 
         def _submit(modal):
+            modal.clear_status()
             new_username = login_well.text.strip()
             if len(new_username) < 3:
-                notify.warning("Логин должен содержать минимум 3 символа")
+                modal.show_status("Логин должен содержать минимум 3 символа", is_error=True)
                 return
             if len(new_username) > 20:
-                notify.warning("Логин должен быть не длиннее 20 символов")
+                modal.show_status("Логин должен быть не длиннее 20 символов", is_error=True)
                 return
 
             current_name = (api.user_data or {}).get("username")
             if current_name and new_username == current_name:
-                notify.info("Этот логин уже установлен")
+                modal.show_status("Этот логин уже установлен", is_error=True)
                 return
 
             modal.confirm_btn.disabled = True
             api.change_username(
                 new_username=new_username,
                 on_success=lambda data: self._on_login_updated(modal, data, new_username),
-                on_failure=lambda req, err: self._on_modal_error(modal, err, "Не удалось изменить логин"),
+                on_failure=lambda req, err: self._on_modal_error(modal, err, "Не удалось сменить логин"),
             )
 
         self._active_modal = StudioProfileModal(
-            title_text="Поменять логин",
+            title_text="Сменить логин",
             icon_name="account-edit-outline",
             body_widgets=[login_well],
             confirm_text="Сохранить",
@@ -535,9 +534,6 @@ class ProfileScreen(BaseScreen):
         self._active_modal.open()
 
     def _on_login_updated(self, modal, data, fallback_name):
-        modal.dismiss()
-        self._active_modal = None
-
         updated = data if isinstance(data, dict) else {"username": fallback_name}
         if "username" not in updated:
             updated["username"] = fallback_name
@@ -548,40 +544,44 @@ class ProfileScreen(BaseScreen):
         app = MDApp.get_running_app()
         if app and getattr(app, "sidebar", None):
             try:
-                app.sidebar.update_user_info(
-                    username=api.user_data.get("username"),
-                    is_authenticated=True,
-                )
-            except Exception:
-                pass
+                app.sidebar.update_user_info()
+            except Exception as e:
+                logger.debug(f"Не удалось обновить сайдбар: {e}")
 
-        notify.success("Логин успешно изменён")
+        modal.cancel_btn.disabled = True
+        modal.show_status("Логин успешно изменён", is_error=False, auto_close_after=1.0)
+        self._active_modal = None
 
-    # 2. ПОМЕНЯТЬ ПОЧТУ
+    # 2. СМЕНИТЬ ПОЧТУ
     def _open_change_email_modal(self):
         self._close_modal()
-        email_well = StudioProfileInputWell(icon_name="email-edit-outline", hint_text="Введите новый email")
+        email_well = StudioProfileInputWell(
+            icon_name="email-edit-outline",
+            hint_text="Введите новый email",
+            on_validate=lambda inst: _submit(self._active_modal) if self._active_modal else None,
+        )
 
         def _submit(modal):
+            modal.clear_status()
             new_email = email_well.text.strip().lower()
             if "@" not in new_email or "." not in new_email.split("@")[-1]:
-                notify.warning("Введите корректный адрес электронной почты")
+                modal.show_status("Введите корректный адрес электронной почты", is_error=True)
                 return
 
             current_email = (api.user_data or {}).get("email", "").lower()
             if current_email and new_email == current_email:
-                notify.info("Эта почта уже привязана к аккаунту")
+                modal.show_status("Эта почта уже привязана к аккаунту", is_error=True)
                 return
 
             modal.confirm_btn.disabled = True
             api.change_email(
                 new_email=new_email,
                 on_success=lambda data: self._on_email_updated(modal, data, new_email),
-                on_failure=lambda req, err: self._on_modal_error(modal, err, "Не удалось изменить почту"),
+                on_failure=lambda req, err: self._on_modal_error(modal, err, "Не удалось сменить почту"),
             )
 
         self._active_modal = StudioProfileModal(
-            title_text="Поменять почту",
+            title_text="Сменить почту",
             icon_name="email-edit-outline",
             body_widgets=[email_well],
             confirm_text="Сохранить",
@@ -590,9 +590,6 @@ class ProfileScreen(BaseScreen):
         self._active_modal.open()
 
     def _on_email_updated(self, modal, data, fallback_email):
-        modal.dismiss()
-        self._active_modal = None
-
         updated = data if isinstance(data, dict) else {"email": fallback_email}
         if "email" not in updated:
             updated["email"] = fallback_email
@@ -600,26 +597,47 @@ class ProfileScreen(BaseScreen):
         api.user_data = {**(api.user_data or {}), **updated}
         self._apply_user_dict(api.user_data)
 
-        notify.success("Почта успешно обновлена")
+        modal.cancel_btn.disabled = True
+        modal.show_status("Почта успешно обновлена", is_error=False, auto_close_after=1.0)
+        self._active_modal = None
 
-    # 3. ПОМЕНЯТЬ ПАРОЛЬ
+    # 3. СМЕНИТЬ ПАРОЛЬ (С ПОВТОРОМ НОВОГО ПАРОЛЯ)
     def _open_change_password_modal(self):
         self._close_modal()
-        old_well = StudioProfileInputWell(icon_name="lock-outline", hint_text="Старый пароль", password=True)
-        new_well = StudioProfileInputWell(icon_name="lock-reset", hint_text="Новый пароль", password=True)
+        old_well = StudioProfileInputWell(
+            icon_name="lock-outline",
+            hint_text="Старый пароль",
+            password=True,
+        )
+        new_well = StudioProfileInputWell(
+            icon_name="lock-reset",
+            hint_text="Новый пароль",
+            password=True,
+        )
+        confirm_well = StudioProfileInputWell(
+            icon_name="lock-check-outline",
+            hint_text="Повторите новый пароль",
+            password=True,
+            on_validate=lambda inst: _submit(self._active_modal) if self._active_modal else None,
+        )
 
         def _submit(modal):
+            modal.clear_status()
             old_p = old_well.text.strip()
             new_p = new_well.text.strip()
+            confirm_p = confirm_well.text.strip()
 
-            if not old_p or not new_p:
-                notify.warning("Заполните оба поля пароля")
+            if not old_p or not new_p or not confirm_p:
+                modal.show_status("Заполните все поля пароля", is_error=True)
                 return
             if len(new_p) < 6:
-                notify.warning("Новый пароль должен быть не короче 6 символов")
+                modal.show_status("Новый пароль должен быть не короче 6 символов", is_error=True)
                 return
             if old_p == new_p:
-                notify.warning("Новый пароль должен отличаться от старого")
+                modal.show_status("Новый пароль должен отличаться от старого", is_error=True)
+                return
+            if new_p != confirm_p:
+                modal.show_status("Новые пароли не совпадают", is_error=True)
                 return
 
             modal.confirm_btn.disabled = True
@@ -627,31 +645,45 @@ class ProfileScreen(BaseScreen):
                 old_password=old_p,
                 new_password=new_p,
                 on_success=lambda data: self._on_password_changed(modal),
-                on_failure=lambda req, err: self._on_modal_error(modal, err, "Не удалось изменить пароль"),
+                on_failure=lambda req, err: self._on_modal_error(modal, err, "Не удалось сменить пароль"),
             )
 
         self._active_modal = StudioProfileModal(
-            title_text="Поменять пароль",
+            title_text="Сменить пароль",
             icon_name="lock-reset",
-            body_widgets=[old_well, new_well],
+            body_widgets=[old_well, new_well, confirm_well],
             confirm_text="Изменить",
             on_confirm=_submit,
         )
         self._active_modal.open()
 
     def _on_password_changed(self, modal):
-        modal.dismiss()
+        modal.cancel_btn.disabled = True
+        modal.show_status("Пароль успешно изменён", is_error=False, auto_close_after=1.0)
         self._active_modal = None
-        notify.success("Пароль успешно изменён")
+
+    def _translate_modal_error(self, raw_msg: str, default_msg: str) -> str:
+        low = raw_msg.lower()
+        if "invalid old password" in low or "wrong password" in low:
+            return "Неверный старый пароль"
+        if "already exists" in low or "already taken" in low or ("username" in low and "taken" in low):
+            return "Этот логин уже занят"
+        if "email" in low and ("exists" in low or "taken" in low or "registered" in low):
+            return "Эта почта уже используется"
+        if "connection" in low or "timeout" in low or "network" in low:
+            return "Ошибка подключения к серверу"
+        return raw_msg or default_msg
 
     def _on_modal_error(self, modal, err, default_msg):
         modal.confirm_btn.disabled = False
-        msg = default_msg
+        raw = ""
         if isinstance(err, dict):
-            msg = err.get("detail") or msg
-        elif isinstance(err, str) and err:
-            msg = err
-        notify.error(str(msg))
+            raw = str(err.get("detail") or "")
+        elif isinstance(err, str):
+            raw = err
+
+        msg = self._translate_modal_error(raw, default_msg)
+        modal.show_status(msg, is_error=True)
 
     # 4. ВЫЙТИ ИЗ АККАУНТА
     def _open_logout_modal(self):
@@ -660,8 +692,10 @@ class ProfileScreen(BaseScreen):
         desc = MDLabel(
             text="Вы уверены, что хотите выйти из текущего аккаунта?",
             font_size=sp(13.5),
+            halign="center",
+            valign="middle",
             size_hint=(1, None),
-            height=dp(42),
+            height=dp(46),
             theme_text_color="Custom",
             text_color=pal["text_secondary"],
         )
@@ -694,9 +728,9 @@ class ProfileScreen(BaseScreen):
         if app:
             if getattr(app, "sidebar", None):
                 try:
-                    app.sidebar.update_user_info(username="Гость", is_authenticated=False)
-                except Exception:
-                    pass
+                    app.sidebar.update_user_info()
+                except Exception as e:
+                    logger.debug(f"Не удалось обновить сайдбар: {e}")
             if app.screen_manager and app.screen_manager.has_screen("home"):
                 home = app.screen_manager.get_screen("home")
                 if hasattr(home, "_update_user_info"):
@@ -704,7 +738,6 @@ class ProfileScreen(BaseScreen):
                 if hasattr(home, "hide_subscription_status"):
                     Clock.schedule_once(lambda dt: home.hide_subscription_status(), 0)
 
-        notify.info("Вы вышли из аккаунта")
         self._go_home()
 
     # 5. УДАЛИТЬ АККАУНТ
@@ -717,13 +750,16 @@ class ProfileScreen(BaseScreen):
                 "Восстановить аккаунт будет невозможно."
             ),
             font_size=sp(13),
+            halign="center",
+            valign="middle",
             size_hint=(1, None),
-            height=dp(58),
+            height=dp(62),
             theme_text_color="Custom",
             text_color=pal["text_secondary"],
         )
 
         def _confirm(modal):
+            modal.clear_status()
             modal.confirm_btn.disabled = True
             api.delete_account(
                 on_success=lambda data: self._on_account_deleted(modal),
@@ -741,8 +777,12 @@ class ProfileScreen(BaseScreen):
         self._active_modal.open()
 
     def _on_account_deleted(self, modal):
-        modal.dismiss()
+        modal.cancel_btn.disabled = True
+        modal.show_status("Аккаунт успешно удалён", is_error=False, auto_close_after=0.9)
         self._active_modal = None
+        Clock.schedule_once(lambda dt: self._finish_account_deletion(), 0.9)
+
+    def _finish_account_deletion(self):
         self._reset_profile_fields()
 
         try:
@@ -754,9 +794,9 @@ class ProfileScreen(BaseScreen):
         if app:
             if getattr(app, "sidebar", None):
                 try:
-                    app.sidebar.update_user_info(username="Гость", is_authenticated=False)
-                except Exception:
-                    pass
+                    app.sidebar.update_user_info()
+                except Exception as e:
+                    logger.debug(f"Не удалось обновить сайдбар: {e}")
             if app.screen_manager and app.screen_manager.has_screen("home"):
                 home = app.screen_manager.get_screen("home")
                 if hasattr(home, "_update_user_info"):
@@ -764,5 +804,4 @@ class ProfileScreen(BaseScreen):
                 if hasattr(home, "hide_subscription_status"):
                     Clock.schedule_once(lambda dt: home.hide_subscription_status(), 0)
 
-        notify.success("Аккаунт успешно удалён")
         self._go_home()

@@ -5,7 +5,7 @@ import io
 from kivy.clock import Clock
 from kivy.core.image import Image as CoreImage
 from kivy.core.text import Label as CoreLabel
-from kivy.graphics import Color, Line, Rectangle, RoundedRectangle
+from kivy.graphics import Color, Line, Rectangle
 from kivy.metrics import dp, sp
 from kivy.properties import BooleanProperty, ListProperty, StringProperty
 from kivy.uix.behaviors import ButtonBehavior
@@ -15,19 +15,10 @@ from kivy.uix.widget import Widget
 from kivymd.uix.boxlayout import MDBoxLayout
 from kivymd.uix.label import MDIcon, MDLabel
 
+from data.profile import profile_assets
+from data.promo import promo_assets
 from songs_alfa_utils.menu_widget import _draw_crisp_hardware_key
 from state.settings_state import settings_state as settings_manager
-
-try:
-    from data.profile import profile_assets
-    if not hasattr(profile_assets, "PANEL_DARK_B64"):
-        raise ImportError("Old profile_assets format")
-except ImportError:
-    from profile_utils.profile_generator import save_profile_assets
-    save_profile_assets()
-    import importlib
-    from data.profile import profile_assets
-    importlib.reload(profile_assets)
 
 
 def get_profile_palette(theme_id):
@@ -36,13 +27,13 @@ def get_profile_palette(theme_id):
             "accent": [0.08, 0.58, 0.30, 1.0],
             "text_primary": [0.10, 0.16, 0.13, 1.0],
             "text_secondary": [0.34, 0.42, 0.38, 0.92],
-            "well_bg": [0.87, 0.90, 0.89, 1.0],
-            "well_line": [0.42, 0.54, 0.48, 0.58],
-            "well_focus": [0.08, 0.58, 0.30, 0.95],
+            "well_bg": [0.85, 0.88, 0.87, 1.0],
+            "well_line": [0.08, 0.58, 0.30, 0.35],
+            "well_focus": [0.08, 0.58, 0.30, 0.92],
             "modal_bg": [0.93, 0.95, 0.94, 0.99],
             "modal_line": [0.08, 0.58, 0.30, 0.55],
             "divider": [0.10, 0.52, 0.28, 0.32],
-            "hint_color": [0.45, 0.52, 0.49, 0.85],
+            "hint_color": [0.42, 0.48, 0.45, 0.88],
             "danger": [0.85, 0.22, 0.22, 1.0],
             "warning": [0.90, 0.48, 0.08, 1.0],
             "success": [0.08, 0.62, 0.32, 1.0],
@@ -51,14 +42,14 @@ def get_profile_palette(theme_id):
         return {
             "accent": [1.0, 0.52, 0.04, 1.0],
             "text_primary": [0.96, 0.97, 0.98, 1.0],
-            "text_secondary": [0.68, 0.72, 0.77, 0.88],
-            "well_bg": [0.05, 0.06, 0.08, 0.96],
-            "well_line": [0.30, 0.34, 0.39, 0.55],
-            "well_focus": [1.0, 0.52, 0.04, 0.95],
+            "text_secondary": [0.70, 0.74, 0.78, 0.88],
+            "well_bg": [0.04, 0.05, 0.07, 0.98],
+            "well_line": [1.0, 0.52, 0.04, 0.28],
+            "well_focus": [1.0, 0.52, 0.04, 0.90],
             "modal_bg": [0.09, 0.10, 0.13, 0.98],
             "modal_line": [1.0, 0.52, 0.04, 0.55],
             "divider": [1.0, 0.52, 0.04, 0.28],
-            "hint_color": [0.50, 0.54, 0.60, 0.85],
+            "hint_color": [0.54, 0.58, 0.63, 0.85],
             "danger": [0.96, 0.30, 0.30, 1.0],
             "warning": [1.0, 0.62, 0.12, 1.0],
             "success": [0.22, 0.84, 0.42, 1.0],
@@ -66,14 +57,14 @@ def get_profile_palette(theme_id):
     return {
         "accent": [0.18, 0.92, 0.40, 1.0],
         "text_primary": [0.94, 0.99, 0.96, 1.0],
-        "text_secondary": [0.66, 0.82, 0.74, 0.88],
-        "well_bg": [0.04, 0.07, 0.06, 0.96],
-        "well_line": [0.20, 0.44, 0.32, 0.58],
-        "well_focus": [0.18, 0.92, 0.40, 0.95],
+        "text_secondary": [0.68, 0.82, 0.74, 0.88],
+        "well_bg": [0.04, 0.06, 0.05, 0.98],
+        "well_line": [0.18, 0.92, 0.40, 0.28],
+        "well_focus": [0.18, 0.92, 0.40, 0.90],
         "modal_bg": [0.07, 0.11, 0.09, 0.98],
         "modal_line": [0.18, 0.92, 0.40, 0.55],
         "divider": [0.18, 0.92, 0.40, 0.28],
-        "hint_color": [0.46, 0.64, 0.55, 0.85],
+        "hint_color": [0.50, 0.66, 0.58, 0.85],
         "danger": [0.96, 0.32, 0.32, 1.0],
         "warning": [1.0, 0.64, 0.14, 1.0],
         "success": [0.18, 0.92, 0.40, 1.0],
@@ -81,7 +72,7 @@ def get_profile_palette(theme_id):
 
 
 class StudioProfileRackBox(MDBoxLayout):
-    """Единая студийная рэковая панель профиля с металлической рамкой и 4 винтами."""
+    """Единая студийная рэковая панель профиля с адаптивными отступами под любой экран."""
 
     _tex_cache = {}
 
@@ -89,8 +80,9 @@ class StudioProfileRackBox(MDBoxLayout):
         super().__init__(**kwargs)
         self.preset = preset.upper()
         self.orientation = "vertical"
-        self.padding = [dp(24), dp(18), dp(24), dp(18)]
-        self.spacing = dp(12)
+        # Единые комфортные отступы внутри ниши (как в справке, с запасом под окантовку)
+        self.padding = [dp(26), dp(28), dp(26), dp(24)]
+        self.spacing = dp(8)
 
         self._ensure_textures()
         self.bind(pos=self._redraw, size=self._redraw)
@@ -103,15 +95,9 @@ class StudioProfileRackBox(MDBoxLayout):
         for th in ("DARK", "GREEN", "LIGHT"):
             b64_full = getattr(profile_assets, f"PANEL_{th}_B64", None)
             if b64_full:
-                cls._tex_cache[("FULL", th.lower())] = CoreImage(
+                cls._tex_cache[th.lower()] = CoreImage(
                     io.BytesIO(base64.b64decode(b64_full)), ext="png"
                 ).texture
-            for p in ("TOP", "MID", "BOT"):
-                b64_data = getattr(profile_assets, f"PANEL_{p}_{th}_B64", None)
-                if b64_data:
-                    cls._tex_cache[(p, th.lower())] = CoreImage(
-                        io.BytesIO(base64.b64decode(b64_data)), ext="png"
-                    ).texture
 
     def update_theme_colors(self):
         self._redraw()
@@ -125,13 +111,15 @@ class StudioProfileRackBox(MDBoxLayout):
         theme_id = settings_manager.theme
         if theme_id not in ("light", "green", "dark"):
             theme_id = "dark"
-        tex = self._tex_cache.get((self.preset, theme_id)) or self._tex_cache.get(("FULL", theme_id))
+        tex = self._tex_cache.get(theme_id)
         if not tex:
             return
 
         with self.canvas.before:
             Color(1, 1, 1, 1)
             Rectangle(texture=tex, pos=self.pos, size=self.size)
+
+
 
 
 class StudioProfileDivider(Widget):
@@ -161,23 +149,24 @@ class StudioProfileInfoRow(MDBoxLayout):
         super().__init__(**kwargs)
         self.orientation = "horizontal"
         self.size_hint = (1, None)
-        self.height = dp(28)
-        self.padding = [dp(8), 0, dp(8), 0]
-        self.spacing = dp(9)
+        self.height = kwargs.get("height", dp(28))
+        self.padding = [dp(6), 0, dp(6), 0]
+        self.spacing = dp(10)
         self._is_accent = is_accent
 
         self.icon_w = MDIcon(
             icon=icon_name,
-            font_size=sp(17),
-            size_hint=(None, 1),
-            width=dp(20),
+            font_size=sp(18),
+            size_hint=(None, None),
+            size=(dp(22), dp(22)),
+            pos_hint={"center_y": 0.5},
             halign="center",
             valign="middle",
             theme_text_color="Custom",
         )
         self.title_lbl = MDLabel(
             text=text,
-            font_size=sp(13),
+            font_size=sp(13.5),
             bold=bold,
             max_lines=1,
             valign="middle",
@@ -202,35 +191,56 @@ class StudioProfileInfoRow(MDBoxLayout):
 
 
 class StudioProfileInputWell(MDBoxLayout):
-    """Утопленный аппаратный слот ввода для модальных окон профиля."""
+    """Утопленный рэковый слот ввода в стиле экрана промокода (с текстурой шахты и неоновой рамкой)."""
 
-    def __init__(self, icon_name, hint_text="", password=False, **kwargs):
+    _in_dark_tex = None
+    _in_green_tex = None
+    _in_light_tex = None
+
+    def __init__(self, icon_name, hint_text="", password=False, on_validate=None, **kwargs):
         super().__init__(**kwargs)
         self.orientation = "horizontal"
         self.size_hint = (1, None)
-        self.height = dp(46)
-        self.padding = [dp(10), 0, dp(8), 0]
-        self.spacing = dp(8)
+        self.height = dp(48)
+        self.padding = [dp(14), dp(2), dp(10), dp(2)]
+        self.spacing = dp(10)
         self._is_password = password
 
+        if StudioProfileInputWell._in_dark_tex is None:
+            StudioProfileInputWell._in_dark_tex = CoreImage(
+                io.BytesIO(base64.b64decode(promo_assets.INPUT_DARK_B64)), ext="png"
+            ).texture
+            StudioProfileInputWell._in_green_tex = CoreImage(
+                io.BytesIO(base64.b64decode(promo_assets.INPUT_GREEN_B64)), ext="png"
+            ).texture
+            StudioProfileInputWell._in_light_tex = CoreImage(
+                io.BytesIO(base64.b64decode(promo_assets.INPUT_LIGHT_B64)), ext="png"
+            ).texture
+
         with self.canvas.before:
-            self._bg_col = Color(0.05, 0.08, 0.07, 0.96)
-            self._bg_rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(10)])
+            Color(1, 1, 1, 1)
+            self._well_rect = Rectangle(
+                texture=self._in_dark_tex,
+                pos=self.pos,
+                size=self.size,
+            )
+
         with self.canvas.after:
-            self._line_col = Color(0.25, 0.40, 0.34, 0.55)
+            self._line_col = Color(0.18, 0.92, 0.40, 0.28)
             self._line = Line(
-                rounded_rectangle=(self.x, self.y, self.width, self.height, dp(10)),
+                rounded_rectangle=(self.x + dp(2), self.y + dp(2), self.width - dp(4), self.height - dp(4), dp(9)),
                 width=dp(1.1),
             )
         self.bind(pos=self._sync_bg, size=self._sync_bg)
 
         self.icon_w = MDIcon(
             icon=icon_name,
-            font_size=sp(18),
+            font_size=sp(19),
             halign="center",
             valign="middle",
-            size_hint=(None, 1),
-            width=dp(22),
+            size_hint=(None, None),
+            size=(dp(24), dp(24)),
+            pos_hint={"center_y": 0.5},
             theme_text_color="Custom",
         )
 
@@ -238,35 +248,61 @@ class StudioProfileInputWell(MDBoxLayout):
             hint_text=hint_text,
             password=password,
             multiline=False,
-            font_size=sp(14),
+            font_size=sp(14.5),
             background_normal="",
             background_active="",
             background_color=[0, 0, 0, 0],
-            padding=[dp(2), dp(10), dp(2), dp(10)],
+            padding=[0, dp(10), 0, dp(10)],
             size_hint=(1, 1),
             write_tab=False,
+            use_bubble=False,
+            use_handles=False,
         )
-        self.text_input.bind(focus=self._on_focus, height=self._center_input_padding)
+        if on_validate:
+            self.text_input.bind(on_text_validate=on_validate)
+        self.text_input.bind(
+            focus=self._on_focus,
+            height=self._center_input_padding,
+            line_height=self._center_input_padding,
+        )
         self.add_widget(self.icon_w)
         self.add_widget(self.text_input)
+
         self.eye_btn = None
         if password:
             self.eye_btn = _EyeToggleButton(on_toggle=self._toggle_password)
             self.add_widget(self.eye_btn)
+
         self.update_theme_colors()
 
-    def _center_input_padding(self, instance, h):
-        v_pad = max(dp(2), (h - instance.line_height) * 0.5)
-        instance.padding = [dp(2), v_pad, dp(2), v_pad]
+    def _center_input_padding(self, *args):
+        v_pad = max(0.0, (self.text_input.height - self.text_input.line_height) * 0.5)
+        self.text_input.padding = [0, v_pad, 0, v_pad]
 
     def _sync_bg(self, *args):
-        self._bg_rect.pos = self.pos
-        self._bg_rect.size = self.size
-        self._line.rounded_rectangle = (self.x, self.y, self.width, self.height, dp(10))
+        self._well_rect.pos = self.pos
+        self._well_rect.size = self.size
+        inset = dp(2)
+        self._line.rounded_rectangle = (
+            self.x + inset,
+            self.y + inset,
+            max(dp(4), self.width - inset * 2),
+            max(dp(4), self.height - inset * 2),
+            dp(9),
+        )
+        self._center_input_padding()
 
     def _on_focus(self, instance, focused):
         pal = get_profile_palette(settings_manager.theme)
-        self._line_col.rgba = pal["well_focus"] if focused else pal["well_line"]
+        r, g, b, _ = pal["accent"]
+        if focused:
+            self._line_col.rgba = (r, g, b, 0.88)
+            self._line.width = dp(1.35)
+            self.icon_w.text_color = pal["accent"]
+        else:
+            self._line_col.rgba = (r, g, b, 0.28)
+            self._line.width = dp(1.05)
+            self.icon_w.text_color = pal["text_secondary"]
 
     def _toggle_password(self):
         self.text_input.password = not self.text_input.password
@@ -282,26 +318,39 @@ class StudioProfileInputWell(MDBoxLayout):
         self.text_input.text = val
 
     def update_theme_colors(self):
-        pal = get_profile_palette(settings_manager.theme)
-        self._bg_col.rgba = pal["well_bg"]
-        self._line_col.rgba = pal["well_focus"] if self.text_input.focus else pal["well_line"]
-        self.icon_w.text_color = pal["accent"]
+        theme_id = settings_manager.theme
+        pal = get_profile_palette(theme_id)
+
+        if theme_id == "light":
+            self._well_rect.texture = self._in_light_tex
+        elif theme_id == "green":
+            self._well_rect.texture = self._in_green_tex
+        else:
+            self._well_rect.texture = self._in_dark_tex
+
         self.text_input.foreground_color = pal["text_primary"]
         self.text_input.hint_text_color = pal["hint_color"]
         self.text_input.cursor_color = pal["accent"]
         if self.eye_btn:
             self.eye_btn.icon_w.text_color = pal["text_secondary"]
+        self._on_focus(self.text_input, self.text_input.focus)
 
 
 class _EyeToggleButton(ButtonBehavior, MDBoxLayout):
+    """Кнопка переключения видимости пароля с точным центрированием."""
+
     def __init__(self, on_toggle=None, **kwargs):
         super().__init__(**kwargs)
         self.on_toggle = on_toggle
-        self.size_hint = (None, 1)
-        self.width = dp(24)
+        self.orientation = "horizontal"
+        self.size_hint = (None, None)
+        self.size = (dp(32), dp(32))
+        self.pos_hint = {"center_y": 0.5}
+        self.padding = [dp(4), dp(4), dp(4), dp(4)]
         self.icon_w = MDIcon(
             icon="eye-off-outline",
-            font_size=sp(17),
+            font_size=sp(19),
+            size_hint=(1, 1),
             halign="center",
             valign="middle",
             theme_text_color="Custom",
@@ -334,13 +383,13 @@ class StudioProfileHardwareButton(ButtonBehavior, Widget):
         self.show_arrow = show_arrow
         self._on_release_cb = on_release
         self.size_hint = (1, None)
-        self.height = kwargs.get("height", dp(40))
+        self.height = kwargs.get("height", dp(44))
         self._icon_w = MDIcon(
             icon=icon_name or "circle-small",
-            font_size=sp(18),
+            font_size=sp(19),
             halign="center",
             valign="middle",
-            size=(dp(20), dp(20)),
+            size=(dp(22), dp(22)),
             opacity=1.0 if icon_name else 0.0,
             theme_text_color="Custom",
         )
@@ -354,6 +403,7 @@ class StudioProfileHardwareButton(ButtonBehavior, Widget):
             show_arrow=self._redraw,
             is_pressed=self._redraw,
             accent_color=self._redraw,
+            disabled=self._redraw,
         )
         self.update_theme_colors()
 
@@ -363,10 +413,14 @@ class StudioProfileHardwareButton(ButtonBehavior, Widget):
         self._redraw()
 
     def on_press(self):
+        if self.disabled:
+            return
         Clock.unschedule(self._reset_press)
         self.is_pressed = True
 
     def on_release(self):
+        if self.disabled:
+            return
         Clock.schedule_once(self._reset_press, 0.14)
         if self._on_release_cb:
             self._on_release_cb()
@@ -392,7 +446,7 @@ class StudioProfileHardwareButton(ButtonBehavior, Widget):
         is_light = settings_manager.theme == "light"
         c = list(self.accent_color)
         r, g, b = float(c[0]), float(c[1]), float(c[2])
-        lit = self.variant in ("accent", "danger")
+        lit = (self.variant in ("accent", "danger")) and not self.disabled
 
         kx, ky, kw, kh = _draw_crisp_hardware_key(
             self.canvas.before,
@@ -409,34 +463,36 @@ class StudioProfileHardwareButton(ButtonBehavior, Widget):
             lit_rim=lit,
         )
 
+        alpha = 0.48 if self.disabled else 1.0
         if self.variant == "danger":
-            txt_col = (0.82, 0.16, 0.16, 1.0) if is_light else (1.0, 0.46, 0.46, 1.0)
+            txt_col = (0.82, 0.16, 0.16, alpha) if is_light else (1.0, 0.46, 0.46, alpha)
             ico_col = txt_col
         elif self.variant == "neutral":
-            txt_col = (0.14, 0.20, 0.17, 0.96) if is_light else (0.92, 0.94, 0.96, 0.95)
+            txt_col = (0.14, 0.20, 0.17, 0.96 * alpha) if is_light else (0.92, 0.94, 0.96, 0.95 * alpha)
             pal = get_profile_palette(settings_manager.theme)
-            ico_col = pal["accent"]
+            ar, ag, ab, _ = pal["accent"]
+            ico_col = (ar, ag, ab, alpha)
         else:
             txt_col = (
-                (0.06, 0.48, 0.24, 1.0)
+                (0.06, 0.48, 0.24, alpha)
                 if is_light
-                else (min(1.0, r + 0.26), min(1.0, g + 0.26), min(1.0, b + 0.26), 1.0)
+                else (min(1.0, r + 0.26), min(1.0, g + 0.26), min(1.0, b + 0.26), alpha)
             )
             ico_col = txt_col
 
         self._icon_w.text_color = ico_col
         self._icon_w.icon_color = ico_col
 
-        lbl = CoreLabel(text=self.text, font_size=sp(13.5), bold=True, color=txt_col)
+        lbl = CoreLabel(text=self.text, font_size=sp(14), bold=True, color=txt_col)
         lbl.refresh()
         tex = lbl.texture
         has_icon = bool(self.icon_name)
-        ico_w = dp(20) if has_icon else 0
-        gap = dp(8) if has_icon else 0
+        ico_w = dp(22) if has_icon else 0
+        gap = dp(9) if has_icon else 0
 
         if tex:
             if self.align == "left":
-                start_x = kx + dp(12)
+                start_x = kx + dp(13)
             else:
                 total_w = ico_w + gap + tex.width
                 start_x = kx + (kw - total_w) * 0.5
@@ -457,7 +513,7 @@ class StudioProfileHardwareButton(ButtonBehavior, Widget):
                 (0.82, 0.16, 0.16, 0.85) if self.variant == "danger"
                 else ((0.30, 0.38, 0.34, 0.85) if is_light else (0.72, 0.76, 0.80, 0.85))
             )
-            arr_lbl = CoreLabel(text="›", font_size=sp(19), bold=True, color=arrow_col)
+            arr_lbl = CoreLabel(text="›", font_size=sp(20), bold=True, color=arrow_col)
             arr_lbl.refresh()
             arr_tex = arr_lbl.texture
             if arr_tex:
@@ -465,105 +521,226 @@ class StudioProfileHardwareButton(ButtonBehavior, Widget):
                     Color(1, 1, 1, 1)
                     Rectangle(
                         texture=arr_tex,
-                        pos=(round(kx + kw - dp(18)), round(ky + (kh - arr_tex.height) * 0.5 + dp(1))),
+                        pos=(round(kx + kw - dp(19)), round(ky + (kh - arr_tex.height) * 0.5 + dp(1))),
                         size=arr_tex.size,
                     )
 
 
 class StudioProfileModal(ModalView):
-    """Модальное окно профиля в едином стиле тем GuitarFans (green, dark, light)."""
+    """Модальное окно профиля в стиле рэковой панели с центрированным заголовком и встроенным статусом."""
+
+    _panel_dark_tex = None
+    _panel_green_tex = None
+    _panel_light_tex = None
+    _rim_dark_tex = None
+    _rim_green_tex = None
+    _rim_light_tex = None
 
     def __init__(self, title_text, icon_name="cog-outline", body_widgets=None,
                  confirm_text="Сохранить", cancel_text="Отмена",
                  is_danger=False, on_confirm=None, **kwargs):
         super().__init__(**kwargs)
-        self.size_hint = (0.90, None)
+        self.size_hint = (0.92, None)
         self.background = ""
         self.background_color = [0, 0, 0, 0]
-        self.overlay_color = [0, 0, 0, 0.68]
+        self.overlay_color = [0, 0, 0, 0.72]
         self.auto_dismiss = True
         self._on_confirm = on_confirm
+        self._is_danger = is_danger
+        self._status_event = None
+
+        if StudioProfileModal._panel_dark_tex is None:
+            StudioProfileModal._panel_dark_tex = CoreImage(
+                io.BytesIO(base64.b64decode(promo_assets.PANEL_DARK_B64)), ext="png"
+            ).texture
+            StudioProfileModal._panel_green_tex = CoreImage(
+                io.BytesIO(base64.b64decode(promo_assets.PANEL_GREEN_B64)), ext="png"
+            ).texture
+            StudioProfileModal._panel_light_tex = CoreImage(
+                io.BytesIO(base64.b64decode(promo_assets.PANEL_LIGHT_B64)), ext="png"
+            ).texture
+            StudioProfileModal._rim_dark_tex = CoreImage(
+                io.BytesIO(base64.b64decode(promo_assets.RIM_DARK_B64)), ext="png"
+            ).texture
+            StudioProfileModal._rim_green_tex = CoreImage(
+                io.BytesIO(base64.b64decode(promo_assets.RIM_GREEN_B64)), ext="png"
+            ).texture
+            StudioProfileModal._rim_light_tex = CoreImage(
+                io.BytesIO(base64.b64decode(promo_assets.RIM_LIGHT_B64)), ext="png"
+            ).texture
+
         pal = get_profile_palette(settings_manager.theme)
         accent_col = pal["danger"] if is_danger else pal["accent"]
 
-        card = MDBoxLayout(
+        self.card = MDBoxLayout(
             orientation="vertical",
             size_hint=(1, None),
             adaptive_height=True,
-            padding=[dp(18), dp(18), dp(18), dp(16)],
-            spacing=dp(12),
+            padding=[dp(26), dp(22), dp(26), dp(22)],
+            spacing=dp(11),
         )
-        with card.canvas.before:
-            self._bg_col = Color(*pal["modal_bg"])
-            self._bg_rect = RoundedRectangle(pos=card.pos, size=card.size, radius=[dp(18)])
-        with card.canvas.after:
-            r, g, b, _ = accent_col
-            self._line_col = Color(r, g, b, 0.65)
-            self._line = Line(
-                rounded_rectangle=(card.x, card.y, card.width, card.height, dp(18)),
-                width=dp(1.3),
-            )
-        card.bind(
-            pos=lambda inst, v: (
-                setattr(self._bg_rect, "pos", v),
-                setattr(self._line, "rounded_rectangle", (inst.x, inst.y, inst.width, inst.height, dp(18))),
-            ),
-            size=lambda inst, v: (
-                setattr(self._bg_rect, "size", v),
-                setattr(self._line, "rounded_rectangle", (inst.x, inst.y, inst.width, inst.height, dp(18))),
-            ),
-        )
+        self.card.bind(pos=self._redraw_card, size=self._redraw_card)
 
-        # Заголовок модалки
-        title_row = MDBoxLayout(orientation="horizontal", size_hint=(1, None), height=dp(26), spacing=dp(8))
+        # Заголовок модалки строго по центру
+        title_row = MDBoxLayout(
+            orientation="horizontal",
+            size_hint=(1, None),
+            height=dp(28),
+            spacing=dp(8),
+        )
+        title_row.add_widget(Widget(size_hint_x=1))
+
         ico = MDIcon(
             icon=icon_name,
             font_size=sp(20),
-            size_hint=(None, 1),
-            width=dp(24),
+            size_hint=(None, None),
+            size=(dp(22), dp(22)),
+            pos_hint={"center_y": 0.5},
+            halign="center",
             valign="middle",
             theme_text_color="Custom",
             text_color=accent_col,
         )
         lbl = MDLabel(
             text=title_text,
-            font_size=sp(16),
+            font_size=sp(16.5),
             bold=True,
+            max_lines=1,
+            halign="center",
             valign="middle",
-            size_hint=(1, 1),
+            size_hint=(None, 1),
+            adaptive_width=True,
             theme_text_color="Custom",
             text_color=pal["text_primary"],
         )
         title_row.add_widget(ico)
         title_row.add_widget(lbl)
-        card.add_widget(title_row)
+        title_row.add_widget(Widget(size_hint_x=1))
+        self.card.add_widget(title_row)
 
-        # Содержимое
+        # Содержимое модального окна
         for w in (body_widgets or []):
-            card.add_widget(w)
+            self.card.add_widget(w)
 
-        # Нижние кнопки Отмена / Подтвердить
-        btn_row = MDBoxLayout(orientation="horizontal", size_hint=(1, None), height=dp(42), spacing=dp(10))
-        cancel_btn = StudioProfileHardwareButton(
+        # Встроенная строка статуса (добавляется в дерево только при отображении, чтобы не давать пустой spacing)
+        self.status_lbl = MDLabel(
+            text="",
+            font_size=sp(12.5),
+            bold=True,
+            halign="center",
+            valign="middle",
+            max_lines=2,
+            size_hint=(1, None),
+            height=dp(22),
+            theme_text_color="Custom",
+            text_color=pal["success"],
+        )
+
+        # Нижние аппаратные кнопки Отмена / Подтвердить
+        self.btn_row = MDBoxLayout(
+            orientation="horizontal",
+            size_hint=(1, None),
+            height=dp(44),
+            spacing=dp(10),
+        )
+        self.cancel_btn = StudioProfileHardwareButton(
             text=cancel_text,
             variant="neutral",
-            size_hint=(0.46, None),
-            height=dp(42),
+            align="center",
+            size_hint=(0.45, None),
+            height=dp(44),
             on_release=self.dismiss,
         )
         self.confirm_btn = StudioProfileHardwareButton(
             text=confirm_text,
             variant="danger" if is_danger else "accent",
-            size_hint=(0.54, None),
-            height=dp(42),
+            align="center",
+            size_hint=(0.55, None),
+            height=dp(44),
             on_release=self._handle_confirm,
         )
-        btn_row.add_widget(cancel_btn)
-        btn_row.add_widget(self.confirm_btn)
-        card.add_widget(btn_row)
+        self.btn_row.add_widget(self.cancel_btn)
+        self.btn_row.add_widget(self.confirm_btn)
+        self.card.add_widget(self.btn_row)
 
-        card.bind(minimum_height=lambda inst, h: setattr(self, "height", h))
-        self.add_widget(card)
+        self.card.bind(minimum_height=self._sync_modal_height)
+        self.add_widget(self.card)
+
+    def show_status(self, text: str, is_error: bool = False, auto_close_after: float = 0.0):
+        if self._status_event:
+            self._status_event.cancel()
+            self._status_event = None
+
+        pal = get_profile_palette(settings_manager.theme)
+        self.status_lbl.text = text
+        self.status_lbl.text_color = pal["danger"] if is_error else pal["success"]
+
+        if self.status_lbl.parent is None:
+            btn_idx = self.card.children.index(self.btn_row)
+            self.card.add_widget(self.status_lbl, index=btn_idx + 1)
+
+        if auto_close_after > 0:
+            self._status_event = Clock.schedule_once(lambda dt: self.dismiss(), auto_close_after)
+
+    def clear_status(self):
+        if self._status_event:
+            self._status_event.cancel()
+            self._status_event = None
+        self.status_lbl.text = ""
+        if self.status_lbl.parent is not None:
+            self.card.remove_widget(self.status_lbl)
+
+    def dismiss(self, *args, **kwargs):
+        if self._status_event:
+            self._status_event.cancel()
+            self._status_event = None
+        return super().dismiss(*args, **kwargs)
+
+    def _sync_modal_height(self, inst, h):
+        # Динамический отступ сверху и снизу с учётом пропорций рамки при высокой карточке (3 поля пароля)
+        extra_v = max(0.0, (h - dp(210)) * 0.06)
+        v_pad = round(dp(22) + extra_v, 1)
+        new_pad = [dp(26), v_pad, dp(26), v_pad]
+        if [round(v, 1) for v in self.card.padding] != new_pad:
+            self.card.padding = new_pad
+            return
+        self.height = h
+        self._redraw_card()
+
+    def _redraw_card(self, *args):
+        self.card.canvas.before.clear()
+        self.card.canvas.after.clear()
+        if self.card.width <= 10 or self.card.height <= 10:
+            return
+
+        theme_id = settings_manager.theme
+        if theme_id == "light":
+            tex = self._panel_light_tex
+            rim_tex = self._rim_light_tex
+        elif theme_id == "green":
+            tex = self._panel_green_tex
+            rim_tex = self._rim_green_tex
+        else:
+            tex = self._panel_dark_tex
+            rim_tex = self._rim_dark_tex
+
+        with self.card.canvas.before:
+            Color(1, 1, 1, 1)
+            Rectangle(texture=tex, pos=self.card.pos, size=self.card.size)
+
+        with self.card.canvas.after:
+            if self._is_danger:
+                pal = get_profile_palette(theme_id)
+                r, g, b, _ = pal["danger"]
+                rx = self.card.x + self.card.width * (50.0 / 960.0)
+                ry = self.card.y + self.card.height * (30.0 / 520.0)
+                rw = self.card.width * (860.0 / 960.0)
+                rh = self.card.height * (460.0 / 520.0)
+                Color(r, g, b, 0.72)
+                Line(rounded_rectangle=(rx, ry, rw, rh, dp(12)), width=dp(1.25))
+            else:
+                Color(1, 1, 1, 1)
+                Rectangle(texture=rim_tex, pos=self.card.pos, size=self.card.size)
 
     def _handle_confirm(self):
         if self._on_confirm:
