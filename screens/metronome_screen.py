@@ -5,13 +5,22 @@
 Адаптирован под 3 темы и 6 языков.
 
 ДИЗАЙН:
-  - Карточка со шкалами — те же фон/обводка/радиус, что у карточки тюнера.
-  - Меню — отдельная карточка с теми же фон/обводкой/радиусом.
-  - Разделители в меню — «рваные» короткие линии по центру.
+  - Карточка со шкалами — сгенерированная HD-панель (BorderImage 9-patch).
+  - Меню — отдельная рэковая панель с тем же радиусом и шириной боковых стоек.
+  - Спаренная нижняя карточка маятника и индикаторов с фиксированным нижним бордюром.
   - Промежуток между карточкой и меню — dp(10), как в тюнере.
 """
+import base64
+import math
+import array
+import struct
+import tempfile
+import os
+import random
+from io import BytesIO
+
 from kivy.metrics import dp, sp
-from kivy.graphics import Color, Rectangle, Line
+from kivy.graphics import Color, Rectangle, Line, Ellipse, BorderImage, InstructionGroup
 from kivy.core.image import Image as CoreImage
 from kivy.uix.floatlayout import FloatLayout
 from kivy.uix.widget import Widget
@@ -21,20 +30,13 @@ from kivy.animation import Animation
 from kivy.properties import NumericProperty, BooleanProperty, ListProperty
 from kivy.core.audio import SoundLoader
 from kivy.utils import platform
-from io import BytesIO
-import math
-import array
-import struct
-import tempfile
-import os
-import random
 from kivy.uix.anchorlayout import AnchorLayout
+from kivy.uix.behaviors import ButtonBehavior
 from kivymd.uix.label import MDLabel
 from kivymd.uix.boxlayout import MDBoxLayout
 from kivymd.uix.button import MDIconButton
 from kivymd.uix.slider import MDSlider
-from kivy.uix.behaviors import ButtonBehavior
-from kivy.graphics import Ellipse
+
 from config.logger_config import screen_logger
 from config.layout_config import layout_config
 from screens.base_screen import BaseScreen
@@ -43,8 +45,7 @@ from localization.localization import get_text
 from metronome_utils.pendulum_widget import MetronomePendulumWidget
 from metronome_utils.fader_widget import StudioVerticalSlider
 from metronome_utils.button_widget import StudioHardwareButton
-import io
-import base64
+
 logger = screen_logger('Metronome')
 
 try:
@@ -52,8 +53,71 @@ try:
     HAS_ASSETS = True
 except ImportError:
     HAS_ASSETS = False
+
     def load_asset_as_bytes(name):
         return None
+
+try:
+    from data.metronome import fader_assets, button_assets
+    HAS_RACK_ASSETS = True
+except ImportError:
+    HAS_RACK_ASSETS = False
+    fader_assets = None
+    button_assets = None
+
+
+_TEXTURE_CACHE = {}
+
+
+def _get_b64_texture(cache_key, b64_str):
+    """Загружает и кэширует PNG-текстуру из base64."""
+    if cache_key in _TEXTURE_CACHE:
+        return _TEXTURE_CACHE[cache_key]
+    if not b64_str:
+        return None
+    try:
+        raw = base64.b64decode(b64_str)
+        tex = CoreImage(BytesIO(raw), ext="png").texture
+        _TEXTURE_CACHE[cache_key] = tex
+        return tex
+    except Exception as e:
+        logger.error(f"Ошибка декодирования текстуры {cache_key}: {e}")
+        return None
+
+def _draw_rack_screws(canvas_group, x, y, w, h, theme_id="dark"):
+    """Рисует 4 идеально круглых студийных винта по углам панели в экранных dp."""
+    canvas_group.clear()
+    if w <= dp(40) or h <= dp(24):
+        return
+
+    dx = w * (30.0 / 960.0)
+    dy = dp(13)
+    r = dp(4.2)
+    is_light = (theme_id == "light")
+
+    positions = [
+        (x + dx, y + h - dy),
+        (x + w - dx, y + h - dy),
+        (x + dx, y + dy),
+        (x + w - dx, y + dy),
+    ]
+
+    for sx, sy in positions:
+        canvas_group.add(Color(0.45, 0.48, 0.50, 0.88) if is_light else Color(0.04, 0.05, 0.06, 0.95))
+        canvas_group.add(Ellipse(pos=(sx - r - dp(0.9), sy - r - dp(0.9)), size=((r + dp(0.9)) * 2, (r + dp(0.9)) * 2)))
+
+        canvas_group.add(Color(0.77, 0.80, 0.82, 1.0) if is_light else Color(0.33, 0.35, 0.38, 1.0))
+        canvas_group.add(Ellipse(pos=(sx - r, sy - r), size=(r * 2, r * 2)))
+
+        canvas_group.add(Color(0.97, 0.98, 0.99, 0.85) if is_light else Color(0.58, 0.61, 0.65, 0.72))
+        canvas_group.add(Line(circle=(sx, sy, r), width=dp(0.75)))
+
+        arm = r * 0.54
+        canvas_group.add(Color(0.31, 0.34, 0.36, 0.95) if is_light else Color(0.07, 0.08, 0.10, 0.96))
+        canvas_group.add(Line(points=[sx - arm, sy, sx + arm, sy], width=dp(1.1), cap="round"))
+        canvas_group.add(Line(points=[sx, sy - arm, sx, sy + arm], width=dp(1.1), cap="round"))
+
+
 
 
 # ============================================================
@@ -143,7 +207,7 @@ def get_temp_path():
         try:
             from android.storage import app_storage_path
             return app_storage_path()
-        except:
+        except Exception:
             pass
     return tempfile.gettempdir()
 
@@ -186,7 +250,7 @@ def generate_click_sound(frequency=1200, duration=0.05, sample_rate=44100, volum
     sound = SoundLoader.load(tmp_path)
     try:
         os.unlink(tmp_path)
-    except:
+    except Exception:
         pass
     return sound
 
@@ -228,7 +292,7 @@ def generate_accent_sound(frequency=1800, duration=0.08, sample_rate=44100, volu
     sound = SoundLoader.load(tmp_path)
     try:
         os.unlink(tmp_path)
-    except:
+    except Exception:
         pass
     return sound
 
@@ -270,7 +334,7 @@ def generate_subdivision_sound(frequency=800, duration=0.03, sample_rate=44100, 
     sound = SoundLoader.load(tmp_path)
     try:
         os.unlink(tmp_path)
-    except:
+    except Exception:
         pass
     return sound
 
@@ -302,8 +366,8 @@ def generate_mechanical_click(is_accent=False, sample_rate=44100, volume=0.8):
             envelope = math.exp(-(t - attack_time) * decay_factor)
         if t > 0.02:
             envelope *= 0.8
-        freq_mult = 1.0 if not is_accent else 1.3
 
+        freq_mult = 1.0 if not is_accent else 1.3
         tone = 0
         harmonic_count = 4 if is_accent else 3
         for h in range(1, harmonic_count + 1):
@@ -340,12 +404,13 @@ def generate_mechanical_click(is_accent=False, sample_rate=44100, volume=0.8):
     sound = SoundLoader.load(tmp_path)
     try:
         os.unlink(tmp_path)
-    except:
+    except Exception:
         pass
     return sound
 
 
 # ============ ВЕРТИКАЛЬНЫЙ СЛАЙДЕР ============
+
 class VerticalSlider(MDBoxLayout):
     value = NumericProperty(60)
     min_value = NumericProperty(30)
@@ -359,7 +424,6 @@ class VerticalSlider(MDBoxLayout):
         self.max_value = max_value
         self.value = initial
         self.step = step
-
         self.orientation = 'vertical'
         self.size_hint = (None, 1)
         self.width = dp(80)
@@ -413,7 +477,6 @@ class VerticalSlider(MDBoxLayout):
 
         self.update_theme_colors()
 
-
     def update_theme_colors(self):
         theme_id = settings_manager.theme
         accent = MetronomeColors.get_accent(theme_id)
@@ -423,9 +486,8 @@ class VerticalSlider(MDBoxLayout):
         self.label.text_color = text_s
         self.slider.thumb_color_active = accent
         self.slider.thumb_color_inactive = accent
-        self.slider.track_color_active = accent[:3] + [0.6]
+        self.slider.track_color_active = accent[:3] + [0.4]
         self.slider.track_color_inactive = MetronomeColors.get_slider_track_inactive(theme_id)
-
         try:
             self.slider.cursor_size = (dp(52), dp(52))
             self.slider.hint_width = dp(52)
@@ -460,11 +522,13 @@ class VerticalSlider(MDBoxLayout):
 
 
 # ============ «РВАНЫЙ» РАЗДЕЛИТЕЛЬ ============
+
 class DashedDivider(Widget):
     """
     Короткая вертикальная линия по центру, не доходит до краёв —
     как в меню аккордов и меню тюнера.
     """
+
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.size_hint = (None, 1)
@@ -490,14 +554,14 @@ class DashedDivider(Widget):
 
 
 # ============ МЕНЮ МЕТРОНОМА ============
+
 class IconMenuItem(ButtonBehavior, MDBoxLayout):
     def __init__(self, icon_name, on_press=None, icon_color=None, fixed_color=False, **kwargs):
         super().__init__(**kwargs)
         self.icon_name = icon_name
         self.on_press_callback = on_press
         self.fixed_color = fixed_color
-        self.icon_color = icon_color if icon_color else [1, 1, 1, 0.7]
-
+        self.icon_color = icon_color if icon_color else [1, 1, 1, 1]
         self.orientation = 'vertical'
         self.size_hint = (1, 1)
         self.padding = [dp(4), dp(6), dp(4), dp(6)]
@@ -507,14 +571,14 @@ class IconMenuItem(ButtonBehavior, MDBoxLayout):
         self.icon_btn = MDIconButton(
             icon=icon_name, size_hint=(None, None), size=(dp(32), dp(32)),
             pos_hint={'center_x': 0.5, 'center_y': 0.5}, theme_icon_color="Custom",
-            icon_color=self.icon_color, md_bg_color=[0, 0, 0, 0], ripple_scale=0)
+            icon_color=self.icon_color, md_bg_color=[0, 0, 0, 0], ripple_scale=0
+        )
         self.icon_btn.bind(on_release=self._on_press)
-
         self.add_widget(self.icon_btn)
         self.bind(on_enter=self._on_enter, on_leave=self._on_leave)
 
     def _on_enter(self, *args):
-        self.md_bg_color = [1, 1, 1, 0.05]
+        self.md_bg_color = [1, 1, 1, 0.08]
 
     def _on_leave(self, *args):
         self.md_bg_color = [0, 0, 0, 0]
@@ -533,27 +597,24 @@ class IconMenuItem(ButtonBehavior, MDBoxLayout):
 
 
 class MetronomeMenu(MDBoxLayout):
-    """Студийная рэковая панель с 4 триггер-пэдами в едином стиле со шкалами."""
-
-    _panel_dark_tex = None
-    _panel_light_tex = None
+    """Студийная рэковая панель с 4 триггер-пэдами и сглаженной окантовкой ниши."""
 
     def __init__(
-        self,
-        on_play_press=None,
-        on_reset_press=None,
-        on_accent_press=None,
-        on_tone_press=None,
-        is_running=False,
-        is_accent_enabled=True,
-        **kwargs,
+            self,
+            on_play_press=None,
+            on_reset_press=None,
+            on_accent_press=None,
+            on_tone_press=None,
+            is_running=False,
+            is_accent_enabled=True,
+            **kwargs,
     ):
         super().__init__(**kwargs)
         self.orientation = "horizontal"
         self.size_hint = (1, None)
         self.height = dp(74)
-        self.padding = [dp(22), dp(9), dp(22), dp(9)]
-        self.spacing = dp(8)
+        self.padding = [dp(20), dp(7), dp(20), dp(7)]
+        self.spacing = dp(6)
 
         self.on_play_press = on_play_press
         self.on_reset_press = on_reset_press
@@ -562,22 +623,16 @@ class MetronomeMenu(MDBoxLayout):
         self.is_running = is_running
         self.is_accent_enabled = is_accent_enabled
 
-        if MetronomeMenu._panel_dark_tex is None:
-            from data.metronome import button_assets
-            MetronomeMenu._panel_dark_tex = CoreImage(
-                io.BytesIO(base64.b64decode(button_assets.PANEL_DARK_B64)), ext="png"
-            ).texture
-            MetronomeMenu._panel_light_tex = CoreImage(
-                io.BytesIO(base64.b64decode(button_assets.PANEL_LIGHT_B64)), ext="png"
-            ).texture
-
         with self.canvas.before:
             self._bg_color = Color(1, 1, 1, 1)
-            self._bg_rect = Rectangle(
-                texture=self._panel_dark_tex,
-                pos=self.pos,
-                size=self.size,
-            )
+            self._bg_rect = Rectangle(pos=self.pos, size=self.size)
+
+        with self.canvas.after:
+            self._rim_color = Color(1, 1, 1, 1)
+            self._rim_rect = Rectangle(pos=self.pos, size=self.size)
+
+        self._screws_group = InstructionGroup()
+        self.canvas.after.add(self._screws_group)
 
         self.bind(pos=self._update_bg, size=self._update_bg)
 
@@ -585,8 +640,14 @@ class MetronomeMenu(MDBoxLayout):
         self.update_theme_colors()
 
     def _update_bg(self, *args):
-        self._bg_rect.pos = self.pos
-        self._bg_rect.size = self.size
+        if hasattr(self, "_bg_rect") and self._bg_rect:
+            self._bg_rect.pos = self.pos
+            self._bg_rect.size = self.size
+        if hasattr(self, "_rim_rect") and self._rim_rect:
+            self._rim_rect.pos = self.pos
+            self._rim_rect.size = self.size
+        if hasattr(self, "_screws_group"):
+            _draw_rack_screws(self._screws_group, self.x, self.y, self.width, self.height, settings_manager.theme)
 
     def _build_ui(self):
         self.play_item = StudioHardwareButton(
@@ -609,7 +670,6 @@ class MetronomeMenu(MDBoxLayout):
             is_active=True,
             on_press=self._on_tone,
         )
-
         self.add_widget(self.play_item)
         self.add_widget(self.reset_item)
         self.add_widget(self.accent_item)
@@ -634,11 +694,9 @@ class MetronomeMenu(MDBoxLayout):
     def update_state(self, is_running, is_accent_enabled):
         self.is_running = is_running
         self.is_accent_enabled = is_accent_enabled
-
         self.play_item.icon_type = "stop" if is_running else "play"
         self.play_item.is_active = is_running
-        self.play_item.custom_glow_color = [0.95, 0.28, 0.28, 1.0] if is_running else []
-
+        self.play_item.custom_glow_color = [1.0, 0.28, 0.22, 1.0] if is_running else []
         self.accent_item.is_active = is_accent_enabled
 
     def update_tone_color(self, color):
@@ -646,16 +704,33 @@ class MetronomeMenu(MDBoxLayout):
         self.tone_item.is_active = True
 
     def update_theme_colors(self):
-        is_light = settings_manager.theme == "light"
-        self._bg_rect.texture = self._panel_light_tex if is_light else self._panel_dark_tex
-
+        theme_id = settings_manager.theme
+        if HAS_RACK_ASSETS and button_assets is not None:
+            if theme_id == "light":
+                tex = _get_b64_texture("btn_panel_light", button_assets.PANEL_LIGHT_B64)
+                rim_tex = _get_b64_texture("btn_panel_rim_light", getattr(button_assets, "PANEL_RIM_LIGHT_B64", ""))
+            elif theme_id == "green":
+                tex = _get_b64_texture("btn_panel_dark", button_assets.PANEL_DARK_B64)
+                rim_tex = _get_b64_texture("btn_panel_rim_green", getattr(button_assets, "PANEL_RIM_GREEN_B64", ""))
+            else:
+                tex = _get_b64_texture("btn_panel_dark", button_assets.PANEL_DARK_B64)
+                rim_tex = _get_b64_texture("btn_panel_rim_dark", getattr(button_assets, "PANEL_RIM_DARK_B64", ""))
+            if tex:
+                self._bg_rect.texture = tex
+                self._bg_color.rgba = (1, 1, 1, 1)
+            if rim_tex:
+                self._rim_rect.texture = rim_tex
+                self._rim_color.rgba = (1, 1, 1, 1)
+            self._update_bg()
         for btn in (self.play_item, self.reset_item, self.accent_item, self.tone_item):
             btn.update_theme_colors()
 
 
+
 # ============ СВЕТОДИОДНЫЕ ИНДИКАТОРЫ ДОЛЕЙ ============
+
 class BeatLedIndicator(Widget):
-    led_color = ListProperty([0.16, 0.96, 0.34, 1.0])
+    led_color = ListProperty([0.3, 0.9, 0.3, 1.0])
     is_active = BooleanProperty(False)
     is_accent_beat = BooleanProperty(False)
     glow_alpha = NumericProperty(0.0)
@@ -664,7 +739,6 @@ class BeatLedIndicator(Widget):
         kwargs.setdefault('size_hint', (None, None))
         kwargs.setdefault('size', (dp(22), dp(22)))
         super().__init__(**kwargs)
-
         self.bind(
             pos=self._redraw,
             size=self._redraw,
@@ -685,51 +759,42 @@ class BeatLedIndicator(Widget):
         self.canvas.clear()
         if self.width <= 2 or self.height <= 2:
             return
-
         cx, cy = self.center
         r = min(self.width, self.height) * 0.5
         cr, cg, cb, _ = self.led_color
         is_light = (settings_manager.theme == 'light')
         g = max(0.0, min(1.0, self.glow_alpha))
-
         with self.canvas:
             # 1. Широкий внешний ореол свечения при срабатывании доли
             if g > 0.01:
                 Color(cr, cg, cb, 0.24 * g)
                 r_halo2 = r + dp(4.0)
                 Ellipse(pos=(cx - r_halo2, cy - r_halo2), size=(r_halo2 * 2, r_halo2 * 2))
-
                 Color(cr, cg, cb, 0.42 * g)
                 r_halo1 = r + dp(1.8)
                 Ellipse(pos=(cx - r_halo1, cy - r_halo1), size=(r_halo1 * 2, r_halo1 * 2))
-
             # 2. Тёмная посадочная шахта цоколя
             Color(0.02, 0.03, 0.04, 0.96) if not is_light else Color(0.45, 0.48, 0.47, 0.95)
             Ellipse(pos=(cx - r, cy - r), size=(r * 2, r * 2))
-
             # 3. Металлический ободок (цоколь лампочки) с фаской
             bezel_r = r - dp(0.8)
             Color(0.46, 0.50, 0.54, 1.0) if not is_light else Color(0.82, 0.85, 0.84, 1.0)
             Line(circle=(cx, cy, bezel_r), width=dp(1.5))
-
             Color(0.82, 0.86, 0.90, 0.55) if not is_light else Color(1.0, 1.0, 1.0, 0.85)
             Line(circle=(cx, cy + dp(0.3), bezel_r - dp(0.5)), width=dp(0.8))
-
-            # 4. Тёмная подложка стеклянной линзы (чтобы потухшая лампочка выглядела как тёмное стекло)
+            # 4. Тёмная подложка стеклянной линзы
             lens_r = r - dp(2.4)
             if is_light:
                 Color(0.24, 0.28, 0.27, 0.92)
             else:
                 Color(0.08, 0.10, 0.11, 0.96)
             Ellipse(pos=(cx - lens_r, cy - lens_r), size=(lens_r * 2, lens_r * 2))
-
-            # 5. Основной цвет купола лампочки (в ожидании — приглушённое цветное стекло, при ударе — полная яркость)
+            # 5. Основной цвет купола лампочки
             idle_fill = 0.26 if self.is_accent_beat else 0.18
             fill_alpha = idle_fill + (1.0 - idle_fill) * g
             Color(cr, cg, cb, fill_alpha)
             Ellipse(pos=(cx - lens_r, cy - lens_r), size=(lens_r * 2, lens_r * 2))
-
-            # 6. Яркое внутреннее ядро линзы (создаёт 3D-объём полусферы)
+            # 6. Яркое внутреннее ядро линзы
             core_r = lens_r * 0.68
             core_alpha = (0.14 if self.is_accent_beat else 0.08) + 0.78 * g
             Color(
@@ -739,8 +804,7 @@ class BeatLedIndicator(Widget):
                 min(0.95, core_alpha),
             )
             Ellipse(pos=(cx - core_r, cy - core_r * 0.9), size=(core_r * 2, core_r * 2))
-
-            # 7. Нижний рефлекс стеклянной полусферы (внутреннее отражение света)
+            # 7. Нижний рефлекс стеклянной полусферы
             ref_w = lens_r * 1.15
             ref_h = lens_r * 0.45
             Color(
@@ -750,8 +814,7 @@ class BeatLedIndicator(Widget):
                 0.14 + 0.42 * g,
             )
             Ellipse(pos=(cx - ref_w * 0.5, cy - lens_r * 0.78), size=(ref_w, ref_h))
-
-            # 8. Верхний глянцевый блик стекла (всегда виден на линзе как на реальном светодиоде)
+            # 8. Верхний глянцевый блик стекла
             hl_w = lens_r * 0.86
             hl_h = lens_r * 0.42
             Color(1.0, 1.0, 1.0, 0.28 + 0.58 * g)
@@ -759,6 +822,7 @@ class BeatLedIndicator(Widget):
 
 
 # ============ ОСНОВНОЙ ЭКРАН ============
+
 class MetronomeScreen(BaseScreen):
     DEFAULT_BPM = 120
     DEFAULT_BEATS = 4
@@ -793,9 +857,11 @@ class MetronomeScreen(BaseScreen):
         self.tick_count = 0
         self.total_beats = 0
         self.subdivision_count = 0
+
         self.click_sound = None
         self.accent_sound = None
         self.subdivision_sound = None
+
         self.tick_event = None
         self._audio_latency = 0.075 if platform == 'android' else 0.0
         self._next_tick_time = 0.0
@@ -804,7 +870,6 @@ class MetronomeScreen(BaseScreen):
         self.load_background()
         self.init_ui()
         self.load_sounds()
-
         logger.info('Экран метронома создан')
 
     def load_background(self):
@@ -812,6 +877,7 @@ class MetronomeScreen(BaseScreen):
             self.bg_color_inst = Color(0, 0, 0, 0)
             self.bg_rect = Rectangle(pos=self.pos, size=self.size)
         self.bind(pos=self._update_rect, size=self._update_rect)
+
         self.texture = None
         try:
             if HAS_ASSETS:
@@ -821,6 +887,7 @@ class MetronomeScreen(BaseScreen):
                     self.texture = img.texture
         except Exception as e:
             logger.error(f'Ошибка загрузки фона: {e}')
+
         self.update_screen_background()
 
     def _update_rect(self, *args):
@@ -846,19 +913,45 @@ class MetronomeScreen(BaseScreen):
             self.bg_rect.texture = None
             self.bg_color_inst.rgba = (0.969, 0.976, 0.969, 1)
 
-    def _get_fader_panel_texture(self, theme_id):
-        if theme_id == 'light':
-            return self._fader_panel_light_tex
-        elif theme_id == 'green':
-            return self._fader_panel_green_tex
-        return self._fader_panel_dark_tex
+    def _apply_rack_textures(self):
+        """Применяет HD-текстуры и сглаженные оверлеи окантовки ниш ко всем карточкам."""
+        if not HAS_RACK_ASSETS:
+            return
+        theme_id = settings_manager.theme
 
-    def _get_dual_card_texture(self, theme_id):
-        if theme_id == 'light':
-            return self._dual_card_light_tex
-        elif theme_id == 'green':
-            return self._dual_card_green_tex
-        return self._dual_card_dark_tex
+        if hasattr(self, '_fader_card_bg') and fader_assets is not None:
+            if theme_id == 'light':
+                tex = _get_b64_texture('fader_panel_light', fader_assets.PANEL_LIGHT_B64)
+                rim = _get_b64_texture('fader_rim_light', getattr(fader_assets, 'PANEL_RIM_LIGHT_B64', ''))
+            elif theme_id == 'green':
+                tex = _get_b64_texture('fader_panel_green', fader_assets.PANEL_GREEN_B64)
+                rim = _get_b64_texture('fader_rim_green', getattr(fader_assets, 'PANEL_RIM_GREEN_B64', ''))
+            else:
+                tex = _get_b64_texture('fader_panel_dark', fader_assets.PANEL_DARK_B64)
+                rim = _get_b64_texture('fader_rim_dark', getattr(fader_assets, 'PANEL_RIM_DARK_B64', ''))
+            if tex:
+                self._fader_card_bg.texture = tex
+                self._fader_card_color.rgba = (1, 1, 1, 1)
+            if rim and hasattr(self, '_fader_rim_rect'):
+                self._fader_rim_rect.texture = rim
+                self._fader_rim_color.rgba = (1, 1, 1, 1)
+
+        if hasattr(self, '_dual_card_bg') and button_assets is not None:
+            if theme_id == 'light':
+                tex = _get_b64_texture('dual_card_light', button_assets.DUAL_CARD_LIGHT_B64)
+                rim = _get_b64_texture('dual_rim_light', getattr(button_assets, 'DUAL_RIM_LIGHT_B64', ''))
+            elif theme_id == 'green':
+                tex = _get_b64_texture('dual_card_green', button_assets.DUAL_CARD_GREEN_B64)
+                rim = _get_b64_texture('dual_rim_green', getattr(button_assets, 'DUAL_RIM_GREEN_B64', ''))
+            else:
+                tex = _get_b64_texture('dual_card_dark', button_assets.DUAL_CARD_DARK_B64)
+                rim = _get_b64_texture('dual_rim_dark', getattr(button_assets, 'DUAL_RIM_DARK_B64', ''))
+            if tex:
+                self._dual_card_bg.texture = tex
+                self._dual_card_color.rgba = (1, 1, 1, 1)
+            if rim and hasattr(self, '_dual_rim_rect'):
+                self._dual_rim_rect.texture = rim
+                self._dual_rim_color.rgba = (1, 1, 1, 1)
 
     def update_theme_colors(self):
         self.update_screen_background()
@@ -877,18 +970,27 @@ class MetronomeScreen(BaseScreen):
         if hasattr(self, 'metronome_menu'):
             self.metronome_menu.update_theme_colors()
 
-        if hasattr(self, '_fader_panel_rect'):
-            self._fader_panel_rect.texture = self._get_fader_panel_texture(theme_id)
+        self._apply_rack_textures()
 
-        if hasattr(self, '_dual_card_rect'):
-            self._dual_card_rect.texture = self._get_dual_card_texture(theme_id)
+        if hasattr(self, '_fader_screws_group'):
+            _draw_rack_screws(
+                self._fader_screws_group,
+                self.unified_card.x,
+                self.unified_card.y,
+                self.unified_card.width,
+                self.unified_card.height,
+                theme_id,
+            )
+
+        if hasattr(self, '_sync_dual_card_bays'):
+            self._sync_dual_card_bays()
 
         if hasattr(self, '_hint_label'):
             self._hint_label.text_color = MetronomeColors.get_hint_color(theme_id)
 
         if hasattr(self, 'pendulum'):
             self.pendulum.pendulum_color = (
-                accent if self.is_accent_enabled else [0.6, 0.6, 0.6, 1]
+                accent if self.is_accent_enabled else [0.5, 0.5, 0.5, 1]
             )
 
         if hasattr(self, 'beat_indicators'):
@@ -902,18 +1004,22 @@ class MetronomeScreen(BaseScreen):
         try:
             tone = self.SOUND_TONES.get(self.sound_tone, self.SOUND_TONES['mechanical'])
             accent_volume = min(1.0, self.volume * 1.25) if self.is_accent_enabled else self.volume
+
             if self.sound_tone == 'mechanical':
                 self.click_sound = generate_mechanical_click(is_accent=False, volume=self.volume)
-                self.accent_sound = generate_mechanical_click(is_accent=True,
-                                                              volume=accent_volume) if self.is_accent_enabled else self.click_sound
+                self.accent_sound = generate_mechanical_click(
+                    is_accent=True, volume=accent_volume
+                ) if self.is_accent_enabled else self.click_sound
                 self.subdivision_sound = generate_mechanical_click(is_accent=False, volume=self.volume * 0.5)
             else:
                 waveform = tone['waveform']
                 self.click_sound = generate_click_sound(tone['freq'], 0.05, 44100, self.volume, waveform)
-                self.accent_sound = generate_accent_sound(tone['accent_freq'], 0.08, 44100, accent_volume,
-                                                          waveform) if self.is_accent_enabled else self.click_sound
-                self.subdivision_sound = generate_subdivision_sound(tone['freq'] * 0.7, 0.03, 44100, self.volume * 0.6,
-                                                                    waveform)
+                self.accent_sound = generate_accent_sound(
+                    tone['accent_freq'], 0.08, 44100, accent_volume, waveform
+                ) if self.is_accent_enabled else self.click_sound
+                self.subdivision_sound = generate_subdivision_sound(
+                    tone['freq'] * 0.7, 0.03, 44100, self.volume * 0.6, waveform
+                )
             logger.info(f"Звуки загружены ({self.sound_tone})")
         except Exception as e:
             logger.error(f"Ошибка загрузки звуков: {e}")
@@ -933,19 +1039,6 @@ class MetronomeScreen(BaseScreen):
             spacing=dp(4),
         )
 
-        from data.metronome import fader_assets, button_assets
-
-        def _load_tex(b64_str):
-            return CoreImage(io.BytesIO(base64.b64decode(b64_str)), ext="png").texture
-
-        self._fader_panel_dark_tex = _load_tex(fader_assets.PANEL_DARK_B64)
-        self._fader_panel_green_tex = _load_tex(fader_assets.PANEL_GREEN_B64)
-        self._fader_panel_light_tex = _load_tex(fader_assets.PANEL_LIGHT_B64)
-
-        self._dual_card_dark_tex = _load_tex(button_assets.DUAL_CARD_DARK_B64)
-        self._dual_card_green_tex = _load_tex(button_assets.DUAL_CARD_GREEN_B64)
-        self._dual_card_light_tex = _load_tex(button_assets.DUAL_CARD_LIGHT_B64)
-
         # Верхняя секция: карточка dp(330) + меню dp(74) в упор (spacing=0) + подсказка dp(22) = dp(426)
         top_section = MDBoxLayout(
             orientation='vertical',
@@ -954,25 +1047,50 @@ class MetronomeScreen(BaseScreen):
             spacing=0,
         )
 
-        # 1. КАРТОЧКА СО ШКАЛАМИ — идентична StudioTunerCard: dp(330)
+        # 1. КАРТОЧКА СО ШКАЛАМИ — HD-панель 960x780 + оверлей окантовки ниши: dp(330)
         self.unified_card = MDBoxLayout(
             orientation='vertical',
             size_hint=(1, None),
             height=dp(330),
-            padding=[dp(22), dp(14), dp(22), dp(14)],
+            padding=[dp(20), dp(12), dp(20), dp(12)],
             spacing=0,
         )
+
         with self.unified_card.canvas.before:
-            Color(1, 1, 1, 1)
-            self._fader_panel_rect = Rectangle(
-                texture=self._get_fader_panel_texture(settings_manager.theme),
+            self._fader_card_color = Color(1, 1, 1, 1)
+            self._fader_card_bg = Rectangle(
                 pos=self.unified_card.pos,
                 size=self.unified_card.size,
             )
-        self.unified_card.bind(
-            pos=lambda inst, val: setattr(self._fader_panel_rect, 'pos', val),
-            size=lambda inst, val: setattr(self._fader_panel_rect, 'size', val),
-        )
+
+        with self.unified_card.canvas.after:
+            self._fader_rim_color = Color(1, 1, 1, 1)
+            self._fader_rim_rect = Rectangle(
+                pos=self.unified_card.pos,
+                size=self.unified_card.size,
+            )
+
+        self._fader_screws_group = InstructionGroup()
+        self.unified_card.canvas.after.add(self._fader_screws_group)
+
+        def _update_fader_card_bg(*args):
+            if hasattr(self, '_fader_card_bg') and self._fader_card_bg:
+                self._fader_card_bg.pos = self.unified_card.pos
+                self._fader_card_bg.size = self.unified_card.size
+            if hasattr(self, '_fader_rim_rect') and self._fader_rim_rect:
+                self._fader_rim_rect.pos = self.unified_card.pos
+                self._fader_rim_rect.size = self.unified_card.size
+            if hasattr(self, '_fader_screws_group'):
+                _draw_rack_screws(
+                    self._fader_screws_group,
+                    self.unified_card.x,
+                    self.unified_card.y,
+                    self.unified_card.width,
+                    self.unified_card.height,
+                    settings_manager.theme,
+                )
+
+        self.unified_card.bind(pos=_update_fader_card_bg, size=_update_fader_card_bg)
 
         sliders_layout = MDBoxLayout(
             orientation='horizontal', size_hint=(1, 1), spacing=dp(4)
@@ -1011,7 +1129,7 @@ class MetronomeScreen(BaseScreen):
         self.unified_card.add_widget(sliders_layout)
         top_section.add_widget(self.unified_card)
 
-        # 2. МЕНЮ КНОПОК — в упор к верхней карточке: dp(74) (как StudioTunerMenu)
+        # 2. МЕНЮ КНОПОК — в упор к верхней карточке: dp(74)
         self.menu_container = MDBoxLayout(orientation='vertical', size_hint=(1, None), height=dp(74))
         self.metronome_menu = MetronomeMenu(
             on_play_press=self.toggle_metronome,
@@ -1024,7 +1142,7 @@ class MetronomeScreen(BaseScreen):
         self.menu_container.add_widget(self.metronome_menu)
         top_section.add_widget(self.menu_container)
 
-        # 3. СТРОКА ПОДСКАЗОК СРАЗУ ПОД МЕНЮ — dp(22) (как в тюнере)
+        # 3. СТРОКА ПОДСКАЗОК СРАЗУ ПОД МЕНЮ — dp(22)
         hint_box = MDBoxLayout(orientation='vertical', size_hint_y=None, height=dp(22), padding=[0, dp(4), 0, 0])
         self._hint_label = MDLabel(
             text="", font_size=sp(11), halign="center",
@@ -1035,24 +1153,34 @@ class MetronomeScreen(BaseScreen):
         top_section.add_widget(hint_box)
         content_container.add_widget(top_section)
 
-        # 4. НИЖНЯЯ СПАРЕННАЯ КАРТОЧКА (жёсткая математическая привязка к нишам текстуры 560px)
+        # 4. НИЖНЯЯ СПАРЕННАЯ КАРТОЧКА (HD-панель 960x560 + оверлей окантовки обеих ниш)
         self.pendulum_dual_card = FloatLayout(size_hint=(1, 1))
+
         with self.pendulum_dual_card.canvas.before:
-            Color(1, 1, 1, 1)
-            self._dual_card_rect = Rectangle(
-                texture=self._get_dual_card_texture(settings_manager.theme),
+            self._dual_card_color = Color(1, 1, 1, 1)
+            self._dual_card_bg = Rectangle(
                 pos=self.pendulum_dual_card.pos,
                 size=self.pendulum_dual_card.size,
             )
 
-        # Виджет маятника напрямую в карточке (y = 22..446 из 560px)
+        with self.pendulum_dual_card.canvas.after:
+            self._dual_rim_color = Color(1, 1, 1, 1)
+            self._dual_rim_rect = Rectangle(
+                pos=self.pendulum_dual_card.pos,
+                size=self.pendulum_dual_card.size,
+            )
+
+        self._dual_screws_group = InstructionGroup()
+        self.pendulum_dual_card.canvas.after.add(self._dual_screws_group)
+
+        # Виджет маятника напрямую в карточке
         self.pendulum = MetronomePendulumWidget(
             bpm_value=self.DEFAULT_BPM,
             size_hint=(None, None),
         )
         self.pendulum_dual_card.add_widget(self.pendulum)
 
-        # Нижняя ниша для индикаторов (y = 460..538 из 560px)
+        # Нижняя ниша для индикаторов
         self.indicator_card = AnchorLayout(
             anchor_x='center',
             anchor_y='center',
@@ -1077,34 +1205,44 @@ class MetronomeScreen(BaseScreen):
         def _sync_dual_card_bays(*args):
             cx, cy = self.pendulum_dual_card.pos
             cw, ch = self.pendulum_dual_card.size
-            self._dual_card_rect.pos = (cx, cy)
-            self._dual_card_rect.size = (cw, ch)
-            if cw <= 4 or ch <= 4:
+            if hasattr(self, '_dual_card_bg') and self._dual_card_bg:
+                self._dual_card_bg.pos = (cx, cy)
+                self._dual_card_bg.size = (cw, ch)
+            if hasattr(self, '_dual_rim_rect') and self._dual_rim_rect:
+                self._dual_rim_rect.pos = (cx, cy)
+                self._dual_rim_rect.size = (cw, ch)
+            if hasattr(self, '_dual_screws_group'):
+                _draw_rack_screws(
+                    self._dual_screws_group,
+                    cx,
+                    cy,
+                    cw,
+                    ch,
+                    settings_manager.theme,
+                )
+            if cw <= dp(40) or ch <= dp(40):
                 return
 
-            inner_w = cw * 0.88
-            inner_x = cx + (cw - inner_w) * 0.5
+            side_w = cw * (54.0 / 960.0)
+            inner_x = cx + side_w
+            inner_w = max(dp(40), cw - side_w * 2)
 
-            # Верхняя ниша маятника: y снизу от 114/560 до 538/560
-            bay_bottom = cy + ch * (114.0 / 560.0)
-            bay_top = cy + ch * (538.0 / 560.0)
-            self.pendulum.pos = (inner_x, bay_bottom)
-            self.pendulum.size = (inner_w, max(10.0, bay_top - bay_bottom))
+            pend_y = cy + ch * (1.0 - 444.0 / 560.0)
+            pend_h = max(dp(20), ch * ((444.0 - 26.0) / 560.0))
+            self.pendulum.pos = (inner_x, pend_y)
+            self.pendulum.size = (inner_w, pend_h)
 
-            # Нижняя ниша лампочек: y снизу от 22/560 до 100/560
-            led_bottom = cy + ch * (22.0 / 560.0)
-            led_top = cy + ch * (100.0 / 560.0)
-            self.indicator_card.pos = (inner_x, led_bottom)
-            self.indicator_card.size = (inner_w, max(10.0, led_top - led_bottom))
+            led_y = cy + ch * (1.0 - 534.0 / 560.0)
+            led_h = max(dp(18), ch * ((534.0 - 460.0) / 560.0))
+            self.indicator_card.pos = (inner_x, led_y)
+            self.indicator_card.size = (inner_w, led_h)
 
+        self._sync_dual_card_bays = _sync_dual_card_bays
         self.pendulum_dual_card.bind(pos=_sync_dual_card_bays, size=_sync_dual_card_bays)
         Clock.schedule_once(_sync_dual_card_bays, 0)
         content_container.add_widget(self.pendulum_dual_card)
-
-
         main_layout.add_widget(content_container)
         self.add_widget(main_layout)
-
         self._update_indicators(self.beats_per_measure)
         self._update_beat_indicators()
         self._show_indicators()
@@ -1116,25 +1254,30 @@ class MetronomeScreen(BaseScreen):
         was_running = self.is_running
         if was_running:
             self.stop_metronome()
+
         self.bpm = self.DEFAULT_BPM
         self.beats_per_measure = self.DEFAULT_BEATS
         self.subdivision = 'none'
         self.sound_tone = self.DEFAULT_TONE
         self.volume = self.DEFAULT_VOLUME / 100.0
         self.is_accent_enabled = self.DEFAULT_ACCENT
+
         self.bpm_slider.set_value(self.DEFAULT_BPM)
         self.beat_slider.set_value(self.DEFAULT_BEATS)
         self.subdivision_slider.set_value(self.DEFAULT_SUBDIVISION)
         self.volume_slider.set_value(self.DEFAULT_VOLUME)
+
         self._update_subdivision_label(self.DEFAULT_SUBDIVISION)
         self._update_display()
         self._update_indicators(self.beats_per_measure)
         self._update_beat_indicators()
         self._hide_indicators()
+
         if hasattr(self, 'pendulum'):
             self.pendulum.bpm_value = self.DEFAULT_BPM
             if not self.is_running:
                 self.pendulum.angle = 0
+
         self.metronome_menu.update_state(self.is_running, self.is_accent_enabled)
         self.load_sounds()
         self._show_temporary_hint(get_text('reset', 'Сброс'))
@@ -1151,28 +1294,24 @@ class MetronomeScreen(BaseScreen):
         if hasattr(self, '_hint_label') and self._hint_label:
             self._hint_label.text = ""
             self._hint_label.opacity = 0
-            self._hint_timer = None
+        self._hint_timer = None
 
     def _get_led_palette(self):
         """Цвета лампочек микшера: главная доля — зелёная, остальные — жёлтые."""
         theme_id = settings_manager.theme
         if theme_id == 'light':
-            return [0.06, 0.72, 0.28, 1.0], [0.95, 0.68, 0.04, 1.0]
-        return [0.16, 0.96, 0.34, 1.0], [1.0, 0.78, 0.10, 1.0]
+            return [0.16, 0.78, 0.34, 1.0], [0.95, 0.72, 0.10, 1.0]
+        return [0.22, 0.94, 0.42, 1.0], [1.0, 0.80, 0.16, 1.0]
 
     def _update_indicators(self, count):
         count = max(2, min(12, count))
         from kivy.core.window import Window
-        # Внутренняя ширина верхней ниши с учётом боковых стоек и ореола свечения
         available_width = max(dp(110), Window.width - dp(116))
-
         spacing = dp(10) if count <= 6 else (dp(6.5) if count <= 9 else dp(4.0))
         self.indicator_layout.spacing = spacing
-
         total_spacing = (count - 1) * spacing
         calculated_size = (available_width - total_spacing) / count
 
-        # В _update_indicators (screens/metronome_screen.py):
         if count <= 6:
             max_size, min_size = (dp(20), dp(16)) if platform == 'android' else (dp(20), dp(15))
         elif count <= 8:
@@ -1243,14 +1382,11 @@ class MetronomeScreen(BaseScreen):
     def _tick(self, dt=None):
         if not self.is_running:
             return
-
         import time
         now = time.perf_counter()
-
         subs = self._get_subdivisions_per_beat()
         is_main_beat = (self.subdivision_count == 0)
         is_accent = (is_main_beat and self.tick_count == 0)
-
         try:
             if is_accent and self.is_accent_enabled:
                 if self.accent_sound:
@@ -1272,7 +1408,6 @@ class MetronomeScreen(BaseScreen):
             total_beat_num = self.total_beats
             self.total_beats += 1
             self.tick_count = (self.tick_count + 1) % self.beats_per_measure
-
             if self._audio_latency > 0:
                 ev = Clock.schedule_once(
                     lambda _dt, bi=beat_index, tb=total_beat_num: self._trigger_visual_beat(bi, tb),
@@ -1283,16 +1418,13 @@ class MetronomeScreen(BaseScreen):
                 self._trigger_visual_beat(beat_index, total_beat_num)
 
         self.subdivision_count = (self.subdivision_count + 1) % subs
-
-        # Планируем следующий удар строго по абсолютному времени (без дрейфа на Android)
         interval = (60.0 / self.bpm) / subs
         if self._next_tick_time <= 0:
             self._next_tick_time = now + interval
         else:
             self._next_tick_time += interval
-            if self._next_tick_time < now:
-                self._next_tick_time = now + interval
-
+        if self._next_tick_time < now:
+            self._next_tick_time = now + interval
         delay = max(0.001, self._next_tick_time - time.perf_counter())
         self.tick_event = Clock.schedule_once(self._tick, delay)
 
@@ -1361,7 +1493,6 @@ class MetronomeScreen(BaseScreen):
         if self.is_running:
             self._update_beat_indicators()
 
-
     def _on_volume_change(self, instance, value):
         self.volume = float(value) / 100.0
         self.load_sounds()
@@ -1374,7 +1505,7 @@ class MetronomeScreen(BaseScreen):
         if hasattr(self, 'pendulum'):
             self.pendulum.pendulum_color = (
                 MetronomeColors.get_accent(settings_manager.theme)
-                if self.is_accent_enabled else [0.6, 0.6, 0.6, 1]
+                if self.is_accent_enabled else [0.5, 0.5, 0.5, 1]
             )
         state = get_text('on') if self.is_accent_enabled else get_text('off')
         self._show_temporary_hint(f"{get_text('accent')}: {state}", 1.2)
@@ -1383,21 +1514,22 @@ class MetronomeScreen(BaseScreen):
         keys = self.SOUND_TONE_KEYS
         idx = keys.index(self.sound_tone)
         self.sound_tone = keys[(idx + 1) % len(keys)]
+
         colors = {
-            'mechanical': [0.61, 0.15, 0.69, 1],
-            'electronic': [0.0, 0.74, 0.83, 1],
-            'wood': [0.85, 0.55, 0.25, 1],
-            'click': [0.2, 0.8, 0.6, 1],
-            'beep': [0.9, 0.3, 0.7, 1],
+            'mechanical': [1.0, 0.5, 0.0, 1],
+            'electronic': [0.2, 0.7, 1.0, 1],
+            'wood': [0.85, 0.65, 0.3, 1],
+            'click': [0.9, 0.3, 0.5, 1],
+            'beep': [0.3, 0.9, 0.5, 1],
         }
         self.metronome_menu.update_tone_color(
-            colors.get(self.sound_tone, [0.8, 0.4, 0.8, 1])
+            colors.get(self.sound_tone, [1.0, 0.5, 0.0, 1])
         )
         self.load_sounds()
         if self.is_running:
             self.stop_metronome()
             self.start_metronome()
-        self._show_temporary_hint(get_text('tone_' + self.sound_tone), 1.2)
+        self._show_temporary_hint(get_text('tone' + self.sound_tone), 1.2)
 
     def toggle_metronome(self):
         if self.is_running:
@@ -1410,18 +1542,20 @@ class MetronomeScreen(BaseScreen):
             return
         if not self.click_sound or not self.accent_sound:
             self.load_sounds()
-            if not self.click_sound or not self.accent_sound:
-                self._show_temporary_hint(get_text('audio_error', 'Ошибка звука'), 1.5)
-                return
+        if not self.click_sound or not self.accent_sound:
+            self._show_temporary_hint(get_text('audio_error', 'Ошибка звука'), 1.5)
+            return
+
         self.is_running = True
         self.tick_count = 0
         self.total_beats = 0
         self.subdivision_count = 0
+
         if hasattr(self, 'pendulum'):
             self.pendulum.start()
             self.pendulum.pendulum_color = (
                 MetronomeColors.get_accent(settings_manager.theme)
-                if self.is_accent_enabled else [0.6, 0.6, 0.6, 1]
+                if self.is_accent_enabled else [0.5, 0.5, 0.5, 1]
             )
         self._show_indicators()
         self.metronome_menu.update_state(self.is_running, self.is_accent_enabled)
@@ -1429,7 +1563,6 @@ class MetronomeScreen(BaseScreen):
         self._show_temporary_hint(
             get_text('started', 'Запущен') + f": {self.bpm} BPM", 1.2
         )
-
 
     def _get_subdivisions_per_beat(self):
         mapping = {
@@ -1440,10 +1573,8 @@ class MetronomeScreen(BaseScreen):
         }
         return mapping.get(self.subdivision, 1)
 
-
     def on_enter(self):
         super().on_enter()
-
         self.update_theme_colors()
         self._update_indicators(self.beats_per_measure)
         self._update_beat_indicators()

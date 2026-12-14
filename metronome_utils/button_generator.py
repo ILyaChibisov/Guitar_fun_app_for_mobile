@@ -1,4 +1,3 @@
-# metronome_utils/button_generator.py
 import base64
 import io
 import math
@@ -10,7 +9,7 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUTPUT_DIR = os.path.join(BASE_DIR, "data", "metronome")
 
 
-def _add_brushed_metal_grain(img, x1, y1, x2, y2, strength=4):
+def _add_brushed_metal_grain(img, x1, y1, x2, y2, strength=3):
     """Деликатная горизонтальная шлифовка алюминия."""
     rng = random.Random(42)
     grain = Image.new("RGBA", img.size, (0, 0, 0, 0))
@@ -24,189 +23,202 @@ def _add_brushed_metal_grain(img, x1, y1, x2, y2, strength=4):
     return Image.alpha_composite(img, grain)
 
 
-def generate_panel_png(light_theme=False):
-    """Генерирует HD-текстуру студийной рэковой панели под 4 триггер-пэда."""
-    W, H = 960, 180
+def _draw_screw_hi(draw, sx, sy, r, light_theme=False):
+    """Аккуратный студийный винт под крест (в координатах 4x SSAA)."""
+    # Углубление под шляпку
+    draw.ellipse(
+        [sx - r - 4, sy - r - 4, sx + r + 4, sy + r + 4],
+        fill=(115, 122, 128, 220) if light_theme else (10, 12, 15, 240),
+    )
+    # Шляпка винта
+    draw.ellipse(
+        [sx - r, sy - r, sx + r, sy + r],
+        fill=(196, 203, 210, 255) if light_theme else (82, 88, 96, 255),
+        outline=(245, 248, 250, 210) if light_theme else (145, 153, 163, 170),
+        width=3,
+    )
+    # Крестовой шлиц
+    slot_col = (80, 86, 92, 240) if light_theme else (18, 20, 24, 245)
+    arm = int(r * 0.52)
+    w_slot = max(4, int(r * 0.22))
+    draw.line([(sx - arm, sy), (sx + arm, sy)], fill=slot_col, width=w_slot)
+    draw.line([(sx, sy - arm), (sx, sy + arm)], fill=slot_col, width=w_slot)
+
+
+def _build_metal_plate(W, H, x1, y1, x2, y2, radius, light_theme=False, SS=4):
+    """Строит чистую металлическую плиту с мягким градиентом и тонкой фаской без белых ореолов."""
     canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-
-    pad = 8
-    x1, y1 = pad, pad
-    x2, y2 = W - pad, H - pad
-    radius = 34
-
-
-    # 2. Металлическая плита корпуса (Faceplate)
-    plate = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    plate = Image.new("RGBA", (W, H), (0, 0, 0, 255))
     p_draw = ImageDraw.Draw(plate)
+
     for y in range(y1, y2 + 1):
-        t = (y - y1) / max(1, (y2 - y1))
+        t = max(0.0, min(1.0, (y - y1) / max(1, (y2 - y1))))
         if light_theme:
-            v = int(228 - 34 * t)
-            col = (v, v + 2, v + 4, 248)
+            v = int(228 - 30 * t)
+            col = (v, v + 2, v + 4, 255)
         else:
-            if t < 0.12:
-                k = t / 0.12
-                v = int(78 - 26 * k)
-            elif t < 0.88:
-                k = (t - 0.12) / 0.76
-                v = int(52 - 22 * k)
+            if t < 0.08:
+                k = t / 0.08
+                v = int(72 - 22 * k)
+            elif t < 0.92:
+                k = (t - 0.08) / 0.84
+                v = int(50 - 20 * k)
             else:
-                k = (t - 0.88) / 0.12
-                v = int(30 - 10 * k)
-            col = (v, v + 2, v + 4, 248)
+                k = (t - 0.92) / 0.08
+                v = int(30 - 8 * k)
+            col = (v, v + 2, v + 4, 255)
         p_draw.line([(x1, y), (x2, y)], fill=col)
 
-    plate = _add_brushed_metal_grain(plate, x1, y1, x2, y2, strength=4)
+    plate = _add_brushed_metal_grain(plate, x1, y1, x2, y2, strength=3)
+
+    # Тонкая аккуратная фаска внутри контура (без засвета по внешнему краю)
+    bv = ImageDraw.Draw(plate)
+    bv.rounded_rectangle(
+        [x1 + SS, y1 + SS, x2 - SS, y2 - SS],
+        radius=radius - SS,
+        outline=(255, 255, 255, 170 if light_theme else 65),
+        width=SS,
+    )
+    bv.rounded_rectangle(
+        [x1 + 2 * SS, y1 + 2 * SS, x2 - 2 * SS, y2 - 2 * SS],
+        radius=radius - 2 * SS,
+        outline=(0, 0, 0, 60 if light_theme else 160),
+        width=SS,
+    )
 
     mask = Image.new("L", (W, H), 0)
     ImageDraw.Draw(mask).rounded_rectangle([x1, y1, x2, y2], radius=radius, fill=255)
     canvas.paste(plate, (0, 0), mask)
+    return canvas
 
-    # 3. Внешняя фаска металлической плиты
-    bevel = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    bv_draw = ImageDraw.Draw(bevel)
-    bv_draw.rounded_rectangle(
-        [x1, y1, x2, y2],
-        radius=radius,
-        outline=(255, 255, 255, 190 if light_theme else 85),
-        width=2,
-    )
-    bv_draw.rounded_rectangle(
-        [x1 + 2, y1 + 2, x2 - 2, y2 - 2],
-        radius=radius - 2,
-        outline=(0, 0, 0, 60 if light_theme else 170),
-        width=2,
-    )
-    canvas.paste(Image.alpha_composite(canvas, bevel), (0, 0), mask)
 
-    # 4. Утопленная центральная ниша под кнопки (Recessed Bay)
-    bay_x1, bay_y1 = x1 + 48, y1 + 16
-    bay_x2, bay_y2 = x2 - 48, y2 - 16
-    bay_r = 24
 
+def generate_panel_png(light_theme=False):
+    """Генерирует HD-текстуру студийной рэковой панели под 4 триггер-пэда (960x180, 4x SSAA)."""
+    OUT_W, OUT_H = 960, 180
+    SS = 4
+    W, H = OUT_W * SS, OUT_H * SS
+
+    pad = 6 * SS
+    x1, y1 = pad, pad
+    x2, y2 = W - pad, H - pad
+    radius = 32 * SS
+
+    canvas = _build_metal_plate(W, H, x1, y1, x2, y2, radius, light_theme=light_theme, SS=SS)
     draw = ImageDraw.Draw(canvas)
+
+    bay_x1, bay_y1 = x1 + 48 * SS, y1 + 16 * SS
+    bay_x2, bay_y2 = x2 - 48 * SS, y2 - 16 * SS
+    bay_r = 22 * SS
+
     draw.rounded_rectangle(
-        [bay_x1 - 2, bay_y1 - 1, bay_x2 + 2, bay_y2 + 3],
-        radius=bay_r + 2,
-        outline=(255, 255, 255, 160 if light_theme else 48),
-        width=2,
+        [bay_x1 - 2 * SS, bay_y1 - 2 * SS, bay_x2 + 2 * SS, bay_y2 + 2 * SS],
+        radius=bay_r + 2 * SS,
+        outline=(255, 255, 255, 180 if light_theme else 55),
+        width=2 * SS,
     )
 
-    bay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    b_draw = ImageDraw.Draw(bay)
     bay_fill = (165, 172, 178, 255) if light_theme else (12, 14, 17, 255)
-    b_draw.rounded_rectangle([bay_x1, bay_y1, bay_x2, bay_y2], radius=bay_r, fill=bay_fill)
-
-    bay_sh = Image.new("RGBA", (W, H), (0, 0, 0, 130 if light_theme else 235))
+    bay = Image.new("RGBA", (W, H), bay_fill)
+    bay_sh = Image.new("RGBA", (W, H), (0, 0, 0, 125 if light_theme else 235))
     ImageDraw.Draw(bay_sh).rounded_rectangle(
-        [bay_x1 + 4, bay_y1 + 7, bay_x2 - 2, bay_y2 + 6], radius=bay_r, fill=(0, 0, 0, 0)
+        [bay_x1 + 4 * SS, bay_y1 + 7 * SS, bay_x2 - 4 * SS, bay_y2 + 6 * SS],
+        radius=bay_r,
+        fill=(0, 0, 0, 0),
     )
-    bay.alpha_composite(bay_sh.filter(ImageFilter.GaussianBlur(radius=6)))
+    bay.alpha_composite(bay_sh.filter(ImageFilter.GaussianBlur(radius=6 * SS)))
+    ImageDraw.Draw(bay).rounded_rectangle(
+        [bay_x1, bay_y1, bay_x2, bay_y2],
+        radius=bay_r,
+        outline=(115, 122, 128, 220) if light_theme else (6, 8, 10, 240),
+        width=2 * SS,
+    )
 
     bay_mask = Image.new("L", (W, H), 0)
     ImageDraw.Draw(bay_mask).rounded_rectangle([bay_x1, bay_y1, bay_x2, bay_y2], radius=bay_r, fill=255)
     canvas.paste(bay, (0, 0), bay_mask)
 
-    # 5. Тонкие вертикальные ребра-разделители между 4 слотами
     bay_w = bay_x2 - bay_x1
+    div_top = bay_y1 + 14 * SS
+    div_bot = bay_y2 - 14 * SS
     for i in (1, 2, 3):
-        dx = int(bay_x1 + bay_w * (i / 4.0))
+        dx = int(round(bay_x1 + bay_w * (i / 4.0)))
         draw.line(
-            [(dx, bay_y1 + 14), (dx, bay_y2 - 14)],
-            fill=(135, 142, 148, 160) if light_theme else (38, 42, 48, 190),
-            width=2,
+            [(dx - SS, div_top), (dx - SS, div_bot)],
+            fill=(135, 142, 148, 165) if light_theme else (38, 42, 48, 195),
+            width=2 * SS,
         )
         draw.line(
-            [(dx + 2, bay_y1 + 14), (dx + 2, bay_y2 - 14)],
-            fill=(255, 255, 255, 90) if light_theme else (0, 0, 0, 180),
-            width=2,
+            [(dx + SS, div_top), (dx + SS, div_bot)],
+            fill=(255, 255, 255, 95) if light_theme else (0, 0, 0, 185),
+            width=2 * SS,
         )
 
-    # 6. Четыре аппаратных винта под крест по углам консоли
-    screw_r = 10
-    screw_positions = [
-        (x1 + 24, y1 + 26),
-        (x2 - 24, y1 + 26),
-        (x1 + 24, y2 - 26),
-        (x2 - 24, y2 - 26),
-    ]
-    for sx, sy in screw_positions:
-        draw.ellipse(
-            [sx - screw_r - 2, sy - screw_r - 2, sx + screw_r + 2, sy + screw_r + 2],
-            fill=(110, 116, 122, 220) if light_theme else (8, 10, 12, 240),
-        )
-        draw.ellipse(
-            [sx - screw_r, sy - screw_r, sx + screw_r, sy + screw_r],
-            fill=(195, 202, 208, 255) if light_theme else (88, 94, 102, 255),
-            outline=(245, 248, 250, 200) if light_theme else (150, 158, 168, 160),
-            width=1,
-        )
-        slot_col = (85, 90, 96, 230) if light_theme else (22, 25, 28, 240)
-        draw.line([(sx - 5, sy), (sx + 5, sy)], fill=slot_col, width=2)
-        draw.line([(sx, sy - 5), (sx, sy + 5)], fill=slot_col, width=2)
-
-    return canvas
+    return canvas.resize((OUT_W, OUT_H), Image.Resampling.LANCZOS)
 
 
 def generate_button_well_png(light_theme=False):
-    """Генерирует утопленную шахту триггер-пэда без белёсых ореолов."""
-    W, H = 320, 240
-    canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(canvas)
+    """Генерирует утопленную шахту триггер-пэда (4x SSAA)."""
+    OUT_W, OUT_H = 320, 240
+    SS = 4
+    W, H = OUT_W * SS, OUT_H * SS
 
-    pad_x, pad_y = 22, 18
+    pad_x, pad_y = 22 * SS, 18 * SS
     x1, y1 = pad_x, pad_y
     x2, y2 = W - pad_x, H - pad_y
-    radius = 34
+    radius = 34 * SS
 
-    outer_col = (140, 148, 155, 235) if light_theme else (6, 8, 10, 245)
+    outer_rgb = (140, 148, 155) if light_theme else (6, 8, 10)
+    canvas = Image.new("RGBA", (W, H), (*outer_rgb, 0))
+    draw = ImageDraw.Draw(canvas)
+
     draw.rounded_rectangle(
-        [x1 - 2, y1 - 2, x2 + 2, y2 + 2],
-        radius=radius + 2,
-        fill=outer_col,
+        [x1 - 2 * SS, y1 - 2 * SS, x2 + 2 * SS, y2 + 2 * SS],
+        radius=radius + 2 * SS,
+        fill=(*outer_rgb, 240 if light_theme else 250),
     )
 
-    well = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    w_draw = ImageDraw.Draw(well)
     base_fill = (175, 182, 188, 255) if light_theme else (12, 14, 18, 255)
-    w_draw.rounded_rectangle([x1, y1, x2, y2], radius=radius, fill=base_fill)
+    well = Image.new("RGBA", (W, H), (*base_fill[:3], 255))
 
-    sh = Image.new("RGBA", (W, H), (0, 0, 0, 140 if light_theme else 245))
+    sh = Image.new("RGBA", (W, H), (0, 0, 0, 135 if light_theme else 245))
     ImageDraw.Draw(sh).rounded_rectangle(
-        [x1 + 5, y1 + 8, x2 - 2, y2 + 6], radius=radius, fill=(0, 0, 0, 0)
+        [x1 + 5 * SS, y1 + 8 * SS, x2 - 4 * SS, y2 + 6 * SS],
+        radius=radius,
+        fill=(0, 0, 0, 0),
     )
-    well.alpha_composite(sh.filter(ImageFilter.GaussianBlur(radius=6)))
+    well.alpha_composite(sh.filter(ImageFilter.GaussianBlur(radius=6 * SS)))
 
     mask = Image.new("L", (W, H), 0)
     ImageDraw.Draw(mask).rounded_rectangle([x1, y1, x2, y2], radius=radius, fill=255)
     canvas.paste(well, (0, 0), mask)
 
-    return canvas
+    return canvas.resize((OUT_W, OUT_H), Image.Resampling.LANCZOS)
 
 
 def generate_keycap_png(pressed=False, light_theme=False):
-    """Генерирует корпус пэда с утопленным пазом световода по периметру."""
-    W, H = 320, 240
-    canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    """Генерирует корпус пэда с утопленным пазом световода (4x SSAA)."""
+    OUT_W, OUT_H = 320, 240
+    SS = 4
+    W, H = OUT_W * SS, OUT_H * SS
 
-    inset_x = 34 if pressed else 30
-    inset_y = 30 if pressed else 24
-    offset_y = 3 if pressed else -2
+    inset_x = (34 if pressed else 30) * SS
+    inset_y = (30 if pressed else 24) * SS
+    offset_y = (3 if pressed else -2) * SS
 
     kx1, ky1 = inset_x, inset_y + offset_y
     kx2, ky2 = W - inset_x, H - inset_y + offset_y
-    radius = 26
+    radius = 26 * SS
 
+    edge_rgb = (215, 218, 222) if light_theme else (72, 76, 82)
+    canvas = Image.new("RGBA", (W, H), (*edge_rgb, 0))
 
-    body = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    body = Image.new("RGBA", (W, H), (*edge_rgb, 255))
     b_draw = ImageDraw.Draw(body)
     for y in range(ky1, ky2 + 1):
         t = (y - ky1) / max(1, (ky2 - ky1))
         if light_theme:
-            if pressed:
-                v = int(205 - 25 * t)
-            else:
-                v = int(242 - 42 * t)
+            v = int((205 - 25 * t) if pressed else (242 - 42 * t))
             col = (v, v + 2, v + 4, 255)
         else:
             if pressed:
@@ -224,7 +236,7 @@ def generate_keycap_png(pressed=False, light_theme=False):
             col = (v, v + 2, v + 5, 255)
         b_draw.line([(kx1, y), (kx2, y)], fill=col)
 
-    body = _add_brushed_metal_grain(body, kx1, ky1, kx2, ky2, strength=4)
+    body = _add_brushed_metal_grain(body, kx1, ky1, kx2, ky2, strength=3)
 
     cx = W * 0.5
     half_w = (kx2 - kx1) * 0.5
@@ -237,45 +249,42 @@ def generate_keycap_png(pressed=False, light_theme=False):
             ss_draw.line([(x, ky1), (x, ky2)], fill=(0, 0, 0, a))
     body.alpha_composite(side_shade)
 
-    mask = Image.new("L", (W, H), 0)
-    ImageDraw.Draw(mask).rounded_rectangle([kx1, ky1, kx2, ky2], radius=radius, fill=255)
-    canvas.paste(body, (0, 0), mask)
-
-    bevel = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    bv_draw = ImageDraw.Draw(bevel)
-    edge_col = (255, 255, 255, 210) if light_theme else (225, 232, 240, 105 if pressed else 175)
+    bv_draw = ImageDraw.Draw(body)
+    edge_col = (255, 255, 255, 215) if light_theme else (225, 232, 240, 110 if pressed else 185)
     bv_draw.rounded_rectangle(
         [kx1, ky1, kx2, ky2],
         radius=radius,
         outline=edge_col,
-        width=2,
+        width=2 * SS,
     )
-    canvas.paste(Image.alpha_composite(canvas, bevel), (0, 0), mask)
 
-    rim_pad = 12
+    mask = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([kx1, ky1, kx2, ky2], radius=radius, fill=255)
+    canvas.paste(body, (0, 0), mask)
+
+    rim_pad = 12 * SS
     rx1, ry1 = kx1 + rim_pad, ky1 + rim_pad
     rx2, ry2 = kx2 - rim_pad, ky2 - rim_pad
-    rim_r = max(8, radius - rim_pad)
+    rim_r = max(8 * SS, radius - rim_pad)
 
     draw = ImageDraw.Draw(canvas)
     draw.rounded_rectangle(
         [rx1, ry1, rx2, ry2],
         radius=rim_r,
-        outline=(90, 96, 102, 180) if light_theme else (12, 14, 18, 220),
-        width=5,
+        outline=(90, 96, 102, 185) if light_theme else (12, 14, 18, 225),
+        width=5 * SS,
     )
-
     meta = {
         "rim_box_norm": [
-            round(rx1 / W, 4),
-            round(1.0 - ry2 / H, 4),
-            round((rx2 - rx1) / W, 4),
-            round((ry2 - ry1) / H, 4),
+            round((rx1 / SS) / OUT_W, 4),
+            round(1.0 - (ry2 / SS) / OUT_H, 4),
+            round(((rx2 - rx1) / SS) / OUT_W, 4),
+            round(((ry2 - ry1) / SS) / OUT_H, 4),
         ],
-        "rim_radius_norm": round(rim_r / H, 4),
-        "center_y_norm": round(1.0 - ((ky1 + ky2) * 0.5) / H, 4),
+        "rim_radius_norm": round((rim_r / SS) / OUT_H, 4),
+        "center_y_norm": round(1.0 - (((ky1 + ky2) * 0.5) / SS) / OUT_H, 4),
     }
-    return canvas, meta
+    return canvas.resize((OUT_W, OUT_H), Image.Resampling.LANCZOS), meta
 
 
 def generate_icon_png(icon_name):
@@ -284,12 +293,10 @@ def generate_icon_png(icon_name):
     SS = 4
     S = OUT * SS
     cx, cy = S // 2, S // 2
-
     img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     W = (255, 255, 255, 255)
     T = (0, 0, 0, 0)
-
     if icon_name == "play":
         d.polygon(
             [
@@ -299,55 +306,46 @@ def generate_icon_png(icon_name):
             ],
             fill=W,
         )
-
     elif icon_name == "stop":
         r = 148
         d.rounded_rectangle([cx - r, cy - r, cx + r, cy + r], radius=38, fill=W)
-
     elif icon_name == "reset":
         r_out = 172
         r_in = 120
         d.ellipse([cx - r_out, cy - r_out, cx + r_out, cy + r_out], fill=W)
         d.ellipse([cx - r_in, cy - r_in, cx + r_in, cy + r_in], fill=T)
-
         d.pieslice(
             [cx - r_out - 16, cy - r_out - 16, cx + r_out + 16, cy + r_out + 16],
             start=-52,
             end=22,
             fill=T,
         )
-
         r_mid = (r_out + r_in) * 0.5
         thick = (r_out - r_in) * 0.5
         end_rad = math.radians(22)
         ex = cx + r_mid * math.cos(end_rad)
         ey = cy + r_mid * math.sin(end_rad)
         d.ellipse([ex - thick, ey - thick, ex + thick, ey + thick], fill=W)
-
         tip_rad = math.radians(-52)
         bx = cx + r_mid * math.cos(tip_rad)
         by = cy + r_mid * math.sin(tip_rad)
         tx, ty = -math.sin(tip_rad), math.cos(tip_rad)
         nx, ny = math.cos(tip_rad), math.sin(tip_rad)
-
         p1 = (bx + tx * 82, by + ty * 82)
         p2 = (bx - tx * 34 + nx * 68, by - ty * 34 + ny * 68)
         p3 = (bx - tx * 34 - nx * 68, by - ty * 34 - ny * 68)
         d.polygon([p1, p2, p3], fill=W)
-
     elif icon_name == "accent":
         head = Image.new("RGBA", (S, S), (0, 0, 0, 0))
         hd = ImageDraw.Draw(head)
         hd.ellipse([cx - 84, cy - 58, cx + 84, cy + 58], fill=W)
         head = head.rotate(24, resample=Image.BICUBIC, center=(cx, cy))
         img.alpha_composite(head, (-52, 114))
-
         stem_x1 = cx + 4
         stem_x2 = cx + 48
         top_y = cy - 182
         bot_y = cy + 108
         d.rounded_rectangle([stem_x1, top_y, stem_x2, bot_y], radius=14, fill=W)
-
         d.polygon(
             [
                 (stem_x1 + 8, top_y),
@@ -357,7 +355,6 @@ def generate_icon_png(icon_name):
             ],
             fill=W,
         )
-
     elif icon_name == "accent_off":
         base_note = generate_icon_png("accent").resize((S, S), Image.LANCZOS)
         img.alpha_composite(base_note)
@@ -365,7 +362,6 @@ def generate_icon_png(icon_name):
         d.line([(cx - 150, cy + 150), (cx + 150, cy - 150)], fill=W, width=36)
         for px, py in [(cx - 150, cy + 150), (cx + 150, cy - 150)]:
             d.ellipse([px - 18, py - 18, px + 18, py + 18], fill=W)
-
     elif icon_name == "tone":
         d.rounded_rectangle([cx - 172, cy - 64, cx - 94, cy + 64], radius=18, fill=W)
         d.polygon(
@@ -402,376 +398,263 @@ def generate_icon_png(icon_name):
                 py = cy + r_m * math.sin(rad)
                 ad.ellipse([px - cap_r, py - cap_r, px + cap_r, py + cap_r], fill=W)
             img.alpha_composite(arc_layer)
-
     return img.resize((OUT, OUT), Image.LANCZOS)
 
-def generate_led_strip_png(light_theme=False):
-    """Генерирует узкую рэковую планку 960x104 для светодиодных индикаторов долей микшера."""
-    W, H = 960, 104
-    canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
 
-    pad = 8
+def generate_led_strip_png(light_theme=False):
+    """Генерирует узкую рэковую планку 960x104 для светодиодных индикаторов (4x SSAA)."""
+    OUT_W, OUT_H = 960, 104
+    SS = 4
+    W, H = OUT_W * SS, OUT_H * SS
+    pad = 6 * SS
     x1, y1 = pad, pad
     x2, y2 = W - pad, H - pad
-    radius = 24
-
-    # 1. Металлическая плита планки
-    plate = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    p_draw = ImageDraw.Draw(plate)
-    for y in range(y1, y2 + 1):
-        t = (y - y1) / max(1, (y2 - y1))
-        if light_theme:
-            v = int(228 - 32 * t)
-            col = (v, v + 2, v + 4, 248)
-        else:
-            v = int(74 - 38 * t)
-            col = (v, v + 2, v + 4, 248)
-        p_draw.line([(x1, y), (x2, y)], fill=col)
-
-    plate = _add_brushed_metal_grain(plate, x1, y1, x2, y2, strength=4)
-    mask = Image.new("L", (W, H), 0)
-    ImageDraw.Draw(mask).rounded_rectangle([x1, y1, x2, y2], radius=radius, fill=255)
-    canvas.paste(plate, (0, 0), mask)
-
-    # 2. Двойная фаска плиты
-    bevel = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    bv_draw = ImageDraw.Draw(bevel)
-    bv_draw.rounded_rectangle(
-        [x1, y1, x2, y2],
-        radius=radius,
-        outline=(255, 255, 255, 190 if light_theme else 85),
-        width=2,
-    )
-    bv_draw.rounded_rectangle(
-        [x1 + 2, y1 + 2, x2 - 2, y2 - 2],
-        radius=radius - 2,
-        outline=(0, 0, 0, 60 if light_theme else 170),
-        width=2,
-    )
-    canvas.paste(Image.alpha_composite(canvas, bevel), (0, 0), mask)
-
-    # 3. Утопленная ниша под индикаторные лампочки
-    bay_x1, bay_y1 = x1 + 44, y1 + 12
-    bay_x2, bay_y2 = x2 - 44, y2 - 12
-    bay_r = 16
-
+    radius = 24 * SS
+    canvas = _build_metal_plate(W, H, x1, y1, x2, y2, radius, light_theme=light_theme, SS=SS)
     draw = ImageDraw.Draw(canvas)
+    bay_x1, bay_y1 = x1 + 48 * SS, y1 + 12 * SS
+    bay_x2, bay_y2 = x2 - 48 * SS, y2 - 12 * SS
+    bay_r = 16 * SS
     draw.rounded_rectangle(
-        [bay_x1 - 2, bay_y1 - 1, bay_x2 + 2, bay_y2 + 3],
-        radius=bay_r + 2,
-        outline=(255, 255, 255, 160 if light_theme else 48),
-        width=2,
+        [bay_x1 - 2 * SS, bay_y1 - 2 * SS, bay_x2 + 2 * SS, bay_y2 + 2 * SS],
+        radius=bay_r + 2 * SS,
+        outline=(255, 255, 255, 175 if light_theme else 55),
+        width=2 * SS,
     )
-
-    bay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    b_draw = ImageDraw.Draw(bay)
     bay_fill = (165, 172, 178, 255) if light_theme else (12, 14, 17, 255)
-    b_draw.rounded_rectangle([bay_x1, bay_y1, bay_x2, bay_y2], radius=bay_r, fill=bay_fill)
-
+    bay = Image.new("RGBA", (W, H), (*bay_fill[:3], 255))
     bay_sh = Image.new("RGBA", (W, H), (0, 0, 0, 125 if light_theme else 235))
     ImageDraw.Draw(bay_sh).rounded_rectangle(
-        [bay_x1 + 3, bay_y1 + 5, bay_x2 - 2, bay_y2 + 4], radius=bay_r, fill=(0, 0, 0, 0)
+        [bay_x1 + 3 * SS, bay_y1 + 5 * SS, bay_x2 - 3 * SS, bay_y2 + 4 * SS],
+        radius=bay_r,
+        fill=(0, 0, 0, 0),
     )
-    bay.alpha_composite(bay_sh.filter(ImageFilter.GaussianBlur(radius=5)))
-
+    bay.alpha_composite(bay_sh.filter(ImageFilter.GaussianBlur(radius=5 * SS)))
     bay_mask = Image.new("L", (W, H), 0)
     ImageDraw.Draw(bay_mask).rounded_rectangle([bay_x1, bay_y1, bay_x2, bay_y2], radius=bay_r, fill=255)
     canvas.paste(bay, (0, 0), bay_mask)
-
-    # 4. Четыре винта по углам планки
-    screw_r = 7
-    screws = [
-        (x1 + 22, y1 + 18),
-        (x2 - 22, y1 + 18),
-        (x1 + 22, y2 - 18),
-        (x2 - 22, y2 - 18),
-    ]
-
-    for sx, sy in screws:
-        draw.ellipse(
-            [sx - screw_r - 2, sy - screw_r - 2, sx + screw_r + 2, sy + screw_r + 2],
-            fill=(110, 116, 122, 220) if light_theme else (8, 10, 12, 240),
-        )
-        draw.ellipse(
-            [sx - screw_r, sy - screw_r, sx + screw_r, sy + screw_r],
-            fill=(195, 202, 208, 255) if light_theme else (88, 94, 102, 255),
-            outline=(245, 248, 250, 200) if light_theme else (150, 158, 168, 160),
-            width=1,
-        )
-        slot_col = (85, 90, 96, 230) if light_theme else (22, 25, 28, 240)
-        draw.line([(sx - 4, sy), (sx + 4, sy)], fill=slot_col, width=2)
-        draw.line([(sx, sy - 4), (sx, sy + 4)], fill=slot_col, width=2)
-
-    return canvas
+    screw_r = 7 * SS
+    for sx, sy in [
+        (x1 + 24 * SS, y1 + 18 * SS),
+        (x2 - 24 * SS, y1 + 18 * SS),
+        (x1 + 24 * SS, y2 - 18 * SS),
+        (x2 - 24 * SS, y2 - 18 * SS),
+    ]:
+        _draw_screw_hi(draw, sx, sy, screw_r, light_theme=light_theme)
+    return canvas.resize((OUT_W, OUT_H), Image.Resampling.LANCZOS)
 
 
 def generate_pendulum_dual_card_png(theme_id="dark"):
-    """
-    Спаренная рэковая карточка (960x560):
-    - Верхняя большая ниша (424px) под маятник метронома на максимум высоты
-    - Симметричная перемычка 14px
-    - Нижняя компактная ниша (78px) под светодиодные индикаторы долей
-    - Одинаковые боковые стойки 48px с 4 крестовыми винтами
-    """
+    """Спаренная рэковая карточка (960x560, 4x SSAA) без вшитых винтов."""
     light_theme = (theme_id == "light")
     green_theme = (theme_id == "green")
 
-    W, H = 960, 560
-    pad = 8
+    OUT_W, OUT_H = 960, 560
+    SS = 4
+    W, H = OUT_W * SS, OUT_H * SS
+
+    pad = 6 * SS
     x1, y1 = pad, pad
     x2, y2 = W - pad, H - pad
-    radius = 34
+    radius = 32 * SS
 
-    canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-
-    # 1. Сплошная внешняя шлифованная металлическая плита
-    plate = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    p_draw = ImageDraw.Draw(plate)
-    for y in range(y1, y2 + 1):
-        t = (y - y1) / max(1, (y2 - y1))
-        if light_theme:
-            v = int(228 - 34 * t)
-            col = (v, v + 2, v + 4, 248)
-        else:
-            if t < 0.08:
-                k = t / 0.08
-                v = int(78 - 26 * k)
-            elif t < 0.92:
-                k = (t - 0.08) / 0.84
-                v = int(52 - 22 * k)
-            else:
-                k = (t - 0.92) / 0.08
-                v = int(30 - 10 * k)
-            col = (v, v + 2, v + 4, 248)
-        p_draw.line([(x1, y), (x2, y)], fill=col)
-
-    plate = _add_brushed_metal_grain(plate, x1, y1, x2, y2, strength=4)
-    mask = Image.new("L", (W, H), 0)
-    ImageDraw.Draw(mask).rounded_rectangle([x1, y1, x2, y2], radius=radius, fill=255)
-    canvas.paste(plate, (0, 0), mask)
-
-    # 2. Двойная внешняя фаска плиты
-    bevel = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    bv_draw = ImageDraw.Draw(bevel)
-    bv_draw.rounded_rectangle(
-        [x1, y1, x2, y2],
-        radius=radius,
-        outline=(255, 255, 255, 190 if light_theme else 85),
-        width=2,
-    )
-    bv_draw.rounded_rectangle(
-        [x1 + 2, y1 + 2, x2 - 2, y2 - 2],
-        radius=radius - 2,
-        outline=(0, 0, 0, 60 if light_theme else 170),
-        width=2,
-    )
-    canvas.paste(Image.alpha_composite(canvas, bevel), (0, 0), mask)
-
+    canvas = _build_metal_plate(W, H, x1, y1, x2, y2, radius, light_theme=light_theme, SS=SS)
     draw = ImageDraw.Draw(canvas)
 
     if light_theme:
         bay_fill = (182, 188, 194, 255)
-        shadow_alpha = 120
+        shadow_alpha = 115
     elif green_theme:
-        bay_fill = (25, 29, 32, 246)
-        shadow_alpha = 215
+        bay_fill = (20, 25, 27, 255)
+        shadow_alpha = 220
     else:
         bay_fill = (15, 17, 21, 255)
         shadow_alpha = 235
 
-    # 3. Верхняя ниша под маятник (y = 22..446, высота 424px) + нижняя ниша под лампочки (y = 460..538, высота 78px)
-    bx1, bx2 = x1 + 48, x2 - 48
+    bx1, bx2 = x1 + 48 * SS, x2 - 48 * SS
     bays = [
-        (bx1, 22, bx2, 446, 22),
-        (bx1, 460, bx2, 538, 18),
+        (bx1, 26 * SS, bx2, 444 * SS, 22 * SS),
+        (bx1, 460 * SS, bx2, 534 * SS, 18 * SS),
     ]
-
     for rx1, ry1, rx2, ry2, bay_r in bays:
         draw.rounded_rectangle(
-            [rx1 - 2, ry1 - 1, rx2 + 2, ry2 + 3],
-            radius=bay_r + 2,
-            outline=(255, 255, 255, 160 if light_theme else 48),
-            width=2,
+            [rx1 - 2 * SS, ry1 - 2 * SS, rx2 + 2 * SS, ry2 + 2 * SS],
+            radius=bay_r + 2 * SS,
+            outline=(255, 255, 255, 180 if light_theme else 55),
+            width=2 * SS,
         )
 
-        bay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        ImageDraw.Draw(bay).rounded_rectangle([rx1, ry1, rx2, ry2], radius=bay_r, fill=bay_fill)
-
+        bay = Image.new("RGBA", (W, H), bay_fill)
         bay_sh = Image.new("RGBA", (W, H), (0, 0, 0, shadow_alpha))
         ImageDraw.Draw(bay_sh).rounded_rectangle(
-            [rx1 + 4, ry1 + 6, rx2 - 2, ry2 + 5], radius=bay_r, fill=(0, 0, 0, 0)
+            [rx1 + 4 * SS, ry1 + 6 * SS, rx2 - 4 * SS, ry2 + 5 * SS],
+            radius=bay_r,
+            fill=(0, 0, 0, 0),
         )
-        bay.alpha_composite(bay_sh.filter(ImageFilter.GaussianBlur(radius=6)))
+        bay.alpha_composite(bay_sh.filter(ImageFilter.GaussianBlur(radius=6 * SS)))
+        ImageDraw.Draw(bay).rounded_rectangle(
+            [rx1, ry1, rx2, ry2],
+            radius=bay_r,
+            outline=(115, 122, 128, 220) if light_theme else (6, 8, 10, 240),
+            width=2 * SS,
+        )
 
         bay_mask = Image.new("L", (W, H), 0)
         ImageDraw.Draw(bay_mask).rounded_rectangle([rx1, ry1, rx2, ry2], radius=bay_r, fill=255)
         canvas.paste(bay, (0, 0), bay_mask)
 
-    # 4. Шесть винтов строго по центру боковых стоек: углы плиты + верхний край секции индикаторов
-    screw_r = 9
-    screw_x_l = x1 + 24
-    screw_x_r = x2 - 24
-    screws = [
-        (screw_x_l, y1 + 26),
-        (screw_x_r, y1 + 26),
-        (screw_x_l, 468),
-        (screw_x_r, 468),
-        (screw_x_l, y2 - 24),
-        (screw_x_r, y2 - 24),
-    ]
-
-    for sx, sy in screws:
-        draw.ellipse(
-            [sx - screw_r - 2, sy - screw_r - 2, sx + screw_r + 2, sy + screw_r + 2],
-            fill=(110, 116, 122, 220) if light_theme else (8, 10, 12, 240),
-        )
-        draw.ellipse(
-            [sx - screw_r, sy - screw_r, sx + screw_r, sy + screw_r],
-            fill=(195, 202, 208, 255) if light_theme else (88, 94, 102, 255),
-            outline=(245, 248, 250, 200) if light_theme else (150, 158, 168, 160),
-            width=1,
-        )
-        slot_col = (85, 90, 96, 230) if light_theme else (22, 25, 28, 240)
-        draw.line([(sx - 4, sy), (sx + 4, sy)], fill=slot_col, width=2)
-        draw.line([(sx, sy - 4), (sx, sy + 4)], fill=slot_col, width=2)
-
-    return canvas
-
-def _draw_screw(draw, sx, sy, r=7, light_theme=False):
-    """Рисует аппаратный винт под крест."""
-    draw.ellipse(
-        [sx - r - 2, sy - r - 2, sx + r + 2, sy + r + 2],
-        fill=(110, 116, 122, 220) if light_theme else (8, 10, 12, 240),
-    )
-    draw.ellipse(
-        [sx - r, sy - r, sx + r, sy + r],
-        fill=(195, 202, 208, 255) if light_theme else (88, 94, 102, 255),
-        outline=(245, 248, 250, 200) if light_theme else (150, 158, 168, 160),
-        width=1,
-    )
-    slot_col = (85, 90, 96, 230) if light_theme else (22, 25, 28, 240)
-    half = max(3, r // 2)
-    draw.line([(sx - half, sy), (sx + half, sy)], fill=slot_col, width=2)
-    draw.line([(sx, sy - half), (sx, sy + half)], fill=slot_col, width=2)
-
+    return canvas.resize((OUT_W, OUT_H), Image.Resampling.LANCZOS)
 
 
 def generate_counter_panel_png(light_theme=False):
-    """Генерирует компактную студийную консоль счётчика с разделённым LED-дисплеем (без кнопок)."""
-    W, H = 360, 96
-    canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-
-    x1, y1 = 2, 2
-    x2, y2 = W - 2, H - 2
-    radius = 22
-
-    # 1. Металлический корпус
-    plate = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    p_draw = ImageDraw.Draw(plate)
-    for y in range(y1, y2 + 1):
-        t = (y - y1) / max(1, (y2 - y1))
-        if light_theme:
-            v = int(232 - 32 * t)
-            col = (v, v + 2, v + 4, 252)
-        else:
-            if t < 0.14:
-                k = t / 0.14
-                v = int(78 - 25 * k)
-            elif t < 0.88:
-                k = (t - 0.14) / 0.74
-                v = int(53 - 23 * k)
-            else:
-                k = (t - 0.88) / 0.12
-                v = int(30 - 8 * k)
-            col = (v, v + 2, v + 4, 252)
-        p_draw.line([(x1, y), (x2, y)], fill=col)
-
-    plate = _add_brushed_metal_grain(plate, x1, y1, x2, y2, strength=4)
-    mask = Image.new("L", (W, H), 0)
-    ImageDraw.Draw(mask).rounded_rectangle([x1, y1, x2, y2], radius=radius, fill=255)
-    canvas.paste(plate, (0, 0), mask)
-
-    # 2. Двойная фаска корпуса
-    bevel = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    bv_draw = ImageDraw.Draw(bevel)
-    bv_draw.rounded_rectangle(
-        [x1, y1, x2, y2],
-        radius=radius,
-        outline=(255, 255, 255, 200 if light_theme else 90),
-        width=2,
-    )
-    bv_draw.rounded_rectangle(
-        [x1 + 2, y1 + 2, x2 - 2, y2 - 2],
-        radius=radius - 2,
-        outline=(0, 0, 0, 55 if light_theme else 175),
-        width=2,
-    )
-    canvas.paste(Image.alpha_composite(canvas, bevel), (0, 0), mask)
-
-    # 3. Утопленная ниша под LED-экран
-    bay_x1, bay_y1 = x1 + 34, y1 + 10
-    bay_x2, bay_y2 = x2 - 34, y2 - 10
-    bay_r = 15
-
+    """Генерирует компактную студийную консоль счётчика (4x SSAA)."""
+    OUT_W, OUT_H = 360, 96
+    SS = 4
+    W, H = OUT_W * SS, OUT_H * SS
+    x1, y1 = 2 * SS, 2 * SS
+    x2, y2 = W - 2 * SS, H - 2 * SS
+    radius = 22 * SS
+    canvas = _build_metal_plate(W, H, x1, y1, x2, y2, radius, light_theme=light_theme, SS=SS)
     draw = ImageDraw.Draw(canvas)
+    bay_x1, bay_y1 = x1 + 34 * SS, y1 + 10 * SS
+    bay_x2, bay_y2 = x2 - 34 * SS, y2 - 10 * SS
+    bay_r = 15 * SS
     draw.rounded_rectangle(
-        [bay_x1 - 2, bay_y1 - 1, bay_x2 + 2, bay_y2 + 2],
-        radius=bay_r + 2,
-        outline=(255, 255, 255, 165 if light_theme else 48),
-        width=2,
+        [bay_x1 - 2 * SS, bay_y1 - 2 * SS, bay_x2 + 2 * SS, bay_y2 + 2 * SS],
+        radius=bay_r + 2 * SS,
+        outline=(255, 255, 255, 175 if light_theme else 55),
+        width=2 * SS,
     )
-
-    bay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    b_draw = ImageDraw.Draw(bay)
     bay_fill = (172, 179, 185, 255) if light_theme else (12, 14, 18, 255)
-    b_draw.rounded_rectangle([bay_x1, bay_y1, bay_x2, bay_y2], radius=bay_r, fill=bay_fill)
-
+    bay = Image.new("RGBA", (W, H), (*bay_fill[:3], 255))
     bay_sh = Image.new("RGBA", (W, H), (0, 0, 0, 125 if light_theme else 235))
     ImageDraw.Draw(bay_sh).rounded_rectangle(
-        [bay_x1 + 3, bay_y1 + 5, bay_x2 - 2, bay_y2 + 4], radius=bay_r, fill=(0, 0, 0, 0)
+        [bay_x1 + 3 * SS, bay_y1 + 5 * SS, bay_x2 - 3 * SS, bay_y2 + 4 * SS],
+        radius=bay_r,
+        fill=(0, 0, 0, 0),
     )
-    bay.alpha_composite(bay_sh.filter(ImageFilter.GaussianBlur(radius=4)))
-
+    bay.alpha_composite(bay_sh.filter(ImageFilter.GaussianBlur(radius=4 * SS)))
     bay_mask = Image.new("L", (W, H), 0)
     ImageDraw.Draw(bay_mask).rounded_rectangle([bay_x1, bay_y1, bay_x2, bay_y2], radius=bay_r, fill=255)
     canvas.paste(bay, (0, 0), bay_mask)
-
-    # 4. Тёмное стекло LED-дисплея внутри ниши
-    gx1, gy1 = bay_x1 + 6, bay_y1 + 5
-    gx2, gy2 = bay_x2 - 6, bay_y2 - 5
-    gr = 11
-
-    scr = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    gx1, gy1 = bay_x1 + 6 * SS, bay_y1 + 5 * SS
+    gx2, gy2 = bay_x2 - 6 * SS, bay_y2 - 5 * SS
+    gr = 11 * SS
+    scr = Image.new("RGBA", (W, H), (8, 11, 10, 255))
     s_draw = ImageDraw.Draw(scr)
-    s_draw.rounded_rectangle([gx1, gy1, gx2, gy2], radius=gr, fill=(8, 11, 10, 252))
     s_draw.rounded_rectangle(
-        [gx1 + 4, gy1 + 3, gx2 - 4, gy1 + int((gy2 - gy1) * 0.35)],
-        radius=gr - 3,
+        [gx1 + 4 * SS, gy1 + 3 * SS, gx2 - 4 * SS, gy1 + int((gy2 - gy1) * 0.35)],
+        radius=gr - 3 * SS,
         fill=(255, 255, 255, 14),
     )
     scr_mask = Image.new("L", (W, H), 0)
     ImageDraw.Draw(scr_mask).rounded_rectangle([gx1, gy1, gx2, gy2], radius=gr, fill=255)
     canvas.paste(scr, (0, 0), scr_mask)
-
-    # 5. Четыре винта по краям плашки
     for sx, sy in [
-        (x1 + 17, y1 + 19),
-        (x2 - 17, y1 + 19),
-        (x1 + 17, y2 - 19),
-        (x2 - 17, y2 - 19),
+        (x1 + 17 * SS, y1 + 19 * SS),
+        (x2 - 17 * SS, y1 + 19 * SS),
+        (x1 + 17 * SS, y2 - 19 * SS),
+        (x2 - 17 * SS, y2 - 19 * SS),
     ]:
-        _draw_screw(draw, sx, sy, r=6, light_theme=light_theme)
-
+        _draw_screw_hi(draw, sx, sy, 6 * SS, light_theme=light_theme)
     meta = {
         "glass_box_norm": [
-            round(gx1 / W, 4),
-            round(1.0 - gy2 / H, 4),
-            round((gx2 - gx1) / W, 4),
-            round((gy2 - gy1) / H, 4),
+            round((gx1 / SS) / OUT_W, 4),
+            round(1.0 - (gy2 / SS) / OUT_H, 4),
+            round(((gx2 - gx1) / SS) / OUT_W, 4),
+            round(((gy2 - gy1) / SS) / OUT_H, 4),
         ],
-        "glass_radius_norm": round(gr / H, 4),
+        "glass_radius_norm": round((gr / SS) / OUT_H, 4),
     }
-    return canvas, meta
+    return canvas.resize((OUT_W, OUT_H), Image.Resampling.LANCZOS), meta
+
+
+def generate_panel_rim_overlay_png(theme_id="dark"):
+    """Генерирует сглаженную окантовку ниши панели кнопок (4x SSAA -> 960x180)."""
+    OUT_W, OUT_H = 960, 180
+    SS = 4
+    W, H = OUT_W * SS, OUT_H * SS
+
+    pad = 6 * SS
+    bay_x1 = pad + 48 * SS
+    bay_y1 = pad + 16 * SS
+    bay_x2 = W - pad - 48 * SS
+    bay_y2 = H - pad - 16 * SS
+    bay_r = 22 * SS
+
+    if theme_id == "light":
+        col = (20, 148, 76, 175)
+        glow_col = (20, 148, 76, 42)
+    elif theme_id == "dark":
+        col = (255, 134, 12, 165)
+        glow_col = (255, 134, 12, 42)
+    else:
+        col = (46, 235, 102, 165)
+        glow_col = (46, 235, 102, 42)
+
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ImageDraw.Draw(glow).rounded_rectangle(
+        [bay_x1, bay_y1, bay_x2, bay_y2],
+        radius=bay_r,
+        outline=glow_col,
+        width=6 * SS,
+    )
+    layer.alpha_composite(glow.filter(ImageFilter.GaussianBlur(radius=3 * SS)))
+    ImageDraw.Draw(layer).rounded_rectangle(
+        [bay_x1, bay_y1, bay_x2, bay_y2],
+        radius=bay_r,
+        outline=col,
+        width=int(2.2 * SS),
+    )
+    return layer.resize((OUT_W, OUT_H), Image.Resampling.LANCZOS)
+
+
+def generate_dual_card_rim_overlay_png(theme_id="dark"):
+    """Генерирует сглаженную окантовку обеих ниш нижней карточки (4x SSAA -> 960x560)."""
+    OUT_W, OUT_H = 960, 560
+    SS = 4
+    W, H = OUT_W * SS, OUT_H * SS
+
+    pad = 6 * SS
+    bx1 = pad + 48 * SS
+    bx2 = W - pad - 48 * SS
+    bays = [
+        (bx1, 26 * SS, bx2, 444 * SS, 22 * SS),
+        (bx1, 460 * SS, bx2, 534 * SS, 18 * SS),
+    ]
+
+    if theme_id == "light":
+        col = (20, 148, 76, 175)
+        glow_col = (20, 148, 76, 42)
+    elif theme_id == "dark":
+        col = (255, 134, 12, 165)
+        glow_col = (255, 134, 12, 42)
+    else:
+        col = (46, 235, 102, 165)
+        glow_col = (46, 235, 102, 42)
+
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    g_draw = ImageDraw.Draw(glow)
+    l_draw = ImageDraw.Draw(layer)
+
+    for rx1, ry1, rx2, ry2, bay_r in bays:
+        g_draw.rounded_rectangle(
+            [rx1, ry1, rx2, ry2],
+            radius=bay_r,
+            outline=glow_col,
+            width=6 * SS,
+        )
+        l_draw.rounded_rectangle(
+            [rx1, ry1, rx2, ry2],
+            radius=bay_r,
+            outline=col,
+            width=int(2.2 * SS),
+        )
+
+    layer = Image.alpha_composite(glow.filter(ImageFilter.GaussianBlur(radius=3 * SS)), layer)
+    return layer.resize((OUT_W, OUT_H), Image.Resampling.LANCZOS)
 
 
 def save_button_assets():
@@ -781,17 +664,22 @@ def save_button_assets():
     dual_green = generate_pendulum_dual_card_png(theme_id="green")
     dual_light = generate_pendulum_dual_card_png(theme_id="light")
 
+    dual_rim_dark = generate_dual_card_rim_overlay_png(theme_id="dark")
+    dual_rim_green = generate_dual_card_rim_overlay_png(theme_id="green")
+    dual_rim_light = generate_dual_card_rim_overlay_png(theme_id="light")
+
     cnt_dark, cnt_meta = generate_counter_panel_png(light_theme=False)
     cnt_light, _ = generate_counter_panel_png(light_theme=True)
-
-
 
     panel_dark = generate_panel_png(light_theme=False)
     panel_light = generate_panel_png(light_theme=True)
 
+    panel_rim_dark = generate_panel_rim_overlay_png(theme_id="dark")
+    panel_rim_green = generate_panel_rim_overlay_png(theme_id="green")
+    panel_rim_light = generate_panel_rim_overlay_png(theme_id="light")
+
     led_strip_dark = generate_led_strip_png(light_theme=False)
     led_strip_light = generate_led_strip_png(light_theme=True)
-
 
     well_dark = generate_button_well_png(light_theme=False)
     up_dark, up_meta = generate_keycap_png(pressed=False, light_theme=False)
@@ -816,6 +704,7 @@ def save_button_assets():
         f.write(f"BUTTON_SIZE = {well_dark.size}\n")
         f.write(f"UP_META = {repr(up_meta)}\n")
         f.write(f"DOWN_META = {repr(down_meta)}\n\n")
+
         f.write(f'LED_STRIP_DARK_B64 = "{to_b64(led_strip_dark)}"\n')
         f.write(f'LED_STRIP_LIGHT_B64 = "{to_b64(led_strip_light)}"\n\n')
 
@@ -823,20 +712,29 @@ def save_button_assets():
         f.write(f'COUNTER_DARK_B64 = "{to_b64(cnt_dark)}"\n')
         f.write(f'COUNTER_LIGHT_B64 = "{to_b64(cnt_light)}"\n\n')
 
-
         f.write(f'DUAL_CARD_DARK_B64 = "{to_b64(dual_dark)}"\n')
         f.write(f'DUAL_CARD_GREEN_B64 = "{to_b64(dual_green)}"\n')
         f.write(f'DUAL_CARD_LIGHT_B64 = "{to_b64(dual_light)}"\n\n')
 
+        f.write(f'DUAL_RIM_DARK_B64 = "{to_b64(dual_rim_dark)}"\n')
+        f.write(f'DUAL_RIM_GREEN_B64 = "{to_b64(dual_rim_green)}"\n')
+        f.write(f'DUAL_RIM_LIGHT_B64 = "{to_b64(dual_rim_light)}"\n\n')
 
         f.write(f'PANEL_DARK_B64 = "{to_b64(panel_dark)}"\n')
         f.write(f'PANEL_LIGHT_B64 = "{to_b64(panel_light)}"\n\n')
+
+        f.write(f'PANEL_RIM_DARK_B64 = "{to_b64(panel_rim_dark)}"\n')
+        f.write(f'PANEL_RIM_GREEN_B64 = "{to_b64(panel_rim_green)}"\n')
+        f.write(f'PANEL_RIM_LIGHT_B64 = "{to_b64(panel_rim_light)}"\n\n')
+
         f.write(f'WELL_DARK_B64 = "{to_b64(well_dark)}"\n')
         f.write(f'KEY_UP_DARK_B64 = "{to_b64(up_dark)}"\n')
         f.write(f'KEY_DOWN_DARK_B64 = "{to_b64(down_dark)}"\n\n')
+
         f.write(f'WELL_LIGHT_B64 = "{to_b64(well_light)}"\n')
         f.write(f'KEY_UP_LIGHT_B64 = "{to_b64(up_light)}"\n')
         f.write(f'KEY_DOWN_LIGHT_B64 = "{to_b64(down_light)}"\n\n')
+
         f.write("ICONS_PNG_BASE64 = {\n")
         for name, img in icons_b64.items():
             f.write(f'    "{name}": "{to_b64(img)}",\n')
@@ -845,8 +743,8 @@ def save_button_assets():
     init_path = os.path.join(OUTPUT_DIR, "__init__.py")
     with open(init_path, "w", encoding="utf-8") as f:
         f.write("from . import classic_graphite, fader_assets, button_assets\n")
+    print(f"[OK] Сгенерированы 4x SSAA HD-текстуры рэковой панели и триггер-пэдов: {out_path}")
 
-    print(f"[OK] Сгенерированы HD-текстуры рэковой панели и триггер-пэдов: {out_path}")
 
 
 if __name__ == "__main__":
