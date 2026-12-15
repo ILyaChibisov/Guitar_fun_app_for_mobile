@@ -209,7 +209,6 @@ class TunerHardwareButton(ButtonBehavior, Widget):
 
         with self.canvas:
             Color(1, 1, 1, 1)
-            Rectangle(texture=well_tex, pos=(bx, by), size=(btn_w, btn_h))
             Rectangle(texture=key_tex, pos=(bx, by), size=(btn_w, btn_h))
 
             rx_n, ry_n, rw_n, rh_n = meta["rim_box_norm"]

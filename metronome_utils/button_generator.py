@@ -188,7 +188,7 @@ def generate_button_well_png(light_theme=False, theme=None):
     return well.resize((OUT_W, OUT_H), Image.Resampling.LANCZOS)
 
 def generate_keycap_png(pressed=False, light_theme=False, theme=None):
-    """Генерирует объёмную клавишу 260x180 с посадкой в тон ниши без чёрного канта (4x SSAA)."""
+    """Генерирует объёмную клавишу 260x180 без чёрной внешней рамки (4x SSAA)."""
     if theme is None:
         theme = "light" if light_theme else "dark"
     is_light = (theme == "light")
@@ -197,34 +197,22 @@ def generate_keycap_png(pressed=False, light_theme=False, theme=None):
     SS = 4
     W, H = OUT_W * SS, OUT_H * SS
 
-    wx1, wy1 = 10 * SS, 8 * SS
-    wx2, wy2 = W - 10 * SS, H - 8 * SS
-    w_radius = 28 * SS
-
-    border_w = (9 if pressed else 7) * SS
+    # Клавиша занимает всю рабочую область без внешней тёмной рамки вокруг
+    pad_x = (16 if pressed else 14) * SS
+    pad_y = (14 if pressed else 12) * SS
     offset_y = (2 if pressed else 0) * SS
 
-    kx1 = wx1 + border_w
-    ky1 = wy1 + border_w + offset_y
-    kx2 = wx2 - border_w
-    ky2 = wy2 - border_w + offset_y
-    radius = max(10 * SS, w_radius - border_w)
+    kx1 = pad_x
+    ky1 = pad_y + offset_y
+    kx2 = W - pad_x
+    ky2 = H - pad_y + offset_y
+    radius = 22 * SS
 
-    well_rgb = _get_well_rgb(theme)
-    base = Image.new("RGBA", (W, H), (*well_rgb, 255))
-
-    # Мягкая контактная тень строго под самой клавишей (не доходит до внешнего края гнезда!)
-    shadow_pad = 3 * SS
-    key_shadow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    ImageDraw.Draw(key_shadow).rounded_rectangle(
-        [kx1 - shadow_pad, ky1 - shadow_pad + 2 * SS, kx2 + shadow_pad, ky2 + shadow_pad + 3 * SS],
-        radius=radius + shadow_pad,
-        fill=(0, 0, 0, 70 if is_light else 135),
-    )
-    base.alpha_composite(key_shadow.filter(ImageFilter.GaussianBlur(radius=3 * SS)))
+    edge_rgb = (210, 215, 220) if is_light else (46, 50, 56)
+    base = Image.new("RGBA", (W, H), (*edge_rgb, 0))
 
     # Тело клавиши с металлическим градиентом
-    body = Image.new("RGBA", (W, H), (*well_rgb, 255))
+    body = Image.new("RGBA", (W, H), (*edge_rgb, 255))
     b_draw = ImageDraw.Draw(body)
     for y in range(ky1, ky2 + 1):
         t = (y - ky1) / max(1, (ky2 - ky1))
@@ -249,6 +237,7 @@ def generate_keycap_png(pressed=False, light_theme=False, theme=None):
 
     body = _add_brushed_metal_grain(body, kx1, ky1, kx2, ky2, strength=3)
 
+    # Плавное боковое закругление граней
     cx = W * 0.5
     half_w = (kx2 - kx1) * 0.5
     side_shade = Image.new("RGBA", (W, H), (0, 0, 0, 0))
@@ -256,10 +245,11 @@ def generate_keycap_png(pressed=False, light_theme=False, theme=None):
     for x in range(kx1, kx2 + 1):
         nx = abs((x - cx) / max(1.0, half_w))
         if nx > 0.72:
-            a = int((50 if is_light else 95) * ((nx - 0.72) / 0.28))
+            a = int((45 if is_light else 85) * ((nx - 0.72) / 0.28))
             ss_draw.line([(x, ky1), (x, ky2)], fill=(0, 0, 0, a))
     body.alpha_composite(side_shade)
 
+    # Мягкий верхний блик
     top_hl = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     th_draw = ImageDraw.Draw(top_hl)
     th_draw.rounded_rectangle(
@@ -274,6 +264,7 @@ def generate_keycap_png(pressed=False, light_theme=False, theme=None):
     ImageDraw.Draw(key_mask).rounded_rectangle([kx1, ky1, kx2, ky2], radius=radius, fill=255)
     base.paste(body, (0, 0), key_mask)
 
+    # Утопленный паз под световод
     rim_pad = 11 * SS
     rx1, ry1 = kx1 + rim_pad, ky1 + rim_pad
     rx2, ry2 = kx2 - rim_pad, ky2 - rim_pad
@@ -287,9 +278,8 @@ def generate_keycap_png(pressed=False, light_theme=False, theme=None):
         width=4 * SS,
     )
 
-    outer_mask = Image.new("L", (W, H), 0)
-    ImageDraw.Draw(outer_mask).rounded_rectangle([wx1, wy1, wx2, wy2], radius=w_radius, fill=255)
-    base.putalpha(outer_mask)
+    # Обрезаем строго по контуру самой клавиши — без чёрной внешней рамки
+    base.putalpha(key_mask)
 
     meta = {
         "rim_box_norm": [
@@ -302,8 +292,6 @@ def generate_keycap_png(pressed=False, light_theme=False, theme=None):
         "center_y_norm": round(1.0 - (((ky1 + ky2) * 0.5) / SS) / OUT_H, 4),
     }
     return base.resize((OUT_W, OUT_H), Image.Resampling.LANCZOS), meta
-
-
 
 
 

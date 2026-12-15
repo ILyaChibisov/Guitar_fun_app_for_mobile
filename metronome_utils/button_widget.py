@@ -15,19 +15,19 @@ from state.settings_state import settings_state as settings_manager
 
 
 class StudioHardwareButton(ButtonBehavior, Widget):
-    """Студийный триггер-пэд (MPC / Elektron стиль) с неоновым контуром и HD-иконкой."""
+    """Студийный триггер-пэд (MPC / Elektron стиль) без чёрной рамки вокруг клавиши."""
 
-    icon_type = StringProperty("play")  # 'play', 'stop', 'reset', 'accent', 'tone'
+    icon_type = StringProperty("play")
     is_active = BooleanProperty(False)
     is_pressed = BooleanProperty(False)
     accent_color = ListProperty([0.18, 0.88, 0.28, 1.0])
     custom_glow_color = ListProperty([])
 
     _textures_loaded = False
-    _well_dark = None
     _up_dark = None
     _down_dark = None
-    _well_light = None
+    _up_green = None
+    _down_green = None
     _up_light = None
     _down_light = None
     _icon_textures = {}
@@ -41,13 +41,14 @@ class StudioHardwareButton(ButtonBehavior, Widget):
 
         if not StudioHardwareButton._textures_loaded:
             def _load_b64(b64_str):
-                return CoreImage(io.BytesIO(base64.b64decode(b64_str)), ext="png").texture
+                return CoreImage(io.BytesIO(base64.b64decode(b64_str)), ext="png", mipmap=True).texture
 
-            StudioHardwareButton._well_dark = _load_b64(button_assets.WELL_DARK_B64)
             StudioHardwareButton._up_dark = _load_b64(button_assets.KEY_UP_DARK_B64)
             StudioHardwareButton._down_dark = _load_b64(button_assets.KEY_DOWN_DARK_B64)
 
-            StudioHardwareButton._well_light = _load_b64(button_assets.WELL_LIGHT_B64)
+            StudioHardwareButton._up_green = _load_b64(getattr(button_assets, "KEY_UP_GREEN_B64", button_assets.KEY_UP_DARK_B64))
+            StudioHardwareButton._down_green = _load_b64(getattr(button_assets, "KEY_DOWN_GREEN_B64", button_assets.KEY_DOWN_DARK_B64))
+
             StudioHardwareButton._up_light = _load_b64(button_assets.KEY_UP_LIGHT_B64)
             StudioHardwareButton._down_light = _load_b64(button_assets.KEY_DOWN_LIGHT_B64)
 
@@ -111,7 +112,6 @@ class StudioHardwareButton(ButtonBehavior, Widget):
         bw_src, bh_src = button_assets.BUTTON_SIZE
         aspect = bw_src / bh_src
 
-        # Адаптивное заполнение ячейки под Android и Windows без сплющивания
         max_w = self.width * 0.96
         max_h = self.height * 0.96
         btn_h = max_h
@@ -124,29 +124,27 @@ class StudioHardwareButton(ButtonBehavior, Widget):
         btn_w = round(btn_w)
         btn_h = round(btn_h)
 
-        is_light = settings_manager.theme == "light"
+        theme_id = settings_manager.theme
+        is_light = (theme_id == "light")
         pressed = self.is_pressed
         meta = button_assets.DOWN_META if pressed else button_assets.UP_META
 
         if is_light:
-            well_tex = self._well_light
             key_tex = self._down_light if pressed else self._up_light
+        elif theme_id == "green":
+            key_tex = self._down_green if pressed else self._up_green
         else:
-            well_tex = self._well_dark
             key_tex = self._down_dark if pressed else self._up_dark
 
         r, g, b, _ = self._active_glow()
         lit = pressed
 
         with self.canvas:
-            # 1. Гнездо пэда
+            # Клавиша пэда напрямую на нише (без чёрного внешнего канта)
             Color(1, 1, 1, 1)
-            Rectangle(texture=well_tex, pos=(bx, by), size=(btn_w, btn_h))
-
-            # 2. Клавиша пэда
             Rectangle(texture=key_tex, pos=(bx, by), size=(btn_w, btn_h))
 
-            # 3. Неоновый контур-световод (Light-Pipe Rim) по периметру клавиши
+            # Неоновый контур-световод с плавными углами (48 сегментов)
             rx_n, ry_n, rw_n, rh_n = meta["rim_box_norm"]
             rim_x = bx + rx_n * btn_w
             rim_y = by + ry_n * btn_h
@@ -155,39 +153,21 @@ class StudioHardwareButton(ButtonBehavior, Widget):
             rim_r = meta["rim_radius_norm"] * btn_h
 
             if lit:
-                # Внешний мягкий ореол световода
                 Color(r, g, b, 0.28)
-                Line(
-                    rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r),
-                    width=dp(2.6),
-                )
-                # Яркая неоновая жила световода
-                Color(
-                    min(1.0, r + 0.18),
-                    min(1.0, g + 0.18),
-                    min(1.0, b + 0.18),
-                    0.95,
-                )
-                Line(
-                    rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r),
-                    width=dp(1.25),
-                )
+                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 48), width=dp(2.6))
+                Color(min(1.0, r + 0.18), min(1.0, g + 0.18), min(1.0, b + 0.18), 0.95)
+                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 48), width=dp(1.25))
             else:
-                # В неактивном состоянии — тонкий приглушённый контур в тон темы
                 Color(r, g, b, 0.22 if is_light else 0.18)
-                Line(
-                    rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r),
-                    width=dp(1.0),
-                )
+                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 48), width=dp(1.0))
 
-            # 4. Крупная центральная гравировка иконки
+            # Центральная иконка
             ico_tex = self._resolve_icon_texture()
             if ico_tex is not None:
                 icx = bx + btn_w * 0.5
                 icy = by + meta["center_y_norm"] * btn_h
                 ico_size = round(min(btn_w, btn_h) * 0.54)
 
-                # Тень/фаска гравировки
                 if is_light:
                     Color(1, 1, 1, 0.70)
                     Rectangle(
@@ -203,7 +183,6 @@ class StudioHardwareButton(ButtonBehavior, Widget):
                         size=(ico_size, ico_size),
                     )
 
-                # Свечение иконки при активности
                 if lit:
                     Color(r, g, b, 0.26)
                     glow_s = round(ico_size * 1.12)
@@ -213,14 +192,8 @@ class StudioHardwareButton(ButtonBehavior, Widget):
                         size=(glow_s, glow_s),
                     )
 
-                # Основная заливка иконки
                 if lit:
-                    Color(
-                        min(1.0, r + 0.22),
-                        min(1.0, g + 0.22),
-                        min(1.0, b + 0.22),
-                        0.98,
-                    )
+                    Color(min(1.0, r + 0.22), min(1.0, g + 0.22), min(1.0, b + 0.22), 0.98)
                 else:
                     if is_light:
                         Color(0.22, 0.26, 0.24, 0.85)
