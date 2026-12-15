@@ -84,39 +84,41 @@ def _get_b64_texture(cache_key, b64_str):
         logger.error(f"Ошибка декодирования текстуры {cache_key}: {e}")
         return None
 
-def _draw_rack_screws(canvas_group, x, y, w, h, theme_id="dark"):
-    """Рисует 4 идеально круглых студийных винта по углам панели в экранных dp."""
+def _draw_rack_screws(canvas_group, x, y, w, h, theme_id="dark", extra_ys=()):
+    """Рисует тонкие и аккуратные студийные винты в стиле тюнера."""
     canvas_group.clear()
     if w <= dp(40) or h <= dp(24):
         return
 
     dx = w * (30.0 / 960.0)
-    dy = dp(13)
-    r = dp(4.2)
+    dy = dp(12.5)
+    r = dp(3.3)
     is_light = (theme_id == "light")
 
-    positions = [
-        (x + dx, y + h - dy),
-        (x + w - dx, y + h - dy),
-        (x + dx, y + dy),
-        (x + w - dx, y + dy),
-    ]
+    ys = [y + h - dy, y + dy] + list(extra_ys)
+    positions = []
+    for sy in ys:
+        positions.append((x + dx, sy))
+        positions.append((x + w - dx, sy))
 
     for sx, sy in positions:
-        canvas_group.add(Color(0.45, 0.48, 0.50, 0.88) if is_light else Color(0.04, 0.05, 0.06, 0.95))
-        canvas_group.add(Ellipse(pos=(sx - r - dp(0.9), sy - r - dp(0.9)), size=((r + dp(0.9)) * 2, (r + dp(0.9)) * 2)))
+        # 1. Тёмная лунка под шляпку
+        canvas_group.add(Color(0.45, 0.48, 0.50, 0.85) if is_light else Color(0.03, 0.04, 0.05, 0.96))
+        canvas_group.add(Ellipse(pos=(sx - r - dp(0.65), sy - r - dp(0.65)), size=((r + dp(0.65)) * 2, (r + dp(0.65)) * 2)))
 
-        canvas_group.add(Color(0.77, 0.80, 0.82, 1.0) if is_light else Color(0.33, 0.35, 0.38, 1.0))
+        # 2. Металлическая шляпка винта
+        canvas_group.add(Color(0.77, 0.80, 0.83, 1.0) if is_light else Color(0.36, 0.38, 0.41, 1.0))
         canvas_group.add(Ellipse(pos=(sx - r, sy - r), size=(r * 2, r * 2)))
 
-        canvas_group.add(Color(0.97, 0.98, 0.99, 0.85) if is_light else Color(0.58, 0.61, 0.65, 0.72))
-        canvas_group.add(Line(circle=(sx, sy, r), width=dp(0.75)))
+        # 3. Очень тонкий световой ободок фаски
+        canvas_group.add(Color(0.96, 0.97, 0.98, 0.78) if is_light else Color(0.60, 0.63, 0.67, 0.55))
+        canvas_group.add(Line(circle=(sx, sy, r), width=dp(0.45)))
 
-        arm = r * 0.54
-        canvas_group.add(Color(0.31, 0.34, 0.36, 0.95) if is_light else Color(0.07, 0.08, 0.10, 0.96))
-        canvas_group.add(Line(points=[sx - arm, sy, sx + arm, sy], width=dp(1.1), cap="round"))
-        canvas_group.add(Line(points=[sx, sy - arm, sx, sy + arm], width=dp(1.1), cap="round"))
-
+        # 4. Тонкий крестовой шлиц (как на тюнере)
+        arm = r * 0.55
+        canvas_group.add(Color(0.34, 0.36, 0.39, 0.90) if is_light else Color(0.08, 0.09, 0.11, 0.94))
+        canvas_group.add(Line(points=[sx - arm, sy, sx + arm, sy], width=dp(0.6), cap="none"))
+        canvas_group.add(Line(points=[sx, sy - arm, sx, sy + arm], width=dp(0.6), cap="none"))
 
 
 
@@ -1211,7 +1213,29 @@ class MetronomeScreen(BaseScreen):
             if hasattr(self, '_dual_rim_rect') and self._dual_rim_rect:
                 self._dual_rim_rect.pos = (cx, cy)
                 self._dual_rim_rect.size = (cw, ch)
+
+            if cw <= dp(40) or ch <= dp(40):
+                return
+
+            side_w = cw * (54.0 / 960.0)
+            inner_x = cx + side_w
+            inner_w = max(dp(40), cw - side_w * 2)
+
+            pend_y = cy + ch * (1.0 - 444.0 / 560.0)
+            pend_h = max(dp(20), ch * ((444.0 - 26.0) / 560.0))
+            self.pendulum.pos = (inner_x, pend_y)
+            self.pendulum.size = (inner_w, pend_h)
+
+            led_y = cy + ch * (1.0 - 534.0 / 560.0)
+            led_h = max(dp(18), ch * ((534.0 - 460.0) / 560.0))
+            self.indicator_card.pos = (inner_x, led_y)
+            self.indicator_card.size = (inner_w, led_h)
+
             if hasattr(self, '_dual_screws_group'):
+                # Расстояние от верхнего края ниши маятника до верхнего винта
+                top_screw_y = cy + ch - dp(12.5)
+                inset_from_bay = max(dp(2), (pend_y + pend_h) - top_screw_y)
+                bridge_y = pend_y + inset_from_bay
                 _draw_rack_screws(
                     self._dual_screws_group,
                     cx,
@@ -1219,7 +1243,9 @@ class MetronomeScreen(BaseScreen):
                     cw,
                     ch,
                     settings_manager.theme,
+                    extra_ys=[bridge_y],
                 )
+
             if cw <= dp(40) or ch <= dp(40):
                 return
 
