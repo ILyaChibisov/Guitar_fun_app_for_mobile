@@ -158,12 +158,12 @@ def generate_panel_png(light_theme=False):
 
 
 def generate_button_well_png(light_theme=False):
-    """Генерирует глухое тёмное гнездо под клавишу в универсальных пропорциях 260x180 (4x SSAA)."""
-    OUT_W, OUT_H = 260, 180
+    """Генерирует глубокое тёмное гнездо под клавишу крупного размера (360x180, 4x SSAA)."""
+    OUT_W, OUT_H = 360, 180
     SS = 4
     W, H = OUT_W * SS, OUT_H * SS
 
-    pad_x, pad_y = 10 * SS, 8 * SS
+    pad_x, pad_y = 12 * SS, 6 * SS
     x1, y1 = pad_x, pad_y
     x2, y2 = W - pad_x, H - pad_y
     radius = 28 * SS
@@ -186,16 +186,18 @@ def generate_button_well_png(light_theme=False):
 
 
 def generate_keycap_png(pressed=False, light_theme=False):
-    """Генерирует объёмную клавишу 260x180 с равномерной рамкой под Android и Windows (4x SSAA)."""
-    OUT_W, OUT_H = 260, 180
+    """Генерирует крупную объёмную клавишу 360x180 с одинаковой толщиной рамки и без белых полос по бокам (4x SSAA)."""
+    OUT_W, OUT_H = 360, 180
     SS = 4
     W, H = OUT_W * SS, OUT_H * SS
 
-    wx1, wy1 = 10 * SS, 8 * SS
-    wx2, wy2 = W - 10 * SS, H - 8 * SS
+    # Внешний контур гнезда (уменьшенные поля -> кнопки крупные и заполняют слот)
+    wx1, wy1 = 12 * SS, 6 * SS
+    wx2, wy2 = W - 12 * SS, H - 6 * SS
     w_radius = 28 * SS
 
-    border_w = (9 if pressed else 7) * SS
+    # Одинаковая толщина внешней тёмной рамки со всех 4 сторон (8px в покое, 10px при нажатии)
+    border_w = (10 if pressed else 8) * SS
     offset_y = (2 if pressed else 0) * SS
 
     kx1 = wx1 + border_w
@@ -207,6 +209,7 @@ def generate_keycap_png(pressed=False, light_theme=False):
     well_rgb = (155, 162, 168) if light_theme else (10, 12, 15)
     base = Image.new("RGBA", (W, H), (*well_rgb, 255))
 
+    # Глубокая внутренняя тень по периметру гнезда
     well_shade = Image.new("RGBA", (W, H), (0, 0, 0, 105 if light_theme else 230))
     ImageDraw.Draw(well_shade).rounded_rectangle(
         [wx1 + 3 * SS, wy1 + 3 * SS, wx2 - 3 * SS, wy2 - 3 * SS],
@@ -215,6 +218,7 @@ def generate_keycap_png(pressed=False, light_theme=False):
     )
     base.alpha_composite(well_shade.filter(ImageFilter.GaussianBlur(radius=3 * SS)))
 
+    # Тело клавиши с мягким объёмным градиентом
     body = Image.new("RGBA", (W, H), (*well_rgb, 255))
     b_draw = ImageDraw.Draw(body)
     for y in range(ky1, ky2 + 1):
@@ -240,6 +244,7 @@ def generate_keycap_png(pressed=False, light_theme=False):
 
     body = _add_brushed_metal_grain(body, kx1, ky1, kx2, ky2, strength=3)
 
+    # Плавное затемнение левой и правой боковых граней (без белых полосок по бокам)
     cx = W * 0.5
     half_w = (kx2 - kx1) * 0.5
     side_shade = Image.new("RGBA", (W, H), (0, 0, 0, 0))
@@ -251,6 +256,7 @@ def generate_keycap_png(pressed=False, light_theme=False):
             ss_draw.line([(x, ky1), (x, ky2)], fill=(0, 0, 0, a))
     body.alpha_composite(side_shade)
 
+    # Мягкий верхний световой блик только по верхней кромке
     top_hl = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     th_draw = ImageDraw.Draw(top_hl)
     th_draw.rounded_rectangle(
@@ -265,12 +271,13 @@ def generate_keycap_png(pressed=False, light_theme=False):
     ImageDraw.Draw(key_mask).rounded_rectangle([kx1, ky1, kx2, ky2], radius=radius, fill=255)
     base.paste(body, (0, 0), key_mask)
 
-    # Равномерный отступ рамки от края клавиши до световода (11px со всех 4 сторон)
-    rim_pad = 11 * SS
+    # Равномерная рамка от края клавиши до световода (13px со всех 4 сторон)
+    rim_pad = 13 * SS
     rx1, ry1 = kx1 + rim_pad, ky1 + rim_pad
     rx2, ry2 = kx2 - rim_pad, ky2 - rim_pad
     rim_r = max(6 * SS, radius - rim_pad)
 
+    # Утопленный паз под световод
     draw = ImageDraw.Draw(base)
     draw.rounded_rectangle(
         [rx1, ry1, rx2, ry2],
@@ -294,7 +301,6 @@ def generate_keycap_png(pressed=False, light_theme=False):
         "center_y_norm": round(1.0 - (((ky1 + ky2) * 0.5) / SS) / OUT_H, 4),
     }
     return base.resize((OUT_W, OUT_H), Image.Resampling.LANCZOS), meta
-
 
 
 

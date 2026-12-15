@@ -7,7 +7,7 @@ import math
 from kivy.clock import Clock
 from kivy.core.image import Image as CoreImage
 from kivy.core.text import Label as CoreLabel
-from kivy.graphics import Color, Line, Rectangle
+from kivy.graphics import Color, InstructionGroup, Line, Rectangle
 from kivy.metrics import dp, sp
 from kivy.properties import BooleanProperty, NumericProperty, StringProperty
 from kivy.uix.behaviors import ButtonBehavior
@@ -17,6 +17,7 @@ from kivy.uix.widget import Widget
 from kivymd.uix.boxlayout import MDBoxLayout
 
 from data.grifs import bass_4, bass_5, guitar_6, ukulele_4
+from tuner_utils.menu_widget import draw_tuner_bay_rim, draw_tuner_screws
 
 try:
     from data.tuner import menu_assets
@@ -82,7 +83,7 @@ class PegNoteButton(ButtonBehavior, Widget):
 
         if not PegNoteButton._textures_loaded:
             def _load_b64(b64_str):
-                return CoreImage(io.BytesIO(base64.b64decode(b64_str)), ext="png").texture
+                return CoreImage(io.BytesIO(base64.b64decode(b64_str)), ext="png", mipmap=True).texture
 
             PegNoteButton._well_dark = _load_b64(menu_assets.WELL_DARK_B64)
             PegNoteButton._up_dark = _load_b64(menu_assets.KEY_UP_DARK_B64)
@@ -165,14 +166,10 @@ class PegNoteButton(ButtonBehavior, Widget):
         btn_w, btn_h = round(self.width), round(self.height)
 
         with self.canvas:
-            # 1. Шахта пэда
             Color(1, 1, 1, 1)
             Rectangle(texture=well_tex, pos=(bx, by), size=(btn_w, btn_h))
-
-            # 2. Клавиша пэда
             Rectangle(texture=key_tex, pos=(bx, by), size=(btn_w, btn_h))
 
-            # 3. Неоновый световод по периметру
             rx_n, ry_n, rw_n, rh_n = meta["rim_box_norm"]
             rim_x = bx + rx_n * btn_w
             rim_y = by + ry_n * btn_h
@@ -182,14 +179,13 @@ class PegNoteButton(ButtonBehavior, Widget):
 
             if lit:
                 Color(r, g, b, 0.32)
-                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r), width=dp(2.5))
+                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 48), width=dp(2.5))
                 Color(min(1.0, r + 0.2), min(1.0, g + 0.2), min(1.0, b + 0.2), 0.96)
-                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r), width=dp(1.25))
+                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 48), width=dp(1.25))
             else:
                 Color(r, g, b, 0.24 if is_light else 0.18)
-                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r), width=dp(1.0))
+                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 48), width=dp(1.0))
 
-            # 4. Контрастная буква ноты по центру клавиши
             font_px = max(sp(13), min(sp(17), btn_h * 0.44))
             if lit:
                 txt_col = (min(1.0, r + 0.25), min(1.0, g + 0.25), min(1.0, b + 0.25), 1.0)
@@ -274,7 +270,6 @@ class StringsOverlay(Widget):
 
                 ratio = s_idx / max(1, total_strings - 1)
                 thickness = dp(2.1 - 1.0 * ratio)
-
                 is_selected = (s_idx == self.active_string) or (s_idx in self.vibrations)
                 if is_selected:
                     Color(*style["string_active"])
@@ -285,7 +280,6 @@ class StringsOverlay(Widget):
                         Color(0.88, 0.90, 0.93, 0.92)
 
                 Line(points=[nut_x, nut_y, peg_x, peg_y], width=thickness * 0.9)
-
                 vib = self.vibrations.get(s_idx)
                 if vib and vib["amp"] > 0.15:
                     offset = math.sin(vib["phase"]) * vib["amp"]
@@ -315,13 +309,13 @@ class HeadstockWidget(FloatLayout):
 
         if HeadstockWidget._bg_dark_tex is None:
             HeadstockWidget._bg_dark_tex = CoreImage(
-                io.BytesIO(base64.b64decode(menu_assets.HEADSTOCK_DARK_B64)), ext="png"
+                io.BytesIO(base64.b64decode(menu_assets.HEADSTOCK_DARK_B64)), ext="png", mipmap=True
             ).texture
             HeadstockWidget._bg_green_tex = CoreImage(
-                io.BytesIO(base64.b64decode(menu_assets.HEADSTOCK_GREEN_B64)), ext="png"
+                io.BytesIO(base64.b64decode(menu_assets.HEADSTOCK_GREEN_B64)), ext="png", mipmap=True
             ).texture
             HeadstockWidget._bg_light_tex = CoreImage(
-                io.BytesIO(base64.b64decode(menu_assets.HEADSTOCK_LIGHT_B64)), ext="png"
+                io.BytesIO(base64.b64decode(menu_assets.HEADSTOCK_LIGHT_B64)), ext="png", mipmap=True
             ).texture
 
         with self.canvas.before:
@@ -331,6 +325,12 @@ class HeadstockWidget(FloatLayout):
                 pos=self.pos,
                 size=self.size,
             )
+
+        self._rim_group = InstructionGroup()
+        self.canvas.after.add(self._rim_group)
+
+        self._screws_group = InstructionGroup()
+        self.canvas.after.add(self._screws_group)
 
         self.head_image = Image(
             allow_stretch=True,
@@ -374,7 +374,7 @@ class HeadstockWidget(FloatLayout):
         if asset_key not in self._textures_cache:
             module = ASSETS_MAP[asset_key]
             raw = base64.b64decode(module.PNG_BASE64)
-            core_img = CoreImage(io.BytesIO(raw), ext="png")
+            core_img = CoreImage(io.BytesIO(raw), ext="png", mipmap=True)
             self._textures_cache[asset_key] = core_img.texture
         return self._textures_cache[asset_key]
 
@@ -468,17 +468,17 @@ class HeadstockWidget(FloatLayout):
         if not module or self.height <= dp(20):
             return
 
-        # Координаты внутренней утопленной ниши консоли (bay_x1=56/960, bay_y1=26/480)
-        bay_x = self.x + self.width * (56.0 / 960.0)
-        bay_w = self.width * (848.0 / 960.0)
+        bay_x = self.x + self.width * (54.0 / 960.0)
+        bay_w = self.width * (852.0 / 960.0)
         bay_y = self.y + self.height * (26.0 / 480.0)
         bay_h = self.height * (428.0 / 480.0)
         bay_right = bay_x + bay_w
         bay_top = bay_y + bay_h
 
-        has_right = len(self.right_col.children) > 0
+        draw_tuner_bay_rim(self._rim_group, bay_x, bay_y, bay_w, bay_h, self.theme_name, radius_dp=9)
+        draw_tuner_screws(self._screws_group, self.x, self.y, self.width, self.height, self.theme_name)
 
-        # Размещаем голову грифа строго внутри утопленной ниши, упирая основание в её нижнюю кромку
+        has_right = len(self.right_col.children) > 0
         target_h = max(dp(40), bay_h - dp(10))
         target_w = bay_w * (0.64 if has_right else 0.72)
         self.head_image.size = (target_w, target_h)
@@ -525,7 +525,6 @@ class HeadstockWidget(FloatLayout):
 
             btn_w = dp(56)
             col.width = btn_w
-
             for btn in col.children:
                 btn.size = (btn_w, btn_h)
 
