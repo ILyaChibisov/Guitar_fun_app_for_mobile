@@ -64,6 +64,9 @@ class PegNoteButton(ButtonBehavior, Widget):
     _well_dark = None
     _up_dark = None
     _down_dark = None
+    _well_green = None
+    _up_green = None
+    _down_green = None
     _well_light = None
     _up_light = None
     _down_light = None
@@ -88,6 +91,10 @@ class PegNoteButton(ButtonBehavior, Widget):
             PegNoteButton._well_dark = _load_b64(menu_assets.WELL_DARK_B64)
             PegNoteButton._up_dark = _load_b64(menu_assets.KEY_UP_DARK_B64)
             PegNoteButton._down_dark = _load_b64(menu_assets.KEY_DOWN_DARK_B64)
+
+            PegNoteButton._well_green = _load_b64(getattr(menu_assets, "WELL_GREEN_B64", menu_assets.WELL_DARK_B64))
+            PegNoteButton._up_green = _load_b64(getattr(menu_assets, "KEY_UP_GREEN_B64", menu_assets.KEY_UP_DARK_B64))
+            PegNoteButton._down_green = _load_b64(getattr(menu_assets, "KEY_DOWN_GREEN_B64", menu_assets.KEY_DOWN_DARK_B64))
 
             PegNoteButton._well_light = _load_b64(menu_assets.WELL_LIGHT_B64)
             PegNoteButton._up_light = _load_b64(menu_assets.KEY_UP_LIGHT_B64)
@@ -151,7 +158,7 @@ class PegNoteButton(ButtonBehavior, Widget):
         if self.width <= 4 or self.height <= 4:
             return
 
-        is_light = self.theme_name == "light"
+        is_light = (self.theme_name == "light")
         pressed = self.is_pressed
         lit = pressed or self.is_active
         meta = menu_assets.DOWN_META if pressed else menu_assets.UP_META
@@ -159,8 +166,15 @@ class PegNoteButton(ButtonBehavior, Widget):
         style = THEME_STYLES.get(self.theme_name, THEME_STYLES["green"])
         r, g, b, _ = style["glow"]
 
-        well_tex = self._well_light if is_light else self._well_dark
-        key_tex = (self._down_light if pressed else self._up_light) if is_light else (self._down_dark if pressed else self._up_dark)
+        if is_light:
+            well_tex = self._well_light
+            key_tex = self._down_light if pressed else self._up_light
+        elif self.theme_name == "green":
+            well_tex = self._well_green
+            key_tex = self._down_green if pressed else self._up_green
+        else:
+            well_tex = self._well_dark
+            key_tex = self._down_dark if pressed else self._up_dark
 
         bx, by = round(self.x), round(self.y)
         btn_w, btn_h = round(self.width), round(self.height)
@@ -270,6 +284,7 @@ class StringsOverlay(Widget):
 
                 ratio = s_idx / max(1, total_strings - 1)
                 thickness = dp(2.1 - 1.0 * ratio)
+
                 is_selected = (s_idx == self.active_string) or (s_idx in self.vibrations)
                 if is_selected:
                     Color(*style["string_active"])
@@ -280,6 +295,7 @@ class StringsOverlay(Widget):
                         Color(0.88, 0.90, 0.93, 0.92)
 
                 Line(points=[nut_x, nut_y, peg_x, peg_y], width=thickness * 0.9)
+
                 vib = self.vibrations.get(s_idx)
                 if vib and vib["amp"] > 0.15:
                     offset = math.sin(vib["phase"]) * vib["amp"]

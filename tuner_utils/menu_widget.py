@@ -91,6 +91,9 @@ class TunerHardwareButton(ButtonBehavior, Widget):
     _well_dark = None
     _up_dark = None
     _down_dark = None
+    _well_green = None
+    _up_green = None
+    _down_green = None
     _well_light = None
     _up_light = None
     _down_light = None
@@ -110,6 +113,10 @@ class TunerHardwareButton(ButtonBehavior, Widget):
             TunerHardwareButton._well_dark = _load_b64(menu_assets.WELL_DARK_B64)
             TunerHardwareButton._up_dark = _load_b64(menu_assets.KEY_UP_DARK_B64)
             TunerHardwareButton._down_dark = _load_b64(menu_assets.KEY_DOWN_DARK_B64)
+
+            TunerHardwareButton._well_green = _load_b64(getattr(menu_assets, "WELL_GREEN_B64", menu_assets.WELL_DARK_B64))
+            TunerHardwareButton._up_green = _load_b64(getattr(menu_assets, "KEY_UP_GREEN_B64", menu_assets.KEY_UP_DARK_B64))
+            TunerHardwareButton._down_green = _load_b64(getattr(menu_assets, "KEY_DOWN_GREEN_B64", menu_assets.KEY_DOWN_DARK_B64))
 
             TunerHardwareButton._well_light = _load_b64(menu_assets.WELL_LIGHT_B64)
             TunerHardwareButton._up_light = _load_b64(menu_assets.KEY_UP_LIGHT_B64)
@@ -182,13 +189,17 @@ class TunerHardwareButton(ButtonBehavior, Widget):
         btn_w = round(btn_w)
         btn_h = round(btn_h)
 
-        is_light = settings_manager.theme == "light"
+        theme_id = settings_manager.theme
+        is_light = (theme_id == "light")
         pressed = self.is_pressed
         meta = menu_assets.DOWN_META if pressed else menu_assets.UP_META
 
         if is_light:
             well_tex = self._well_light
             key_tex = self._down_light if pressed else self._up_light
+        elif theme_id == "green":
+            well_tex = self._well_green
+            key_tex = self._down_green if pressed else self._up_green
         else:
             well_tex = self._well_dark
             key_tex = self._down_dark if pressed else self._up_dark

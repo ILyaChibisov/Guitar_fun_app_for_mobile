@@ -395,6 +395,11 @@ def save_tuner_menu_assets():
     up_light, _ = generate_keycap_png(pressed=False, light_theme=True)
     down_light, _ = generate_keycap_png(pressed=True, light_theme=True)
 
+    well_green = generate_button_well_png(theme="green")
+    up_green, _ = generate_keycap_png(pressed=False, theme="green")
+    down_green, _ = generate_keycap_png(pressed=True, theme="green")
+
+
     icon_names = ["play", "stop", "reset", "tune", "guitar", "bass", "ukulele"]
     icons_b64 = {name: generate_tuner_icon_png(name) for name in icon_names}
 
@@ -424,6 +429,11 @@ def save_tuner_menu_assets():
         f.write(f'WELL_LIGHT_B64 = "{to_b64(well_light)}"\n')
         f.write(f'KEY_UP_LIGHT_B64 = "{to_b64(up_light)}"\n')
         f.write(f'KEY_DOWN_LIGHT_B64 = "{to_b64(down_light)}"\n\n')
+
+        f.write(f'WELL_GREEN_B64 = "{to_b64(well_green)}"\n')
+        f.write(f'KEY_UP_GREEN_B64 = "{to_b64(up_green)}"\n')
+        f.write(f'KEY_DOWN_GREEN_B64 = "{to_b64(down_green)}"\n\n')
+
         f.write("ICONS_PNG_BASE64 = {\n")
         for name, img in icons_b64.items():
             f.write(f'    "{name}": "{to_b64(img)}",\n')
