@@ -2,25 +2,26 @@
 import base64
 import io
 
+from kivy.animation import Animation
 from kivy.clock import Clock
 from kivy.core.image import Image as CoreImage
-from kivy.graphics import Color, Line, Rectangle, RoundedRectangle
+from kivy.core.text import Label as CoreLabel
+from kivy.graphics import Color, Ellipse, InstructionGroup, Line, Rectangle, RoundedRectangle
 from kivy.metrics import dp, sp
 from kivy.properties import BooleanProperty, ListProperty, StringProperty
 from kivy.uix.anchorlayout import AnchorLayout
 from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.floatlayout import FloatLayout
+from kivy.uix.label import Label
+from kivy.uix.scrollview import ScrollView
+from kivy.uix.textinput import TextInput
 from kivy.uix.widget import Widget
 from kivymd.uix.boxlayout import MDBoxLayout
-from kivymd.uix.label import MDLabel
-from kivy.core.text import Label as CoreLabel
-from kivy.uix.textinput import TextInput
 from kivymd.uix.button import MDIconButton
 from kivymd.uix.card import MDCard
+from kivymd.uix.label import MDLabel
+
 from localization.localization import get_text
-from kivy.uix.label import Label
-from kivy.animation import Animation
-from kivy.uix.scrollview import ScrollView
 from songs_alfa_utils.menu_widget import AlfaArrowPad, _draw_crisp_hardware_key
 from state.settings_state import settings_state as settings_manager
 
@@ -32,8 +33,71 @@ except ImportError:
     from data.chords import menu_assets
 
 
+def draw_chords_screws(canvas_group, x, y, w, h, theme_id="dark"):
+    """Рисует 4 студийных винта, масштабируемых соизмеримо ширине стойки (включая режим оверлея)."""
+    canvas_group.clear()
+    if w <= dp(40) or h <= dp(24):
+        return
+
+    dx = w * (30.0 / 960.0)
+    # В портрете r ≈ dp(3.3), в широком альбомном оверлее плавно увеличивается до dp(5.5)
+    r = max(dp(3.3), min(dp(5.5), dx * 0.31))
+    dy = min(max(dp(12.5), r * 3.6), h * 0.24)
+    is_light = (theme_id == "light")
+
+    positions = [
+        (x + dx, y + h - dy),
+        (x + w - dx, y + h - dy),
+        (x + dx, y + dy),
+        (x + w - dx, y + dy),
+    ]
+
+    rim_pad = r * 0.20
+    ring_w = max(dp(0.45), r * 0.14)
+    slot_w = max(dp(0.6), r * 0.19)
+    arm = r * 0.55
+
+    for sx, sy in positions:
+        canvas_group.add(Color(0.45, 0.48, 0.50, 0.85) if is_light else Color(0.03, 0.04, 0.05, 0.96))
+        canvas_group.add(Ellipse(pos=(sx - r - rim_pad, sy - r - rim_pad), size=((r + rim_pad) * 2, (r + rim_pad) * 2)))
+
+        canvas_group.add(Color(0.77, 0.80, 0.83, 1.0) if is_light else Color(0.36, 0.38, 0.41, 1.0))
+        canvas_group.add(Ellipse(pos=(sx - r, sy - r), size=(r * 2, r * 2)))
+
+        canvas_group.add(Color(0.96, 0.97, 0.98, 0.78) if is_light else Color(0.60, 0.63, 0.67, 0.55))
+        canvas_group.add(Line(circle=(sx, sy, r), width=ring_w))
+
+        canvas_group.add(Color(0.34, 0.36, 0.39, 0.90) if is_light else Color(0.08, 0.09, 0.11, 0.94))
+        canvas_group.add(Line(points=[sx - arm, sy, sx + arm, sy], width=slot_w, cap="none"))
+        canvas_group.add(Line(points=[sx, sy - arm, sx, sy + arm], width=slot_w, cap="none"))
+
+
+
+def draw_chords_bay_rim(canvas_group, rx, ry, rw, rh, theme_id="dark", radius_dp=9):
+    """Рисует тонкую плавную векторную окантовку ниши 1-в-1 как в метрономе и тюнере (64 сегмента)."""
+    canvas_group.clear()
+    if rw <= dp(8) or rh <= dp(8):
+        return
+
+    if theme_id == "light":
+        col = (0.08, 0.58, 0.30, 0.58)
+        glow = (0.08, 0.58, 0.30, 0.10)
+    elif theme_id == "dark":
+        col = (1.0, 0.52, 0.05, 0.52)
+        glow = (1.0, 0.52, 0.05, 0.10)
+    else:
+        col = (0.18, 0.92, 0.40, 0.55)
+        glow = (0.18, 0.92, 0.40, 0.10)
+
+    rr = dp(radius_dp)
+    canvas_group.add(Color(*glow))
+    canvas_group.add(Line(rounded_rectangle=(rx, ry, rw, rh, rr, 64), width=dp(1.5)))
+    canvas_group.add(Color(*col))
+    canvas_group.add(Line(rounded_rectangle=(rx, ry, rw, rh, rr, 64), width=dp(0.8)))
+
+
 class ChordHardwareButton(ButtonBehavior, Widget):
-    """Студийный триггер-пэд меню аккордов в едином стиле с консолью тюнера."""
+    """Студийный триггер-пэд меню аккордов без чёрной рамки с пропорциональной посадкой."""
 
     icon_type = StringProperty("tonality")
     is_active = BooleanProperty(True)
@@ -41,10 +105,10 @@ class ChordHardwareButton(ButtonBehavior, Widget):
     accent_color = ListProperty([0.18, 0.88, 0.28, 1.0])
 
     _textures_loaded = False
-    _well_dark = None
     _up_dark = None
     _down_dark = None
-    _well_light = None
+    _up_green = None
+    _down_green = None
     _up_light = None
     _down_light = None
     _icon_textures = {}
@@ -58,13 +122,14 @@ class ChordHardwareButton(ButtonBehavior, Widget):
 
         if not ChordHardwareButton._textures_loaded:
             def _load_b64(b64_str):
-                return CoreImage(io.BytesIO(base64.b64decode(b64_str)), ext="png").texture
+                return CoreImage(io.BytesIO(base64.b64decode(b64_str)), ext="png", mipmap=True).texture
 
-            ChordHardwareButton._well_dark = _load_b64(menu_assets.WELL_DARK_B64)
             ChordHardwareButton._up_dark = _load_b64(menu_assets.KEY_UP_DARK_B64)
             ChordHardwareButton._down_dark = _load_b64(menu_assets.KEY_DOWN_DARK_B64)
 
-            ChordHardwareButton._well_light = _load_b64(menu_assets.WELL_LIGHT_B64)
+            ChordHardwareButton._up_green = _load_b64(getattr(menu_assets, "KEY_UP_GREEN_B64", menu_assets.KEY_UP_DARK_B64))
+            ChordHardwareButton._down_green = _load_b64(getattr(menu_assets, "KEY_DOWN_GREEN_B64", menu_assets.KEY_DOWN_DARK_B64))
+
             ChordHardwareButton._up_light = _load_b64(menu_assets.KEY_UP_LIGHT_B64)
             ChordHardwareButton._down_light = _load_b64(menu_assets.KEY_DOWN_LIGHT_B64)
 
@@ -118,57 +183,66 @@ class ChordHardwareButton(ButtonBehavior, Widget):
         if self.width <= 4 or self.height <= 4:
             return
 
-        btn_w = round(self.width)
-        btn_h = round(self.height)
-        bx = round(self.x)
-        by = round(self.y)
+        bw_src, bh_src = menu_assets.BUTTON_SIZE
+        aspect = bw_src / bh_src
 
-        is_light = settings_manager.theme == "light"
+        # Пропорциональная посадка клавиши в ячейку (как в метрономе и тюнере)
+        max_w = self.width * 0.96
+        max_h = self.height * 0.96
+        btn_h = max_h
+        btn_w = min(max_w, max(btn_h * aspect, self.width * 0.90))
+        if btn_w > max_w:
+            btn_w = max_w
+
+        bx = round(self.center_x - btn_w * 0.5)
+        by = round(self.center_y - btn_h * 0.5)
+        btn_w = round(btn_w)
+        btn_h = round(btn_h)
+
+        theme_id = settings_manager.theme
+        is_light = (theme_id == "light")
         pressed = self.is_pressed
         meta = menu_assets.DOWN_META if pressed else menu_assets.UP_META
 
-        well_tex = self._well_light if is_light else self._well_dark
-        key_tex = (self._down_light if pressed else self._up_light) if is_light else (self._down_dark if pressed else self._up_dark)
+        if is_light:
+            key_tex = self._down_light if pressed else self._up_light
+        elif theme_id == "green":
+            key_tex = self._down_green if pressed else self._up_green
+        else:
+            key_tex = self._down_dark if pressed else self._up_dark
 
         c = list(self.accent_color)
         r, g, b = float(c[0]), float(c[1]), float(c[2])
 
         with self.canvas:
-            # 1. Шахта пэда
             Color(1, 1, 1, 1)
-            Rectangle(texture=well_tex, pos=(bx, by), size=(btn_w, btn_h))
-
-            # 2. Клавиша пэда
             Rectangle(texture=key_tex, pos=(bx, by), size=(btn_w, btn_h))
 
-            # 3. Неоновый световод по периметру — точь-в-точь как в тюнере
             rx_n, ry_n, rw_n, rh_n = meta["rim_box_norm"]
             rim_x = bx + rx_n * btn_w
             rim_y = by + ry_n * btn_h
             rim_w = rw_n * btn_w
             rim_h = rh_n * btn_h
-            rim_r = meta["rim_radius_norm"] * min(btn_w, btn_h)
+            rim_r = meta["rim_radius_norm"] * btn_h
 
             if pressed:
                 Color(r, g, b, 0.28)
-                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r), width=dp(2.6))
+                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 48), width=dp(2.6))
                 Color(min(1.0, r + 0.18), min(1.0, g + 0.18), min(1.0, b + 0.18), 0.95)
-                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r), width=dp(1.25))
+                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 48), width=dp(1.25))
             elif self.is_active:
                 Color(r, g, b, 0.22 if is_light else 0.18)
-                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r), width=dp(1.0))
+                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 48), width=dp(1.0))
             else:
                 Color(0.5, 0.5, 0.5, 0.12)
-                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r), width=dp(0.9))
+                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 48), width=dp(0.9))
 
-            # 4. Центральная иконка (масштаб 0.54 и чистый металлический тон как в тюнере)
             ico_tex = self._icon_textures.get(self.icon_type)
             if ico_tex is not None:
                 icx = bx + btn_w * 0.5
                 icy = by + meta["center_y_norm"] * btn_h
-                ico_size = round(min(btn_w, btn_h) * 0.54)
+                ico_size = round(min(btn_w, btn_h) * 0.70)
 
-                # Тень под иконкой
                 if is_light:
                     Color(1, 1, 1, 0.70)
                 else:
@@ -179,7 +253,6 @@ class ChordHardwareButton(ButtonBehavior, Widget):
                     size=(ico_size, ico_size),
                 )
 
-                # Подсветка при нажатии
                 if pressed:
                     Color(r, g, b, 0.26)
                     glow_s = round(ico_size * 1.12)
@@ -188,6 +261,8 @@ class ChordHardwareButton(ButtonBehavior, Widget):
                         pos=(round(icx - glow_s * 0.5), round(icy - glow_s * 0.5)),
                         size=(glow_s, glow_s),
                     )
+
+                if pressed:
                     Color(min(1.0, r + 0.22), min(1.0, g + 0.22), min(1.0, b + 0.22), 0.98)
                 elif self.is_active:
                     if is_light:
@@ -202,13 +277,13 @@ class ChordHardwareButton(ButtonBehavior, Widget):
 
                 Rectangle(
                     texture=ico_tex,
-                    pos=(round(icx - ico_size * 0.5), round(icy - ico_size * 0.5)),
+                    pos=(round(icx - icx * 0.0 - ico_size * 0.5), round(icy - ico_size * 0.5)),
                     size=(ico_size, ico_size),
                 )
 
 
 class StudioChordsConsole(FloatLayout):
-    """Рэковая студийная панель аккордов (dp(74)), идентичная консоли тюнера."""
+    """Рэковая студийная панель аккордов (dp(74)) с векторной рамкой ниши и винтами."""
 
     _panel_dark_tex = None
     _panel_green_tex = None
@@ -221,13 +296,13 @@ class StudioChordsConsole(FloatLayout):
 
         if StudioChordsConsole._panel_dark_tex is None:
             StudioChordsConsole._panel_dark_tex = CoreImage(
-                io.BytesIO(base64.b64decode(menu_assets.PANEL_DARK_B64)), ext="png"
+                io.BytesIO(base64.b64decode(menu_assets.PANEL_DARK_B64)), ext="png", mipmap=True
             ).texture
             StudioChordsConsole._panel_green_tex = CoreImage(
-                io.BytesIO(base64.b64decode(menu_assets.PANEL_GREEN_B64)), ext="png"
+                io.BytesIO(base64.b64decode(menu_assets.PANEL_GREEN_B64)), ext="png", mipmap=True
             ).texture
             StudioChordsConsole._panel_light_tex = CoreImage(
-                io.BytesIO(base64.b64decode(menu_assets.PANEL_LIGHT_B64)), ext="png"
+                io.BytesIO(base64.b64decode(menu_assets.PANEL_LIGHT_B64)), ext="png", mipmap=True
             ).texture
 
         with self.canvas.before:
@@ -237,6 +312,12 @@ class StudioChordsConsole(FloatLayout):
                 pos=self.pos,
                 size=self.size,
             )
+
+        self._rim_group = InstructionGroup()
+        self.canvas.after.add(self._rim_group)
+
+        self._screws_group = InstructionGroup()
+        self.canvas.after.add(self._screws_group)
 
         self.inner_container = FloatLayout(size_hint=(None, None))
         self.add_widget(self.inner_container)
@@ -248,13 +329,17 @@ class StudioChordsConsole(FloatLayout):
         self._bg_rect.pos = self.pos
         self._bg_rect.size = self.size
 
-        bay_x = self.x + self.width * (40.0 / 960.0)
-        bay_w = self.width * (880.0 / 960.0)
-        bay_y = self.y + self.height * (13.0 / 148.0)
-        bay_h = self.height * (122.0 / 148.0)
+        # Геометрия 960x180: стойки по 54px (x=54..906), вертикаль y=22..158
+        bay_x = self.x + self.width * (54.0 / 960.0)
+        bay_w = self.width * (852.0 / 960.0)
+        bay_y = self.y + self.height * (22.0 / 180.0)
+        bay_h = self.height * (136.0 / 180.0)
 
-        self.inner_container.pos = (bay_x + dp(1), bay_y + dp(1))
-        self.inner_container.size = (max(dp(10), bay_w - dp(2)), max(dp(10), bay_h - dp(2)))
+        self.inner_container.pos = (bay_x + dp(2), bay_y + dp(1))
+        self.inner_container.size = (max(dp(10), bay_w - dp(4)), max(dp(10), bay_h - dp(2)))
+
+        draw_chords_bay_rim(self._rim_group, bay_x, bay_y, bay_w, bay_h, settings_manager.theme, radius_dp=9)
+        draw_chords_screws(self._screws_group, self.x, self.y, self.width, self.height, settings_manager.theme)
 
     def update_theme_colors(self):
         theme_id = settings_manager.theme
@@ -264,10 +349,11 @@ class StudioChordsConsole(FloatLayout):
             self._bg_rect.texture = self._panel_green_tex
         else:
             self._bg_rect.texture = self._panel_dark_tex
+        self._sync_layout()
 
 
 class StudioChordsMenu(MDBoxLayout):
-    """Панель аппаратных кнопок аккордов с пропорциями и разделителями как в тюнере."""
+    """Панель аппаратных кнопок аккордов с пропорциями и разделителями как в метрономе и тюнере."""
 
     def __init__(
         self,
@@ -288,8 +374,8 @@ class StudioChordsMenu(MDBoxLayout):
         super().__init__(**kwargs)
         self.orientation = "horizontal"
         self.size_hint = (1, 1)
-        self.padding = [dp(2), dp(1), dp(2), dp(1)]
-        self.spacing = dp(6)
+        self.padding = [dp(2), dp(2), dp(2), dp(2)]
+        self.spacing = dp(4)
 
         self.tonality_item = ChordHardwareButton(
             icon_type="tonality",
@@ -316,7 +402,6 @@ class StudioChordsMenu(MDBoxLayout):
             on_press=on_mode_toggle,
             is_active=True,
         )
-
         self.rotate_item = None
         if on_rotate_press is not None:
             self.rotate_item = ChordHardwareButton(
@@ -345,12 +430,13 @@ class StudioChordsMenu(MDBoxLayout):
         self.center_name_box.add_widget(self.center_name_label)
 
         self._center_visible = False
+
         self.bind(pos=self._draw_dividers, size=self._draw_dividers, children=self._draw_dividers)
         self._rebuild_slots()
         self.update_theme_colors()
 
     def _draw_dividers(self, *args):
-        """Рисует студийные вертикальные разделители между пэдами."""
+        """Рисует студийные вертикальные разделители строго по центру между пэдами."""
         self.canvas.after.clear()
         if len(self.children) < 2 or self.height <= dp(10):
             return
@@ -365,10 +451,8 @@ class StudioChordsMenu(MDBoxLayout):
                 left_w = ordered[i]
                 right_w = ordered[i + 1]
                 mid_x = round((left_w.right + right_w.x) * 0.5)
-
                 Color(0.03, 0.04, 0.05, 0.85 if not is_light else 0.35)
                 Line(points=[mid_x - dp(0.6), y1, mid_x - dp(0.6), y2], width=dp(1.1))
-
                 Color(1.0, 1.0, 1.0, 0.14 if not is_light else 0.55)
                 Line(points=[mid_x + dp(0.7), y1, mid_x + dp(0.7), y2], width=dp(0.9))
 
@@ -385,7 +469,6 @@ class StudioChordsMenu(MDBoxLayout):
             self.add_widget(self.center_name_box)
         for item in items_right:
             self.add_widget(item)
-
         Clock.schedule_once(self._draw_dividers, 0)
 
     def set_center_chord_name(self, visible, chord_text=""):
@@ -410,8 +493,10 @@ class StudioChordsMenu(MDBoxLayout):
         else:
             self.center_name_label.text_color = [1.0, 0.95, 0.85, 0.95]
 
-        for btn in (self.tonality_item, self.type_item, self.chord_item,
-                    self.variants_item, self.mode_item, self.rotate_item):
+        for btn in (
+            self.tonality_item, self.type_item, self.chord_item,
+            self.variants_item, self.mode_item, self.rotate_item,
+        ):
             if btn is not None:
                 btn.update_theme_colors()
         self._draw_dividers()
@@ -426,8 +511,9 @@ class StudioChordsMenu(MDBoxLayout):
         is_finger = mode == "finger"
         self.mode_item.set_icon("finger" if is_finger else "notes")
 
+
 class SearchHardwareButton(ButtonBehavior, Widget):
-    """Компактная симметричная аппаратная клавиша «Найти» в стиле SongsScreen."""
+    """Компактная симметричная аппаратная клавиша «Найти»."""
 
     text = StringProperty("Найти")
     is_pressed = BooleanProperty(False)
@@ -473,17 +559,14 @@ class SearchHardwareButton(ButtonBehavior, Widget):
         x, y, w, h = round(self.x), round(self.y), round(self.width), round(self.height)
         is_light = settings_manager.theme == "light"
         pressed = self.is_pressed
-
         c = list(self.accent_color)
         r, g, b = float(c[0]), float(c[1]), float(c[2])
         rad = min(dp(8), min(w, h) * 0.36)
 
         with self.canvas:
-            # 1. Посадочная шахта (колодец)
             Color(0.02, 0.03, 0.04, 0.96) if not is_light else Color(0.56, 0.60, 0.58, 0.92)
             RoundedRectangle(pos=(x, y), size=(w, h), radius=[rad])
 
-            # 2. Симметричная металлическая клавиша строго по центру колодца
             inset = dp(1.5)
             kx = x + inset
             ky = y + (dp(1.0) if pressed else inset)
@@ -499,7 +582,6 @@ class SearchHardwareButton(ButtonBehavior, Widget):
                 Color(base_v, base_v + 0.015, base_v + 0.025, 1.0)
             RoundedRectangle(pos=(kx, ky), size=(kw, kh), radius=[kr])
 
-            # 3. Верхний металлический блик
             if not pressed:
                 Color(1.0, 1.0, 1.0, 0.28 if is_light else 0.09)
                 RoundedRectangle(
@@ -508,17 +590,15 @@ class SearchHardwareButton(ButtonBehavior, Widget):
                     radius=[kr, kr, dp(2), dp(2)],
                 )
 
-            # 4. Контурный световод строго по краю клавиши
             if pressed:
                 Color(r, g, b, 0.34)
-                Line(rounded_rectangle=(kx, ky, kw, kh, kr), width=dp(2.0))
+                Line(rounded_rectangle=(kx, ky, kw, kh, kr, 48), width=dp(2.0))
                 Color(min(1.0, r + 0.2), min(1.0, g + 0.2), min(1.0, b + 0.2), 0.98)
-                Line(rounded_rectangle=(kx, ky, kw, kh, kr), width=dp(1.1))
+                Line(rounded_rectangle=(kx, ky, kw, kh, kr, 48), width=dp(1.1))
             else:
                 Color(r, g, b, 0.36 if is_light else 0.30)
-                Line(rounded_rectangle=(kx, ky, kw, kh, kr), width=dp(1.0))
+                Line(rounded_rectangle=(kx, ky, kw, kh, kr, 48), width=dp(1.0))
 
-            # 5. Надпись «Найти» ровно по центру
             txt_col = (
                 (0.12, 0.22, 0.16, 0.96)
                 if is_light
@@ -539,7 +619,7 @@ class SearchHardwareButton(ButtonBehavior, Widget):
 
 
 class StudioSearchBar(FloatLayout):
-    """Симметричная студийная рэковая панель поиска аккордов в стиле SongsScreen."""
+    """Симметричная студийная рэковая панель поиска аккордов с векторной рамкой ниши и винтами."""
 
     _bg_dark_tex = None
     _bg_green_tex = None
@@ -555,13 +635,13 @@ class StudioSearchBar(FloatLayout):
 
         if StudioSearchBar._bg_dark_tex is None:
             StudioSearchBar._bg_dark_tex = CoreImage(
-                io.BytesIO(base64.b64decode(menu_assets.SEARCH_DARK_B64)), ext="png"
+                io.BytesIO(base64.b64decode(menu_assets.SEARCH_DARK_B64)), ext="png", mipmap=True
             ).texture
             StudioSearchBar._bg_green_tex = CoreImage(
-                io.BytesIO(base64.b64decode(menu_assets.SEARCH_GREEN_B64)), ext="png"
+                io.BytesIO(base64.b64decode(menu_assets.SEARCH_GREEN_B64)), ext="png", mipmap=True
             ).texture
             StudioSearchBar._bg_light_tex = CoreImage(
-                io.BytesIO(base64.b64decode(menu_assets.SEARCH_LIGHT_B64)), ext="png"
+                io.BytesIO(base64.b64decode(menu_assets.SEARCH_LIGHT_B64)), ext="png", mipmap=True
             ).texture
 
         with self.canvas.before:
@@ -571,6 +651,12 @@ class StudioSearchBar(FloatLayout):
                 pos=self.pos,
                 size=self.size,
             )
+
+        self._rim_group = InstructionGroup()
+        self.canvas.after.add(self._rim_group)
+
+        self._screws_group = InstructionGroup()
+        self.canvas.after.add(self._screws_group)
 
         self.inner_box = MDBoxLayout(
             orientation="horizontal",
@@ -637,15 +723,18 @@ class StudioSearchBar(FloatLayout):
         self._bg_rect.pos = self.pos
         self._bg_rect.size = self.size
 
-        # Ниша 960x106: x = 42..918 (ширина 876), y = 16..90 (высота 74)
-        bay_x = self.x + self.width * (42.0 / 960.0)
-        bay_w = self.width * (876.0 / 960.0)
-        bay_y = self.y + self.height * (16.0 / 106.0)
-        bay_h = self.height * (74.0 / 106.0)
+        # Геометрия 960x120: стойки по 54px (x=54..906), вертикаль y=20..100
+        bay_x = self.x + self.width * (54.0 / 960.0)
+        bay_w = self.width * (852.0 / 960.0)
+        bay_y = self.y + self.height * (20.0 / 120.0)
+        bay_h = self.height * (80.0 / 120.0)
 
         self.inner_box.pos = (bay_x, bay_y)
         self.inner_box.size = (max(dp(20), bay_w), max(dp(16), bay_h))
         self._center_text_vertically()
+
+        draw_chords_bay_rim(self._rim_group, bay_x, bay_y, bay_w, bay_h, settings_manager.theme, radius_dp=8)
+        draw_chords_screws(self._screws_group, self.x, self.y, self.width, self.height, settings_manager.theme)
 
     def update_language(self):
         self.search_field.hint_text = get_text("search", "Поиск")
@@ -671,8 +760,8 @@ class StudioSearchBar(FloatLayout):
             self.search_field.hint_text_color = [0.60, 0.74, 0.66, 0.72]
             self.search_field.cursor_color = [0.18, 0.88, 0.28, 1]
             self.clear_btn.icon_color = [0.35, 0.88, 0.48, 0.9]
-
         self.search_btn.update_theme_colors()
+        self._sync_layout()
 
     def _on_text_change(self, instance, text):
         self.current_query = text
@@ -711,7 +800,7 @@ class StudioSearchBar(FloatLayout):
 class GriffSideArrowButton(ButtonBehavior, Widget):
     """Вертикальная клавиша пагинации, встроенная в боковую стойку рамы грифа."""
 
-    direction = StringProperty("left")  # "left" или "right"
+    direction = StringProperty("left")
     is_active = BooleanProperty(True)
     is_pressed = BooleanProperty(False)
     accent_color = ListProperty([0.18, 0.88, 0.28, 1.0])
@@ -762,26 +851,25 @@ class GriffSideArrowButton(ButtonBehavior, Widget):
         bx = round(self.x)
         by = round(self.y)
 
-        is_light = settings_manager.theme == "light"
+        theme_id = settings_manager.theme
+        is_light = (theme_id == "light")
         pressed = self.is_pressed
         meta = menu_assets.DOWN_META if pressed else menu_assets.UP_META
 
-        well_tex = ChordHardwareButton._well_light if is_light else ChordHardwareButton._well_dark
-        key_tex = (
-            (ChordHardwareButton._down_light if pressed else ChordHardwareButton._up_light)
-            if is_light
-            else (ChordHardwareButton._down_dark if pressed else ChordHardwareButton._up_dark)
-        )
+        if is_light:
+            key_tex = ChordHardwareButton._down_light if pressed else ChordHardwareButton._up_light
+        elif theme_id == "green":
+            key_tex = ChordHardwareButton._down_green if pressed else ChordHardwareButton._up_green
+        else:
+            key_tex = ChordHardwareButton._down_dark if pressed else ChordHardwareButton._up_dark
 
         c = list(self.accent_color)
         r, g, b = float(c[0]), float(c[1]), float(c[2])
 
         with self.canvas:
             Color(1, 1, 1, 1)
-            Rectangle(texture=well_tex, pos=(bx, by), size=(btn_w, btn_h))
             Rectangle(texture=key_tex, pos=(bx, by), size=(btn_w, btn_h))
 
-            # Неоновый контур клавиши пагинации
             rx_n, ry_n, rw_n, rh_n = meta["rim_box_norm"]
             rim_x = bx + rx_n * btn_w
             rim_y = by + ry_n * btn_h
@@ -791,17 +879,16 @@ class GriffSideArrowButton(ButtonBehavior, Widget):
 
             if pressed:
                 Color(r, g, b, 0.34)
-                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r), width=dp(2.4))
+                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 48), width=dp(2.4))
                 Color(min(1.0, r + 0.2), min(1.0, g + 0.2), min(1.0, b + 0.2), 0.98)
-                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r), width=dp(1.25))
+                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 48), width=dp(1.25))
             elif self.is_active:
                 Color(r, g, b, 0.32 if is_light else 0.26)
-                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r), width=dp(1.1))
+                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 48), width=dp(1.1))
             else:
                 Color(0.5, 0.5, 0.5, 0.14)
-                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r), width=dp(0.9))
+                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 48), width=dp(0.9))
 
-            # Чёткая стрелка-шеврон по центру стойки
             cx = bx + btn_w * 0.5
             cy = by + meta["center_y_norm"] * btn_h
             aw = min(dp(6), btn_w * 0.24)
@@ -812,23 +899,25 @@ class GriffSideArrowButton(ButtonBehavior, Widget):
             else:
                 pts = [cx - aw, cy + ah, cx + aw, cy, cx - aw, cy - ah]
 
-            # Тень под стрелкой
             Color(1, 1, 1, 0.65) if is_light else Color(0, 0, 0, 0.60)
-            Line(points=[pts[0], pts[1] - dp(1), pts[2], pts[3] - dp(1), pts[4], pts[5] - dp(1)], width=dp(2.1), cap="round", joint="round")
+            Line(
+                points=[pts[0], pts[1] - dp(1), pts[2], pts[3] - dp(1), pts[4], pts[5] - dp(1)],
+                width=dp(2.1),
+                cap="round",
+                joint="round",
+            )
 
-            # Основная линия стрелки
             if pressed:
                 Color(min(1.0, r + 0.25), min(1.0, g + 0.25), min(1.0, b + 0.25), 1.0)
             elif self.is_active:
                 Color(0.18, 0.24, 0.21, 0.92) if is_light else Color(0.88, 0.92, 0.94, 0.92)
             else:
                 Color(0.35, 0.38, 0.40, 0.35) if is_light else Color(0.84, 0.87, 0.90, 0.28)
-
             Line(points=pts, width=dp(2.1), cap="round", joint="round")
 
 
 class StudioGriffCard(MDBoxLayout):
-    """Студийная металлическая карточка грифа с встроенными индикаторами-стрелками пагинации на боковых стойках."""
+    """Студийная металлическая карточка грифа с векторной рамкой ниши и 4 круглыми винтами."""
 
     has_variants = BooleanProperty(False)
     left_pressed = BooleanProperty(False)
@@ -852,13 +941,13 @@ class StudioGriffCard(MDBoxLayout):
 
         if StudioGriffCard._bg_dark_tex is None:
             StudioGriffCard._bg_dark_tex = CoreImage(
-                io.BytesIO(base64.b64decode(menu_assets.GRIFF_DARK_B64)), ext="png"
+                io.BytesIO(base64.b64decode(menu_assets.GRIFF_DARK_B64)), ext="png", mipmap=True
             ).texture
             StudioGriffCard._bg_green_tex = CoreImage(
-                io.BytesIO(base64.b64decode(menu_assets.GRIFF_GREEN_B64)), ext="png"
+                io.BytesIO(base64.b64decode(menu_assets.GRIFF_GREEN_B64)), ext="png", mipmap=True
             ).texture
             StudioGriffCard._bg_light_tex = CoreImage(
-                io.BytesIO(base64.b64decode(menu_assets.GRIFF_LIGHT_B64)), ext="png"
+                io.BytesIO(base64.b64decode(menu_assets.GRIFF_LIGHT_B64)), ext="png", mipmap=True
             ).texture
 
         with self.canvas.before:
@@ -868,6 +957,15 @@ class StudioGriffCard(MDBoxLayout):
                 pos=self.pos,
                 size=self.size,
             )
+
+        self._rim_group = InstructionGroup()
+        self.canvas.after.add(self._rim_group)
+
+        self._screws_group = InstructionGroup()
+        self.canvas.after.add(self._screws_group)
+
+        self._chevrons_group = InstructionGroup()
+        self.canvas.after.add(self._chevrons_group)
 
         self.bind(
             pos=self._redraw_all,
@@ -887,9 +985,14 @@ class StudioGriffCard(MDBoxLayout):
         self._bg_rect.size = self.size
 
         if self.width > 10 and self.height > 10:
-            # Точные границы внутренней ниши текстуры 960x640: x=[52..908], y=[26..614]
+            # Единая геометрия 960x640: стойки 54px (x=54..906), вертикаль y=26..614
+            bay_x = self.x + self.width * (54.0 / 960.0)
+            bay_w = self.width * (852.0 / 960.0)
+            bay_y = self.y + self.height * (26.0 / 640.0)
+            bay_h = self.height * (588.0 / 640.0)
+
             pad_x = self.width * (54.0 / 960.0)
-            pad_y = self.height * (28.0 / 640.0)
+            pad_y = self.height * (26.0 / 640.0)
             new_pad = [pad_x, pad_y, pad_x, pad_y]
             if (
                 abs(self.padding[0] - pad_x) > 0.5
@@ -897,11 +1000,13 @@ class StudioGriffCard(MDBoxLayout):
             ):
                 self.padding = new_pad
 
-        self._draw_side_chevrons()
+            draw_chords_bay_rim(self._rim_group, bay_x, bay_y, bay_w, bay_h, settings_manager.theme, radius_dp=9)
+            draw_chords_screws(self._screws_group, self.x, self.y, self.width, self.height, settings_manager.theme)
+            self._draw_side_chevrons()
 
     def _draw_side_chevrons(self):
         """Рисует одиночные чёткие аппаратные стрелки-шевроны (< / >) по центру левой и правой стоек рамы."""
-        self.canvas.after.clear()
+        self._chevrons_group.clear()
         if not self.show_chevrons or self.width <= 10 or self.height <= 10:
             return
 
@@ -916,53 +1021,47 @@ class StudioGriffCard(MDBoxLayout):
         aw = max(dp(3.8), self.width * (10.5 / 960.0))
         ah = max(dp(7.5), self.height * (20.0 / 640.0))
 
-        with self.canvas.after:
-            for side, cx, pressed in (("left", left_cx, self.left_pressed), ("right", right_cx, self.right_pressed)):
-                pts = (
-                    [cx + aw * 0.5, cy + ah * 0.5, cx - aw * 0.5, cy, cx + aw * 0.5, cy - ah * 0.5]
-                    if side == "left"
-                    else [cx - aw * 0.5, cy + ah * 0.5, cx + aw * 0.5, cy, cx - aw * 0.5, cy - ah * 0.5]
-                )
-                pts_sh = [pts[0], pts[1] - dp(1.0), pts[2], pts[3] - dp(1.0), pts[4], pts[5] - dp(1.0)]
+        for side, cx, pressed in (("left", left_cx, self.left_pressed), ("right", right_cx, self.right_pressed)):
+            pts = (
+                [cx + aw * 0.5, cy + ah * 0.5, cx - aw * 0.5, cy, cx + aw * 0.5, cy - ah * 0.5]
+                if side == "left"
+                else [cx - aw * 0.5, cy + ah * 0.5, cx + aw * 0.5, cy, cx - aw * 0.5, cy - ah * 0.5]
+            )
+            pts_sh = [pts[0], pts[1] - dp(1.0), pts[2], pts[3] - dp(1.0), pts[4], pts[5] - dp(1.0)]
 
-                if active:
-                    glow_a = 0.48 if pressed else 0.24
-                    Color(r, g, b, glow_a)
-                    Line(points=pts, width=dp(4.0), cap="round", joint="round")
+            if active:
+                glow_a = 0.48 if pressed else 0.24
+                self._chevrons_group.add(Color(r, g, b, glow_a))
+                self._chevrons_group.add(Line(points=pts, width=dp(4.0), cap="round", joint="round"))
+                self._chevrons_group.add(Color(1, 1, 1, 0.55) if is_light else Color(0, 0, 0, 0.75))
+                self._chevrons_group.add(Line(points=pts_sh, width=dp(2.0), cap="round", joint="round"))
 
-                # Гравированная тень
-                Color(1, 1, 1, 0.55) if is_light else Color(0, 0, 0, 0.75)
-                Line(points=pts_sh, width=dp(2.0), cap="round", joint="round")
-
-                # Основной чёткий шеврон
-                if pressed and active:
-                    Color(min(1.0, r + 0.25), min(1.0, g + 0.25), min(1.0, b + 0.25), 1.0)
-                elif active:
-                    Color(r, g, b, 0.96)
-                else:
-                    Color(0.28, 0.32, 0.30, 0.38) if is_light else Color(0.75, 0.80, 0.84, 0.28)
-
-                Line(points=pts, width=dp(2.0), cap="round", joint="round")
+            if pressed and active:
+                self._chevrons_group.add(Color(min(1.0, r + 0.25), min(1.0, g + 0.25), min(1.0, b + 0.25), 1.0))
+            elif active:
+                self._chevrons_group.add(Color(r, g, b, 0.96))
+            else:
+                self._chevrons_group.add(Color(0.28, 0.32, 0.30, 0.38) if is_light else Color(0.75, 0.80, 0.84, 0.28))
+            self._chevrons_group.add(Line(points=pts, width=dp(2.0), cap="round", joint="round"))
 
     def on_touch_down(self, touch):
         if not self.collide_point(*touch.pos):
             return super().on_touch_down(touch)
 
-        # Проверяем нажатие по левой или правой стойке рамы (ширина зоны касания ~26 dp)
         rail_w = max(dp(24), self.width * (56.0 / 960.0))
         if touch.x <= self.x + rail_w:
             if self.has_variants:
                 self.left_pressed = True
                 Clock.schedule_once(lambda dt: setattr(self, "left_pressed", False), 0.16)
-                if self.on_prev_variant:
-                    self.on_prev_variant()
+            if self.on_prev_variant:
+                self.on_prev_variant()
             return True
         elif touch.x >= self.right - rail_w:
             if self.has_variants:
                 self.right_pressed = True
                 Clock.schedule_once(lambda dt: setattr(self, "right_pressed", False), 0.16)
-                if self.on_next_variant:
-                    self.on_next_variant()
+            if self.on_next_variant:
+                self.on_next_variant()
             return True
 
         return super().on_touch_down(touch)
@@ -1002,10 +1101,10 @@ class StudioChordNameBadge(FloatLayout):
         if StudioChordNameBadge._panel_dark is None:
             from data.favorites import pagination_assets
             StudioChordNameBadge._panel_dark = CoreImage(
-                io.BytesIO(base64.b64decode(pagination_assets.COUNTER_DARK_B64)), ext="png"
+                io.BytesIO(base64.b64decode(pagination_assets.COUNTER_DARK_B64)), ext="png", mipmap=True
             ).texture
             StudioChordNameBadge._panel_light = CoreImage(
-                io.BytesIO(base64.b64decode(pagination_assets.COUNTER_LIGHT_B64)), ext="png"
+                io.BytesIO(base64.b64decode(pagination_assets.COUNTER_LIGHT_B64)), ext="png", mipmap=True
             ).texture
 
         self.label = Label(
@@ -1040,7 +1139,6 @@ class StudioChordNameBadge(FloatLayout):
         core = CoreLabel(text=txt, font_size=self.label.font_size, bold=self.label.bold)
         core.refresh()
         text_w = core.texture.width if core.texture else 0
-        # Запас 46 dp на боковые стойки с винтами и внутренние поля стекла
         target_w = text_w + dp(46)
         self.width = max(self._min_w, min(self._max_w, target_w))
         self._redraw()
@@ -1066,6 +1164,7 @@ class StudioChordNameBadge(FloatLayout):
             return
 
         from data.favorites import pagination_assets
+
         is_light = settings_manager.theme == "light"
         panel_tex = self._panel_light if is_light else self._panel_dark
         r, g, b, _ = self.led_color
@@ -1085,7 +1184,8 @@ class StudioChordNameBadge(FloatLayout):
 
         with self.canvas.after:
             Color(r, g, b, 0.55)
-            Line(rounded_rectangle=(gx, gy, gw, gh, gr), width=dp(1.1))
+            Line(rounded_rectangle=(gx, gy, gw, gh, gr, 48), width=dp(1.1))
+
 
 class StudioSelectorKey(ButtonBehavior, Widget):
     """Аппаратная клавиша выбора тональности/типа/аккорда в стиле StudioLetterKey."""
@@ -1150,7 +1250,6 @@ class StudioSelectorKey(ButtonBehavior, Widget):
         bh = round(self.height - dp(2.0))
 
         if self.is_pressed or self.is_selected:
-            # При нажатии подсвечивается рамка; когда элемент просто выбран — аккуратная металлическая клавиша
             kx, ky, kw, kh = _draw_crisp_hardware_key(
                 self.canvas,
                 bx,
@@ -1190,14 +1289,13 @@ class StudioSelectorKey(ButtonBehavior, Widget):
 
 
 class StudioBaseSelectorMenu(MDBoxLayout):
-    """Горизонтальное подменю с аппаратными стрелками < / > и клавишами в стиле алфавита SongsScreen."""
+    """Горизонтальное подменю с аппаратными стрелками < / > и клавишами в стиле алфавита."""
 
     def __init__(self, on_confirm, on_cancel, **kwargs):
         super().__init__(**kwargs)
         self.on_confirm = on_confirm
         self.on_cancel = on_cancel
         self.is_visible = False
-
         self.orientation = "horizontal"
         self.size_hint = (1, 1)
         self.md_bg_color = [0, 0, 0, 0]
@@ -1226,9 +1324,9 @@ class StudioBaseSelectorMenu(MDBoxLayout):
             padding=[dp(2), 0, dp(2), 0],
         )
         self.container.bind(minimum_width=self.container.setter("width"))
+
         self._populate_items()
         self.scroll.add_widget(self.container)
-
         self.add_widget(self.left_arrow_btn)
         self.add_widget(self.scroll)
         self.add_widget(self.right_arrow_btn)
@@ -1280,4 +1378,3 @@ class StudioBaseSelectorMenu(MDBoxLayout):
         self.is_visible = False
         self.opacity = 0
         self.disabled = True
-
