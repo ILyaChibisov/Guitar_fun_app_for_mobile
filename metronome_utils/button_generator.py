@@ -188,7 +188,7 @@ def generate_button_well_png(light_theme=False, theme=None):
     return well.resize((OUT_W, OUT_H), Image.Resampling.LANCZOS)
 
 def generate_keycap_png(pressed=False, light_theme=False, theme=None):
-    """Генерирует объёмную клавишу 260x180 без чёрной внешней рамки (4x SSAA)."""
+    """Генерирует глубокую прямоугольную клавишу 260x180 без белёсой каймы по краям (4x SSAA)."""
     if theme is None:
         theme = "light" if light_theme else "dark"
     is_light = (theme == "light")
@@ -197,7 +197,6 @@ def generate_keycap_png(pressed=False, light_theme=False, theme=None):
     SS = 4
     W, H = OUT_W * SS, OUT_H * SS
 
-    # Клавиша занимает всю рабочую область без внешней тёмной рамки вокруг
     pad_x = (16 if pressed else 14) * SS
     pad_y = (14 if pressed else 12) * SS
     offset_y = (2 if pressed else 0) * SS
@@ -206,55 +205,43 @@ def generate_keycap_png(pressed=False, light_theme=False, theme=None):
     ky1 = pad_y + offset_y
     kx2 = W - pad_x
     ky2 = H - pad_y + offset_y
-    radius = 22 * SS
+    radius = 20 * SS
 
-    edge_rgb = (210, 215, 220) if is_light else (46, 50, 56)
+    edge_rgb = (205, 210, 215) if is_light else (46, 50, 56)
     base = Image.new("RGBA", (W, H), (*edge_rgb, 0))
 
-    # Тело клавиши с металлическим градиентом
+    # Строго вертикальный глубокий градиент без бокового скоса (прямоугольная форма + сочный тон)
     body = Image.new("RGBA", (W, H), (*edge_rgb, 255))
     b_draw = ImageDraw.Draw(body)
     for y in range(ky1, ky2 + 1):
         t = (y - ky1) / max(1, (ky2 - ky1))
         if is_light:
-            v = int((202 - 24 * t) if pressed else (242 - 42 * t))
+            v = int((200 - 22 * t) if pressed else (240 - 38 * t))
             col = (v, v + 2, v + 4, 255)
         else:
             if pressed:
-                v = int(62 - 24 * t)
+                v = int(58 - 22 * t)
             else:
                 if t < 0.14:
                     k = t / 0.14
-                    v = int(172 - 58 * k)
+                    v = int(156 - 58 * k)
                 elif t < 0.85:
                     k = (t - 0.14) / 0.71
-                    v = int(114 - 70 * k)
+                    v = int(98 - 60 * k)
                 else:
                     k = (t - 0.85) / 0.15
-                    v = int(44 - 18 * k)
+                    v = int(38 - 16 * k)
             col = (v, v + 2, v + 5, 255)
         b_draw.line([(kx1, y), (kx2, y)], fill=col)
 
     body = _add_brushed_metal_grain(body, kx1, ky1, kx2, ky2, strength=3)
 
-    # Плавное боковое закругление граней
-    cx = W * 0.5
-    half_w = (kx2 - kx1) * 0.5
-    side_shade = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    ss_draw = ImageDraw.Draw(side_shade)
-    for x in range(kx1, kx2 + 1):
-        nx = abs((x - cx) / max(1.0, half_w))
-        if nx > 0.72:
-            a = int((45 if is_light else 85) * ((nx - 0.72) / 0.28))
-            ss_draw.line([(x, ky1), (x, ky2)], fill=(0, 0, 0, a))
-    body.alpha_composite(side_shade)
-
-    # Мягкий верхний блик
+    # Мягкий световой блик ТОЛЬКО по верхней кромке (убирает белёсую полосу по бокам и снизу)
     top_hl = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     th_draw = ImageDraw.Draw(top_hl)
     th_draw.rounded_rectangle(
         [kx1 + 2 * SS, ky1 + SS, kx2 - 2 * SS, ky1 + 10 * SS],
-        radius=radius - 2 * SS,
+        radius=max(4 * SS, radius - 2 * SS),
         outline=(255, 255, 255, 130 if is_light else (45 if pressed else 85)),
         width=SS,
     )
@@ -264,8 +251,8 @@ def generate_keycap_png(pressed=False, light_theme=False, theme=None):
     ImageDraw.Draw(key_mask).rounded_rectangle([kx1, ky1, kx2, ky2], radius=radius, fill=255)
     base.paste(body, (0, 0), key_mask)
 
-    # Утопленный паз под световод
-    rim_pad = 11 * SS
+    # Утопленный паз под световод (строго параллельно прямоугольному краю)
+    rim_pad = 10 * SS
     rx1, ry1 = kx1 + rim_pad, ky1 + rim_pad
     rx2, ry2 = kx2 - rim_pad, ky2 - rim_pad
     rim_r = max(6 * SS, radius - rim_pad)
@@ -274,11 +261,10 @@ def generate_keycap_png(pressed=False, light_theme=False, theme=None):
     draw.rounded_rectangle(
         [rx1, ry1, rx2, ry2],
         radius=rim_r,
-        outline=(90, 96, 102, 185) if is_light else (18, 21, 25, 210),
-        width=4 * SS,
+        outline=(86, 92, 98, 190) if is_light else (14, 16, 20, 230),
+        width=int(3.8 * SS),
     )
 
-    # Обрезаем строго по контуру самой клавиши — без чёрной внешней рамки
     base.putalpha(key_mask)
 
     meta = {
@@ -292,6 +278,9 @@ def generate_keycap_png(pressed=False, light_theme=False, theme=None):
         "center_y_norm": round(1.0 - (((ky1 + ky2) * 0.5) / SS) / OUT_H, 4),
     }
     return base.resize((OUT_W, OUT_H), Image.Resampling.LANCZOS), meta
+
+
+
 
 
 
