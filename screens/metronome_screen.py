@@ -70,19 +70,43 @@ _TEXTURE_CACHE = {}
 
 
 def _get_b64_texture(cache_key, b64_str):
-    """Загружает и кэширует PNG-текстуру из base64."""
+    """Загружает и кэширует PNG-текстуру из base64 с мипмаппингом."""
     if cache_key in _TEXTURE_CACHE:
         return _TEXTURE_CACHE[cache_key]
     if not b64_str:
         return None
     try:
         raw = base64.b64decode(b64_str)
-        tex = CoreImage(BytesIO(raw), ext="png").texture
+        tex = CoreImage(BytesIO(raw), ext="png", mipmap=True).texture
         _TEXTURE_CACHE[cache_key] = tex
         return tex
     except Exception as e:
         logger.error(f"Ошибка декодирования текстуры {cache_key}: {e}")
         return None
+
+
+def _draw_metronome_bay_rim(canvas_group, rx, ry, rw, rh, theme_id="dark", radius_dp=9):
+    """Рисует чёткую плавную векторную окантовку ниши 1-в-1 как в тюнере (64 сегмента)."""
+    canvas_group.clear()
+    if rw <= dp(8) or rh <= dp(8):
+        return
+
+    if theme_id == "light":
+        col = (0.08, 0.58, 0.30, 0.58)
+        glow = (0.08, 0.58, 0.30, 0.10)
+    elif theme_id == "dark":
+        col = (1.0, 0.52, 0.05, 0.52)
+        glow = (1.0, 0.52, 0.05, 0.10)
+    else:
+        col = (0.18, 0.92, 0.40, 0.55)
+        glow = (0.18, 0.92, 0.40, 0.10)
+
+    rr = dp(radius_dp)
+    canvas_group.add(Color(*glow))
+    canvas_group.add(Line(rounded_rectangle=(rx, ry, rw, rh, rr, 64), width=dp(1.5)))
+    canvas_group.add(Color(*col))
+    canvas_group.add(Line(rounded_rectangle=(rx, ry, rw, rh, rr, 64), width=dp(0.8)))
+
 
 def _draw_rack_screws(canvas_group, x, y, w, h, theme_id="dark", extra_ys=()):
     """Рисует тонкие и аккуратные студийные винты в стиле тюнера."""
@@ -629,9 +653,8 @@ class MetronomeMenu(MDBoxLayout):
             self._bg_color = Color(1, 1, 1, 1)
             self._bg_rect = Rectangle(pos=self.pos, size=self.size)
 
-        with self.canvas.after:
-            self._rim_color = Color(1, 1, 1, 1)
-            self._rim_rect = Rectangle(pos=self.pos, size=self.size)
+        self._rim_group = InstructionGroup()
+        self.canvas.after.add(self._rim_group)
 
         self._screws_group = InstructionGroup()
         self.canvas.after.add(self._screws_group)
@@ -645,19 +668,41 @@ class MetronomeMenu(MDBoxLayout):
         if hasattr(self, "_bg_rect") and self._bg_rect:
             self._bg_rect.pos = self.pos
             self._bg_rect.size = self.size
-        if hasattr(self, "_rim_rect") and self._rim_rect:
-            self._rim_rect.pos = self.pos
-            self._rim_rect.size = self.size
 
         if self.width > dp(40):
-            # Точное совпадение с внутренними границами ниши текстуры 960x180 (54px с каждого края)
             side_pad = self.width * (54.0 / 960.0)
             gap = dp(4)
             self.spacing = gap
             self.padding = [side_pad + gap * 0.5, dp(7), side_pad + gap * 0.5, dp(7)]
 
+            if hasattr(self, "_rim_group"):
+                pad_v = self.height * (22.0 / 180.0)
+                _draw_metronome_bay_rim(
+                    self._rim_group,
+                    self.x + side_pad,
+                    self.y + pad_v,
+                    self.width - side_pad * 2,
+                    self.height - pad_v * 2,
+                    settings_manager.theme,
+                    radius_dp=9,
+                )
+
         if hasattr(self, "_screws_group"):
             _draw_rack_screws(self._screws_group, self.x, self.y, self.width, self.height, settings_manager.theme)
+
+    def update_theme_colors(self):
+        theme_id = settings_manager.theme
+        if HAS_RACK_ASSETS and button_assets is not None:
+            if theme_id == "light":
+                tex = _get_b64_texture("btn_panel_light", button_assets.PANEL_LIGHT_B64)
+            else:
+                tex = _get_b64_texture("btn_panel_dark", button_assets.PANEL_DARK_B64)
+            if tex:
+                self._bg_rect.texture = tex
+                self._bg_color.rgba = (1, 1, 1, 1)
+            self._update_bg()
+        for btn in (self.play_item, self.reset_item, self.accent_item, self.tone_item):
+            btn.update_theme_colors()
 
     def _build_ui(self):
         self.play_item = StudioHardwareButton(
@@ -712,28 +757,6 @@ class MetronomeMenu(MDBoxLayout):
     def update_tone_color(self, color):
         self.tone_item.custom_glow_color = list(color)
         self.tone_item.is_active = True
-
-    def update_theme_colors(self):
-        theme_id = settings_manager.theme
-        if HAS_RACK_ASSETS and button_assets is not None:
-            if theme_id == "light":
-                tex = _get_b64_texture("btn_panel_light", button_assets.PANEL_LIGHT_B64)
-                rim_tex = _get_b64_texture("btn_panel_rim_light", getattr(button_assets, "PANEL_RIM_LIGHT_B64", ""))
-            elif theme_id == "green":
-                tex = _get_b64_texture("btn_panel_dark", button_assets.PANEL_DARK_B64)
-                rim_tex = _get_b64_texture("btn_panel_rim_green", getattr(button_assets, "PANEL_RIM_GREEN_B64", ""))
-            else:
-                tex = _get_b64_texture("btn_panel_dark", button_assets.PANEL_DARK_B64)
-                rim_tex = _get_b64_texture("btn_panel_rim_dark", getattr(button_assets, "PANEL_RIM_DARK_B64", ""))
-            if tex:
-                self._bg_rect.texture = tex
-                self._bg_color.rgba = (1, 1, 1, 1)
-            if rim_tex:
-                self._rim_rect.texture = rim_tex
-                self._rim_color.rgba = (1, 1, 1, 1)
-            self._update_bg()
-        for btn in (self.play_item, self.reset_item, self.accent_item, self.tone_item):
-            btn.update_theme_colors()
 
 
 
@@ -924,7 +947,7 @@ class MetronomeScreen(BaseScreen):
             self.bg_color_inst.rgba = (0.969, 0.976, 0.969, 1)
 
     def _apply_rack_textures(self):
-        """Применяет HD-текстуры и сглаженные оверлеи окантовки ниш ко всем карточкам."""
+        """Применяет HD-текстуры к верхней карточке фейдеров и нижней карточке маятника."""
         if not HAS_RACK_ASSETS:
             return
         theme_id = settings_manager.theme
@@ -932,36 +955,24 @@ class MetronomeScreen(BaseScreen):
         if hasattr(self, '_fader_card_bg') and fader_assets is not None:
             if theme_id == 'light':
                 tex = _get_b64_texture('fader_panel_light', fader_assets.PANEL_LIGHT_B64)
-                rim = _get_b64_texture('fader_rim_light', getattr(fader_assets, 'PANEL_RIM_LIGHT_B64', ''))
             elif theme_id == 'green':
                 tex = _get_b64_texture('fader_panel_green', fader_assets.PANEL_GREEN_B64)
-                rim = _get_b64_texture('fader_rim_green', getattr(fader_assets, 'PANEL_RIM_GREEN_B64', ''))
             else:
                 tex = _get_b64_texture('fader_panel_dark', fader_assets.PANEL_DARK_B64)
-                rim = _get_b64_texture('fader_rim_dark', getattr(fader_assets, 'PANEL_RIM_DARK_B64', ''))
             if tex:
                 self._fader_card_bg.texture = tex
                 self._fader_card_color.rgba = (1, 1, 1, 1)
-            if rim and hasattr(self, '_fader_rim_rect'):
-                self._fader_rim_rect.texture = rim
-                self._fader_rim_color.rgba = (1, 1, 1, 1)
 
         if hasattr(self, '_dual_card_bg') and button_assets is not None:
             if theme_id == 'light':
                 tex = _get_b64_texture('dual_card_light', button_assets.DUAL_CARD_LIGHT_B64)
-                rim = _get_b64_texture('dual_rim_light', getattr(button_assets, 'DUAL_RIM_LIGHT_B64', ''))
             elif theme_id == 'green':
                 tex = _get_b64_texture('dual_card_green', button_assets.DUAL_CARD_GREEN_B64)
-                rim = _get_b64_texture('dual_rim_green', getattr(button_assets, 'DUAL_RIM_GREEN_B64', ''))
             else:
                 tex = _get_b64_texture('dual_card_dark', button_assets.DUAL_CARD_DARK_B64)
-                rim = _get_b64_texture('dual_rim_dark', getattr(button_assets, 'DUAL_RIM_DARK_B64', ''))
             if tex:
                 self._dual_card_bg.texture = tex
                 self._dual_card_color.rgba = (1, 1, 1, 1)
-            if rim and hasattr(self, '_dual_rim_rect'):
-                self._dual_rim_rect.texture = rim
-                self._dual_rim_color.rgba = (1, 1, 1, 1)
 
     def update_theme_colors(self):
         self.update_screen_background()
@@ -982,15 +993,8 @@ class MetronomeScreen(BaseScreen):
 
         self._apply_rack_textures()
 
-        if hasattr(self, '_fader_screws_group'):
-            _draw_rack_screws(
-                self._fader_screws_group,
-                self.unified_card.x,
-                self.unified_card.y,
-                self.unified_card.width,
-                self.unified_card.height,
-                theme_id,
-            )
+        if hasattr(self, '_update_fader_card_bg'):
+            self._update_fader_card_bg()
 
         if hasattr(self, '_sync_dual_card_bays'):
             self._sync_dual_card_bays()
@@ -1057,7 +1061,7 @@ class MetronomeScreen(BaseScreen):
             spacing=0,
         )
 
-        # 1. КАРТОЧКА СО ШКАЛАМИ — HD-панель 960x780 + оверлей окантовки ниши: dp(330)
+        # 1. КАРТОЧКА СО ШКАЛАМИ — HD-панель 960x780 + векторная рамка ниши: dp(330)
         self.unified_card = MDBoxLayout(
             orientation='vertical',
             size_hint=(1, None),
@@ -1073,33 +1077,41 @@ class MetronomeScreen(BaseScreen):
                 size=self.unified_card.size,
             )
 
-        with self.unified_card.canvas.after:
-            self._fader_rim_color = Color(1, 1, 1, 1)
-            self._fader_rim_rect = Rectangle(
-                pos=self.unified_card.pos,
-                size=self.unified_card.size,
-            )
+        self._fader_rim_group = InstructionGroup()
+        self.unified_card.canvas.after.add(self._fader_rim_group)
 
         self._fader_screws_group = InstructionGroup()
         self.unified_card.canvas.after.add(self._fader_screws_group)
 
         def _update_fader_card_bg(*args):
+            cx, cy = self.unified_card.pos
+            cw, ch = self.unified_card.size
             if hasattr(self, '_fader_card_bg') and self._fader_card_bg:
-                self._fader_card_bg.pos = self.unified_card.pos
-                self._fader_card_bg.size = self.unified_card.size
-            if hasattr(self, '_fader_rim_rect') and self._fader_rim_rect:
-                self._fader_rim_rect.pos = self.unified_card.pos
-                self._fader_rim_rect.size = self.unified_card.size
+                self._fader_card_bg.pos = (cx, cy)
+                self._fader_card_bg.size = (cw, ch)
+            if hasattr(self, '_fader_rim_group') and cw > dp(40):
+                side_w = cw * (54.0 / 960.0)
+                pad_v = ch * (26.0 / 780.0)
+                _draw_metronome_bay_rim(
+                    self._fader_rim_group,
+                    cx + side_w,
+                    cy + pad_v,
+                    cw - side_w * 2,
+                    ch - pad_v * 2,
+                    settings_manager.theme,
+                    radius_dp=9,
+                )
             if hasattr(self, '_fader_screws_group'):
                 _draw_rack_screws(
                     self._fader_screws_group,
-                    self.unified_card.x,
-                    self.unified_card.y,
-                    self.unified_card.width,
-                    self.unified_card.height,
+                    cx,
+                    cy,
+                    cw,
+                    ch,
                     settings_manager.theme,
                 )
 
+        self._update_fader_card_bg = _update_fader_card_bg
         self.unified_card.bind(pos=_update_fader_card_bg, size=_update_fader_card_bg)
 
         sliders_layout = MDBoxLayout(
@@ -1163,7 +1175,7 @@ class MetronomeScreen(BaseScreen):
         top_section.add_widget(hint_box)
         content_container.add_widget(top_section)
 
-        # 4. НИЖНЯЯ СПАРЕННАЯ КАРТОЧКА (HD-панель 960x560 + оверлей окантовки обеих ниш)
+        # 4. НИЖНЯЯ СПАРЕННАЯ КАРТОЧКА (HD-панель 960x560 + векторные рамки обеих ниш)
         self.pendulum_dual_card = FloatLayout(size_hint=(1, 1))
 
         with self.pendulum_dual_card.canvas.before:
@@ -1173,12 +1185,11 @@ class MetronomeScreen(BaseScreen):
                 size=self.pendulum_dual_card.size,
             )
 
-        with self.pendulum_dual_card.canvas.after:
-            self._dual_rim_color = Color(1, 1, 1, 1)
-            self._dual_rim_rect = Rectangle(
-                pos=self.pendulum_dual_card.pos,
-                size=self.pendulum_dual_card.size,
-            )
+        self._dual_pend_rim_group = InstructionGroup()
+        self.pendulum_dual_card.canvas.after.add(self._dual_pend_rim_group)
+
+        self._dual_led_rim_group = InstructionGroup()
+        self.pendulum_dual_card.canvas.after.add(self._dual_led_rim_group)
 
         self._dual_screws_group = InstructionGroup()
         self.pendulum_dual_card.canvas.after.add(self._dual_screws_group)
@@ -1218,9 +1229,6 @@ class MetronomeScreen(BaseScreen):
             if hasattr(self, '_dual_card_bg') and self._dual_card_bg:
                 self._dual_card_bg.pos = (cx, cy)
                 self._dual_card_bg.size = (cw, ch)
-            if hasattr(self, '_dual_rim_rect') and self._dual_rim_rect:
-                self._dual_rim_rect.pos = (cx, cy)
-                self._dual_rim_rect.size = (cw, ch)
 
             if cw <= dp(40) or ch <= dp(40):
                 return
@@ -1239,8 +1247,29 @@ class MetronomeScreen(BaseScreen):
             self.indicator_card.pos = (inner_x, led_y)
             self.indicator_card.size = (inner_w, led_h)
 
+            if hasattr(self, '_dual_pend_rim_group'):
+                _draw_metronome_bay_rim(
+                    self._dual_pend_rim_group,
+                    inner_x,
+                    pend_y,
+                    inner_w,
+                    pend_h,
+                    settings_manager.theme,
+                    radius_dp=9,
+                )
+
+            if hasattr(self, '_dual_led_rim_group'):
+                _draw_metronome_bay_rim(
+                    self._dual_led_rim_group,
+                    inner_x,
+                    led_y,
+                    inner_w,
+                    led_h,
+                    settings_manager.theme,
+                    radius_dp=8,
+                )
+
             if hasattr(self, '_dual_screws_group'):
-                # Расстояние от верхнего края ниши маятника до верхнего винта
                 top_screw_y = cy + ch - dp(12.5)
                 inset_from_bay = max(dp(2), (pend_y + pend_h) - top_screw_y)
                 bridge_y = pend_y + inset_from_bay
@@ -1563,7 +1592,7 @@ class MetronomeScreen(BaseScreen):
         if self.is_running:
             self.stop_metronome()
             self.start_metronome()
-        self._show_temporary_hint(get_text('tone' + self.sound_tone), 1.2)
+        self._show_temporary_hint(get_text('tone_' + self.sound_tone), 1.2)
 
     def toggle_metronome(self):
         if self.is_running:
