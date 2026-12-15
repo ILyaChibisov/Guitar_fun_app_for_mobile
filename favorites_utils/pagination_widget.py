@@ -5,7 +5,7 @@ import io
 from kivy.animation import Animation
 from kivy.clock import Clock
 from kivy.core.image import Image as CoreImage
-from kivy.graphics import Color, Line, Rectangle
+from kivy.graphics import Color, Ellipse, InstructionGroup, Line, Rectangle
 from kivy.metrics import dp, sp
 from kivy.properties import BooleanProperty, ListProperty, NumericProperty, StringProperty
 from kivy.uix.behaviors import ButtonBehavior
@@ -18,10 +18,67 @@ from data.favorites import pagination_assets
 from state.settings_state import settings_state as settings_manager
 
 
-class StudioPaginationPad(ButtonBehavior, Widget):
-    """Металлический мини-пэд пагинации с подсветкой при нажатии (как в метрономе)."""
+def _draw_pag_screws(canvas_group, x, y, w, h, theme_id="dark", inset_x_ratio=(20.0 / 640.0)):
+    """Рисует 4 идеально круглых студийных винта по углам мини-консоли."""
+    canvas_group.clear()
+    if w <= dp(30) or h <= dp(16):
+        return
 
-    arrow_type = StringProperty("next")  # 'first', 'prev', 'next', 'last'
+    dx = w * inset_x_ratio
+    dy = min(dp(8.5), h * 0.24)
+    r = dp(2.7)
+    is_light = (theme_id == "light")
+
+    positions = [
+        (x + dx, y + h - dy),
+        (x + w - dx, y + h - dy),
+        (x + dx, y + dy),
+        (x + w - dx, y + dy),
+    ]
+
+    for sx, sy in positions:
+        canvas_group.add(Color(0.45, 0.48, 0.50, 0.85) if is_light else Color(0.03, 0.04, 0.05, 0.96))
+        canvas_group.add(Ellipse(pos=(sx - r - dp(0.55), sy - r - dp(0.55)), size=((r + dp(0.55)) * 2, (r + dp(0.55)) * 2)))
+
+        canvas_group.add(Color(0.77, 0.80, 0.83, 1.0) if is_light else Color(0.36, 0.38, 0.41, 1.0))
+        canvas_group.add(Ellipse(pos=(sx - r, sy - r), size=(r * 2, r * 2)))
+
+        canvas_group.add(Color(0.96, 0.97, 0.98, 0.78) if is_light else Color(0.60, 0.63, 0.67, 0.55))
+        canvas_group.add(Line(circle=(sx, sy, r), width=dp(0.4)))
+
+        arm = r * 0.55
+        canvas_group.add(Color(0.34, 0.36, 0.39, 0.90) if is_light else Color(0.08, 0.09, 0.11, 0.94))
+        canvas_group.add(Line(points=[sx - arm, sy, sx + arm, sy], width=dp(0.55), cap="none"))
+        canvas_group.add(Line(points=[sx, sy - arm, sx, sy + arm], width=dp(0.55), cap="none"))
+
+
+def _draw_pag_bay_rim(canvas_group, rx, ry, rw, rh, theme_id="dark", radius_dp=7):
+    """Рисует тонкую плавную векторную окантовку ниши пагинации (64 сегмента)."""
+    canvas_group.clear()
+    if rw <= dp(8) or rh <= dp(8):
+        return
+
+    if theme_id == "light":
+        col = (0.08, 0.58, 0.30, 0.58)
+        glow = (0.08, 0.58, 0.30, 0.10)
+    elif theme_id == "dark":
+        col = (1.0, 0.52, 0.05, 0.52)
+        glow = (1.0, 0.52, 0.05, 0.10)
+    else:
+        col = (0.18, 0.92, 0.40, 0.55)
+        glow = (0.18, 0.92, 0.40, 0.10)
+
+    rr = dp(radius_dp)
+    canvas_group.add(Color(*glow))
+    canvas_group.add(Line(rounded_rectangle=(rx, ry, rw, rh, rr, 64), width=dp(1.4)))
+    canvas_group.add(Color(*col))
+    canvas_group.add(Line(rounded_rectangle=(rx, ry, rw, rh, rr, 64), width=dp(0.8)))
+
+
+class StudioPaginationPad(ButtonBehavior, Widget):
+    """Металлический мини-пэд пагинации в едином стиле с метрономом, тюнером и аккордами."""
+
+    arrow_type = StringProperty("next")
     enabled_state = BooleanProperty(True)
     is_pressed = BooleanProperty(False)
     accent_color = ListProperty([0.18, 0.88, 0.28, 1.0])
@@ -42,7 +99,7 @@ class StudioPaginationPad(ButtonBehavior, Widget):
 
         if not StudioPaginationPad._textures_loaded:
             def _load(b64_str):
-                return CoreImage(io.BytesIO(base64.b64decode(b64_str)), ext="png").texture
+                return CoreImage(io.BytesIO(base64.b64decode(b64_str)), ext="png", mipmap=True).texture
 
             StudioPaginationPad._up_dark = _load(pagination_assets.KEY_UP_DARK_B64)
             StudioPaginationPad._down_dark = _load(pagination_assets.KEY_DOWN_DARK_B64)
@@ -102,14 +159,12 @@ class StudioPaginationPad(ButtonBehavior, Widget):
         kh = round(self.height)
 
         r, g, b, _ = self.accent_color
-        key_alpha = 1.0 if self.enabled_state else 0.55
+        key_alpha = 1.0 if self.enabled_state else 0.58
 
         with self.canvas:
-            # 1. Корпус металлической клавиши
             Color(1, 1, 1, key_alpha)
             Rectangle(texture=key_tex, pos=(kx, ky), size=(kw, kh))
 
-            # 2. Неоновый световод по периметру (загорается только при нажатии)
             rx_n, ry_n, rw_n, rh_n = meta["rim_box_norm"]
             rim_x = kx + rx_n * kw
             rim_y = ky + ry_n * kh
@@ -118,24 +173,33 @@ class StudioPaginationPad(ButtonBehavior, Widget):
             rim_r = meta["rim_radius_norm"] * kh
 
             if pressed:
-                Color(r, g, b, 0.32)
-                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r), width=dp(2.4))
+                Color(r, g, b, 0.30)
+                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 48), width=dp(2.4))
                 Color(min(1.0, r + 0.18), min(1.0, g + 0.18), min(1.0, b + 0.18), 0.96)
-                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r), width=dp(1.2))
+                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 48), width=dp(1.2))
+            elif self.enabled_state:
+                Color(r, g, b, 0.22 if is_light else 0.18)
+                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 48), width=dp(0.95))
             else:
-                Color(r, g, b, 0.20 if is_light else 0.15)
-                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r), width=dp(0.9))
+                Color(0.5, 0.5, 0.5, 0.12)
+                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 48), width=dp(0.85))
 
-            # 3. Стрелка внутри пэда
             ico_tex = self._arrow_textures.get(self.arrow_type)
             if ico_tex is not None:
                 icx = kx + kw * 0.5
                 icy = ky + meta["center_y_norm"] * kh
-                ico_s = round(min(kw, kh) * 0.50)
+                ico_s = round(min(kw, kh) * 0.54)
+
+                Color(1, 1, 1, 0.65) if is_light else Color(0, 0, 0, 0.55)
+                Rectangle(
+                    texture=ico_tex,
+                    pos=(round(icx - ico_s * 0.5), round(icy - ico_s * 0.5 - dp(0.9))),
+                    size=(ico_s, ico_s),
+                )
 
                 if pressed:
-                    Color(r, g, b, 0.30)
-                    gs = round(ico_s * 1.15)
+                    Color(r, g, b, 0.28)
+                    gs = round(ico_s * 1.14)
                     Rectangle(
                         texture=ico_tex,
                         pos=(round(icx - gs * 0.5), round(icy - gs * 0.5)),
@@ -144,11 +208,11 @@ class StudioPaginationPad(ButtonBehavior, Widget):
                     Color(min(1.0, r + 0.22), min(1.0, g + 0.22), min(1.0, b + 0.22), 0.98)
                 else:
                     if not self.enabled_state:
-                        Color(0.45, 0.48, 0.50, 0.32)
+                        Color(0.45, 0.48, 0.50, 0.34)
                     elif is_light:
                         Color(0.20, 0.24, 0.22, 0.88)
                     else:
-                        Color(0.84, 0.87, 0.90, 0.82)
+                        Color(0.84, 0.87, 0.90, 0.84)
 
                 Rectangle(
                     texture=ico_tex,
@@ -174,13 +238,12 @@ class StudioMixerPageDisplay(FloatLayout):
 
         if StudioMixerPageDisplay._disp_dark is None:
             StudioMixerPageDisplay._disp_dark = CoreImage(
-                io.BytesIO(base64.b64decode(pagination_assets.DISP_DARK_B64)), ext="png"
+                io.BytesIO(base64.b64decode(pagination_assets.DISP_DARK_B64)), ext="png", mipmap=True
             ).texture
             StudioMixerPageDisplay._disp_light = CoreImage(
-                io.BytesIO(base64.b64decode(pagination_assets.DISP_LIGHT_B64)), ext="png"
+                io.BytesIO(base64.b64decode(pagination_assets.DISP_LIGHT_B64)), ext="png", mipmap=True
             ).texture
 
-        # Мягкий задний слой свечения цифр (halo)
         self.glow_label = Label(
             text=self.text,
             font_size=sp(17),
@@ -190,7 +253,6 @@ class StudioMixerPageDisplay(FloatLayout):
             size_hint=(1, 1),
             pos_hint={"center_x": 0.5, "center_y": 0.5},
         )
-        # Основная яркая цифра LED-дисплея
         self.main_label = Label(
             text=self.text,
             font_size=sp(16),
@@ -218,7 +280,6 @@ class StudioMixerPageDisplay(FloatLayout):
         self.main_label.text = str(val)
 
     def pulse(self):
-        """Короткий световой импульс дисплея при переключении страницы."""
         Animation.cancel_all(self, "flash_alpha")
         self.flash_alpha = 1.0
         Animation(flash_alpha=0.0, duration=0.26, t="out_cubic").start(self)
@@ -248,7 +309,6 @@ class StudioMixerPageDisplay(FloatLayout):
             Color(1, 1, 1, 1)
             Rectangle(texture=disp_tex, pos=self.pos, size=self.size)
 
-            # Подсветка подложки дисплея в тон темы
             gx_n, gy_n, gw_n, gh_n = pagination_assets.DISP_META["glass_box_norm"]
             gx = self.x + gx_n * self.width
             gy = self.y + gy_n * self.height
@@ -260,13 +320,14 @@ class StudioMixerPageDisplay(FloatLayout):
             Rectangle(pos=(gx, gy), size=(gw, gh))
 
             Color(r, g, b, 0.45 + 0.50 * fa)
-            Line(rounded_rectangle=(gx, gy, gw, gh, gr), width=dp(1.1))
+            Line(rounded_rectangle=(gx, gy, gw, gh, gr, 48), width=dp(1.0))
 
 
 class StudioPaginationBar(MDBoxLayout):
-    """Студийная мини-консоль пагинации в стиле кнопок и дисплея микшера."""
+    """Студийная мини-консоль пагинации с векторными винтами, рамкой ниши и клавишами в стиле метронома."""
 
     _panel_dark = None
+    _panel_green = None
     _panel_light = None
 
     def __init__(self, on_page_select=None, **kwargs):
@@ -280,16 +341,21 @@ class StudioPaginationBar(MDBoxLayout):
         self.orientation = "horizontal"
         self.size_hint = (None, None)
         self.height = dp(40)
-        self.padding = [dp(14), dp(4), dp(14), dp(4)]
+        self.padding = [dp(16), dp(4), dp(16), dp(4)]
         self.spacing = dp(3)
         self.md_bg_color = [0, 0, 0, 0]
 
         if StudioPaginationBar._panel_dark is None:
             StudioPaginationBar._panel_dark = CoreImage(
-                io.BytesIO(base64.b64decode(pagination_assets.PANEL_DARK_B64)), ext="png"
+                io.BytesIO(base64.b64decode(pagination_assets.PANEL_DARK_B64)), ext="png", mipmap=True
+            ).texture
+            StudioPaginationBar._panel_green = CoreImage(
+                io.BytesIO(base64.b64decode(getattr(pagination_assets, "PANEL_GREEN_B64", pagination_assets.PANEL_DARK_B64))),
+                ext="png",
+                mipmap=True,
             ).texture
             StudioPaginationBar._panel_light = CoreImage(
-                io.BytesIO(base64.b64decode(pagination_assets.PANEL_LIGHT_B64)), ext="png"
+                io.BytesIO(base64.b64decode(pagination_assets.PANEL_LIGHT_B64)), ext="png", mipmap=True
             ).texture
 
         with self.canvas.before:
@@ -299,6 +365,13 @@ class StudioPaginationBar(MDBoxLayout):
                 pos=self.pos,
                 size=self.size,
             )
+
+        self._rim_group = InstructionGroup()
+        self.canvas.after.add(self._rim_group)
+
+        self._screws_group = InstructionGroup()
+        self.canvas.after.add(self._screws_group)
+
         self.bind(pos=self._update_bg, size=self._update_bg)
 
         self.jump_back_arrow = StudioPaginationPad(
@@ -327,6 +400,31 @@ class StudioPaginationBar(MDBoxLayout):
     def _update_bg(self, *args):
         self._bg_rect.pos = self.pos
         self._bg_rect.size = self.size
+
+        if self.width > dp(40):
+            side_pad = max(dp(14), self.width * (38.0 / 640.0))
+            pad_v = self.height * (13.0 / 116.0)
+            inner_pad_v = pad_v + dp(1.5)
+            self.padding = [side_pad + dp(2), inner_pad_v, side_pad + dp(2), inner_pad_v]
+            _draw_pag_bay_rim(
+                self._rim_group,
+                self.x + side_pad,
+                self.y + pad_v,
+                self.width - side_pad * 2,
+                self.height - pad_v * 2,
+                settings_manager.theme,
+                radius_dp=7,
+            )
+
+        _draw_pag_screws(
+            self._screws_group,
+            self.x,
+            self.y,
+            self.width,
+            self.height,
+            settings_manager.theme,
+            inset_x_ratio=(20.0 / 640.0),
+        )
 
     def on_touch_down(self, touch):
         if self.parent is not None and self.parent.height < dp(10):
@@ -375,6 +473,7 @@ class StudioPaginationBar(MDBoxLayout):
         self.page_display.width = dp(54) if digits <= 2 else dp(66)
         if animate:
             self.page_display.pulse()
+
         at_first = self.current_page_index == 0
         at_last = self.current_page_index >= self.total_pages - 1
         self.jump_back_arrow.set_enabled(not at_first)
@@ -422,16 +521,20 @@ class StudioPaginationBar(MDBoxLayout):
     @staticmethod
     def _get_theme_glow(theme_id):
         if theme_id == "light":
-            return [0.12, 0.85, 0.45, 1.0]  # На тёмном стекле LED-дисплея ярко-изумрудный
+            return [0.08, 0.58, 0.30, 1.0]
         elif theme_id == "dark":
-            return [1.0, 0.52, 0.04, 1.0]
-        return [0.18, 0.95, 0.38, 1.0]
+            return [1.0, 0.50, 0.0, 1.0]
+        return [0.18, 0.88, 0.28, 1.0]
 
     def update_theme_colors(self):
         theme_id = settings_manager.theme
-        is_light = theme_id == "light"
         glow = self._get_theme_glow(theme_id)
-        self._bg_rect.texture = self._panel_light if is_light else self._panel_dark
+        if theme_id == "light":
+            self._bg_rect.texture = self._panel_light
+        elif theme_id == "green":
+            self._bg_rect.texture = self._panel_green
+        else:
+            self._bg_rect.texture = self._panel_dark
         self.page_display.led_color = glow
         for pad in (
             self.jump_back_arrow,
@@ -440,9 +543,11 @@ class StudioPaginationBar(MDBoxLayout):
             self.jump_forward_arrow,
         ):
             pad.accent_color = glow
+        self._update_bg()
+
 
 class StudioFavoritesCounterBar(FloatLayout):
-    """Студийный LED-индикатор счётчика '7 | 28' в стиле консоли пагинации (без кнопок)."""
+    """Студийный LED-индикатор счётчика '7 | 28' с векторными винтами и рамкой ниши."""
 
     current_val = StringProperty("0")
     total_val = StringProperty("0")
@@ -451,6 +556,7 @@ class StudioFavoritesCounterBar(FloatLayout):
     led_color = ListProperty([0.18, 0.95, 0.38, 1.0])
 
     _panel_dark = None
+    _panel_green = None
     _panel_light = None
 
     def __init__(self, **kwargs):
@@ -461,13 +567,17 @@ class StudioFavoritesCounterBar(FloatLayout):
 
         if StudioFavoritesCounterBar._panel_dark is None:
             StudioFavoritesCounterBar._panel_dark = CoreImage(
-                io.BytesIO(base64.b64decode(pagination_assets.COUNTER_DARK_B64)), ext="png"
+                io.BytesIO(base64.b64decode(pagination_assets.COUNTER_DARK_B64)), ext="png", mipmap=True
+            ).texture
+            StudioFavoritesCounterBar._panel_green = CoreImage(
+                io.BytesIO(base64.b64decode(getattr(pagination_assets, "COUNTER_GREEN_B64", pagination_assets.COUNTER_DARK_B64))),
+                ext="png",
+                mipmap=True,
             ).texture
             StudioFavoritesCounterBar._panel_light = CoreImage(
-                io.BytesIO(base64.b64decode(pagination_assets.COUNTER_LIGHT_B64)), ext="png"
+                io.BytesIO(base64.b64decode(pagination_assets.COUNTER_LIGHT_B64)), ext="png", mipmap=True
             ).texture
 
-        # Разделённые цифры: левая | разделитель | правая
         self.left_label = Label(
             text="0",
             font_size=sp(14),
@@ -495,7 +605,6 @@ class StudioFavoritesCounterBar(FloatLayout):
             size_hint=(0.43, 1),
             pos_hint={"right": 0.96, "center_y": 0.5},
         )
-        # Текстовый режим (когда список пуст или ошибка соединения)
         self.status_label = Label(
             text="",
             font_size=sp(12),
@@ -529,14 +638,12 @@ class StudioFavoritesCounterBar(FloatLayout):
         self.is_error = False
         self.current_val = str(current_count)
         self.total_val = str(total_count)
-
         self.left_label.text = self.current_val
         self.right_label.text = self.total_val
         self.left_label.opacity = 1
         self.sep_label.opacity = 1
         self.right_label.opacity = 1
         self.status_label.opacity = 0
-
         digits = len(self.current_val) + len(self.total_val)
         self.width = dp(126) if digits <= 4 else dp(148)
         self._apply_colors()
@@ -566,7 +673,6 @@ class StudioFavoritesCounterBar(FloatLayout):
             r, g, b = 1.0, 0.28, 0.28
         else:
             r, g, b, _ = self.led_color
-
         bright = [min(1.0, r + 0.28), min(1.0, g + 0.28), min(1.0, b + 0.28), 1.0]
         self.left_label.color = bright
         self.right_label.color = bright
@@ -580,8 +686,14 @@ class StudioFavoritesCounterBar(FloatLayout):
         if self.width <= 4 or self.height <= 4 or self.opacity < 0.05:
             return
 
-        is_light = settings_manager.theme == "light"
-        panel_tex = self._panel_light if is_light else self._panel_dark
+        theme_id = settings_manager.theme
+        if theme_id == "light":
+            panel_tex = self._panel_light
+        elif theme_id == "green":
+            panel_tex = self._panel_green
+        else:
+            panel_tex = self._panel_dark
+
         if self.is_error:
             r, g, b = 1.0, 0.28, 0.28
         else:
@@ -597,17 +709,41 @@ class StudioFavoritesCounterBar(FloatLayout):
         with self.canvas.before:
             Color(1, 1, 1, 1)
             Rectangle(texture=panel_tex, pos=self.pos, size=self.size)
-
             Color(r, g, b, 0.12)
             Rectangle(pos=(gx, gy), size=(gw, gh))
 
         with self.canvas.after:
-            # Светящаяся неоновая рамка вокруг экрана
             Color(r, g, b, 0.55)
-            Line(rounded_rectangle=(gx, gy, gw, gh, gr), width=dp(1.1))
+            Line(rounded_rectangle=(gx, gy, gw, gh, gr, 48), width=dp(1.0))
 
-            # Тонкая вертикальная разделительная перегородка по центру экрана (в режиме цифр)
-            if self.status_label.opacity < 0.5:
-                cx = gx + gw * 0.5
+        if self.status_label.opacity < 0.5:
+            cx = gx + gw * 0.5
+            with self.canvas.after:
                 Color(r, g, b, 0.32)
                 Line(points=[cx, gy + dp(4), cx, gy + gh - dp(4)], width=dp(1.0))
+
+        # 4 круглых винта по углам счётчика
+        dx = self.width * (19.0 / 360.0)
+        dy = min(dp(6.5), self.height * 0.24)
+        r_sc = dp(2.3)
+        is_light = (theme_id == "light")
+
+        positions = [
+            (self.x + dx, self.y + self.height - dy),
+            (self.x + self.width - dx, self.y + self.height - dy),
+            (self.x + dx, self.y + dy),
+            (self.x + self.width - dx, self.y + dy),
+        ]
+
+        with self.canvas.after:
+            for sx, sy in positions:
+                Color(0.45, 0.48, 0.50, 0.85) if is_light else Color(0.03, 0.04, 0.05, 0.96)
+                Ellipse(pos=(sx - r_sc - dp(0.5), sy - r_sc - dp(0.5)), size=((r_sc + dp(0.5)) * 2, (r_sc + dp(0.5)) * 2))
+                Color(0.77, 0.80, 0.83, 1.0) if is_light else Color(0.36, 0.38, 0.41, 1.0)
+                Ellipse(pos=(sx - r_sc, sy - r_sc), size=(r_sc * 2, r_sc * 2))
+                Color(0.96, 0.97, 0.98, 0.78) if is_light else Color(0.60, 0.63, 0.67, 0.55)
+                Line(circle=(sx, sy, r_sc), width=dp(0.35))
+                arm = r_sc * 0.55
+                Color(0.34, 0.36, 0.39, 0.90) if is_light else Color(0.08, 0.09, 0.11, 0.94)
+                Line(points=[sx - arm, sy, sx + arm, sy], width=dp(0.5), cap="none")
+                Line(points=[sx, sy - arm, sx, sy + arm], width=dp(0.5), cap="none")
