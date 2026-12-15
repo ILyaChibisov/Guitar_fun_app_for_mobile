@@ -111,11 +111,13 @@ class StudioHardwareButton(ButtonBehavior, Widget):
         bw_src, bh_src = button_assets.BUTTON_SIZE
         aspect = bw_src / bh_src
 
-        btn_h = self.height * 0.98
-        btn_w = btn_h * aspect
-        if btn_w > self.width * 0.98:
-            btn_w = self.width * 0.98
-            btn_h = btn_w / aspect
+        # Адаптивное заполнение ячейки под Android и Windows без сплющивания
+        max_w = self.width * 0.96
+        max_h = self.height * 0.96
+        btn_h = max_h
+        btn_w = min(max_w, max(btn_h * aspect, self.width * 0.92))
+        if btn_w > max_w:
+            btn_w = max_w
 
         bx = round(self.center_x - btn_w * 0.5)
         by = round(self.center_y - btn_h * 0.5)

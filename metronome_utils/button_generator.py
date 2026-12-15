@@ -158,27 +158,26 @@ def generate_panel_png(light_theme=False):
 
 
 def generate_button_well_png(light_theme=False):
-    """Генерирует глухое тёмное гнездо под клавишу без просветов фона (4x SSAA)."""
-    OUT_W, OUT_H = 320, 240
+    """Генерирует глухое тёмное гнездо под клавишу в универсальных пропорциях 260x180 (4x SSAA)."""
+    OUT_W, OUT_H = 260, 180
     SS = 4
     W, H = OUT_W * SS, OUT_H * SS
 
-    pad_x, pad_y = 22 * SS, 18 * SS
+    pad_x, pad_y = 10 * SS, 8 * SS
     x1, y1 = pad_x, pad_y
     x2, y2 = W - pad_x, H - pad_y
-    radius = 34 * SS
+    radius = 28 * SS
 
     well_rgb = (155, 162, 168) if light_theme else (10, 12, 15)
-    canvas = Image.new("RGBA", (W, H), (*well_rgb, 0))
     well = Image.new("RGBA", (W, H), (*well_rgb, 255))
 
-    sh = Image.new("RGBA", (W, H), (0, 0, 0, 110 if light_theme else 240))
+    sh = Image.new("RGBA", (W, H), (0, 0, 0, 115 if light_theme else 240))
     ImageDraw.Draw(sh).rounded_rectangle(
-        [x1 + 5 * SS, y1 + 7 * SS, x2 - 5 * SS, y2 + 5 * SS],
-        radius=radius,
+        [x1 + 4 * SS, y1 + 4 * SS, x2 - 4 * SS, y2 - 4 * SS],
+        radius=radius - 4 * SS,
         fill=(0, 0, 0, 0),
     )
-    well.alpha_composite(sh.filter(ImageFilter.GaussianBlur(radius=5 * SS)))
+    well.alpha_composite(sh.filter(ImageFilter.GaussianBlur(radius=4 * SS)))
 
     mask = Image.new("L", (W, H), 0)
     ImageDraw.Draw(mask).rounded_rectangle([x1, y1, x2, y2], radius=radius, fill=255)
@@ -187,98 +186,99 @@ def generate_button_well_png(light_theme=False):
 
 
 def generate_keycap_png(pressed=False, light_theme=False):
-    """Генерирует монолитную клавишу на плотной подложке шахты (идеально гладкий край, 4x SSAA)."""
-    OUT_W, OUT_H = 320, 240
+    """Генерирует объёмную клавишу 260x180 с равномерной рамкой под Android и Windows (4x SSAA)."""
+    OUT_W, OUT_H = 260, 180
     SS = 4
     W, H = OUT_W * SS, OUT_H * SS
 
-    # Внешний контур шахты (совпадает с well)
-    wx1, wy1 = 22 * SS, 18 * SS
-    wx2, wy2 = W - 22 * SS, H - 18 * SS
-    w_radius = 34 * SS
+    wx1, wy1 = 10 * SS, 8 * SS
+    wx2, wy2 = W - 10 * SS, H - 8 * SS
+    w_radius = 28 * SS
 
-    # Контур самой клавиши внутри шахты
-    inset_x = (33 if pressed else 30) * SS
-    inset_y = (29 if pressed else 24) * SS
-    offset_y = (3 if pressed else -1) * SS
+    border_w = (9 if pressed else 7) * SS
+    offset_y = (2 if pressed else 0) * SS
 
-    kx1, ky1 = inset_x, inset_y + offset_y
-    kx2, ky2 = W - inset_x, H - inset_y + offset_y
-    radius = 25 * SS
+    kx1 = wx1 + border_w
+    ky1 = wy1 + border_w + offset_y
+    kx2 = wx2 - border_w
+    ky2 = wy2 - border_w + offset_y
+    radius = max(10 * SS, w_radius - border_w)
 
     well_rgb = (155, 162, 168) if light_theme else (10, 12, 15)
-    # 1. Плотная непрозрачная подложка гнезда исключает любые зелёные просветы по краям клавиши
     base = Image.new("RGBA", (W, H), (*well_rgb, 255))
 
-    # 2. Тело клавиши с металлическим градиентом
-    body = Image.new("RGBA", (W, H), (0, 0, 0, 255))
+    well_shade = Image.new("RGBA", (W, H), (0, 0, 0, 105 if light_theme else 230))
+    ImageDraw.Draw(well_shade).rounded_rectangle(
+        [wx1 + 3 * SS, wy1 + 3 * SS, wx2 - 3 * SS, wy2 - 3 * SS],
+        radius=w_radius - 3 * SS,
+        fill=(0, 0, 0, 0),
+    )
+    base.alpha_composite(well_shade.filter(ImageFilter.GaussianBlur(radius=3 * SS)))
+
+    body = Image.new("RGBA", (W, H), (*well_rgb, 255))
     b_draw = ImageDraw.Draw(body)
-    for y in range(W):
-        pass
     for y in range(ky1, ky2 + 1):
         t = (y - ky1) / max(1, (ky2 - ky1))
         if light_theme:
-            v = int((202 - 24 * t) if pressed else (238 - 40 * t))
+            v = int((202 - 24 * t) if pressed else (242 - 42 * t))
             col = (v, v + 2, v + 4, 255)
         else:
             if pressed:
-                v = int(60 - 22 * t)
+                v = int(62 - 24 * t)
             else:
                 if t < 0.14:
                     k = t / 0.14
-                    v = int(146 - 44 * k)
+                    v = int(172 - 58 * k)
                 elif t < 0.85:
                     k = (t - 0.14) / 0.71
-                    v = int(102 - 62 * k)
+                    v = int(114 - 70 * k)
                 else:
                     k = (t - 0.85) / 0.15
-                    v = int(40 - 16 * k)
+                    v = int(44 - 18 * k)
             col = (v, v + 2, v + 5, 255)
         b_draw.line([(kx1, y), (kx2, y)], fill=col)
 
     body = _add_brushed_metal_grain(body, kx1, ky1, kx2, ky2, strength=3)
 
-    # Мягкое боковое закругление (цилиндрическая тень по краям клавиши)
     cx = W * 0.5
     half_w = (kx2 - kx1) * 0.5
     side_shade = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     ss_draw = ImageDraw.Draw(side_shade)
     for x in range(kx1, kx2 + 1):
         nx = abs((x - cx) / max(1.0, half_w))
-        if nx > 0.70:
-            a = int((48 if light_theme else 90) * ((nx - 0.70) / 0.30))
+        if nx > 0.72:
+            a = int((55 if light_theme else 115) * ((nx - 0.72) / 0.28))
             ss_draw.line([(x, ky1), (x, ky2)], fill=(0, 0, 0, a))
     body.alpha_composite(side_shade)
 
-    # Аккуратная внутренняя фаска строго внутри контура клавиши
-    bv_draw = ImageDraw.Draw(body)
-    edge_col = (255, 255, 255, 150) if light_theme else (150, 158, 168, 45 if pressed else 75)
-    bv_draw.rounded_rectangle(
-        [kx1 + SS, ky1 + SS, kx2 - SS, ky2 - SS],
-        radius=radius - SS,
-        outline=edge_col,
+    top_hl = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    th_draw = ImageDraw.Draw(top_hl)
+    th_draw.rounded_rectangle(
+        [kx1 + 2 * SS, ky1 + SS, kx2 - 2 * SS, ky1 + 10 * SS],
+        radius=radius - 2 * SS,
+        outline=(255, 255, 255, 130 if light_theme else (45 if pressed else 85)),
         width=SS,
     )
+    body.alpha_composite(top_hl.filter(ImageFilter.GaussianBlur(radius=SS)))
 
     key_mask = Image.new("L", (W, H), 0)
     ImageDraw.Draw(key_mask).rounded_rectangle([kx1, ky1, kx2, ky2], radius=radius, fill=255)
     base.paste(body, (0, 0), key_mask)
 
-    # 3. Утопленный паз световода внутри клавиши
-    rim_pad = 12 * SS
+    # Равномерный отступ рамки от края клавиши до световода (11px со всех 4 сторон)
+    rim_pad = 11 * SS
     rx1, ry1 = kx1 + rim_pad, ky1 + rim_pad
     rx2, ry2 = kx2 - rim_pad, ky2 - rim_pad
-    rim_r = max(8 * SS, radius - rim_pad)
+    rim_r = max(6 * SS, radius - rim_pad)
 
     draw = ImageDraw.Draw(base)
     draw.rounded_rectangle(
         [rx1, ry1, rx2, ry2],
         radius=rim_r,
         outline=(90, 96, 102, 185) if light_theme else (12, 14, 18, 225),
-        width=5 * SS,
+        width=4 * SS,
     )
 
-    # 4. Обрезаем всю конструкцию по единому гладкому контуру гнезда
     outer_mask = Image.new("L", (W, H), 0)
     ImageDraw.Draw(outer_mask).rounded_rectangle([wx1, wy1, wx2, wy2], radius=w_radius, fill=255)
     base.putalpha(outer_mask)
@@ -294,6 +294,7 @@ def generate_keycap_png(pressed=False, light_theme=False):
         "center_y_norm": round(1.0 - (((ky1 + ky2) * 0.5) / SS) / OUT_H, 4),
     }
     return base.resize((OUT_W, OUT_H), Image.Resampling.LANCZOS), meta
+
 
 
 
