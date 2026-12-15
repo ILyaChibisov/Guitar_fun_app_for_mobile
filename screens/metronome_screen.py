@@ -648,6 +648,14 @@ class MetronomeMenu(MDBoxLayout):
         if hasattr(self, "_rim_rect") and self._rim_rect:
             self._rim_rect.pos = self.pos
             self._rim_rect.size = self.size
+
+        if self.width > dp(40):
+            # Точное совпадение с внутренними границами ниши текстуры 960x180 (54px с каждого края)
+            side_pad = self.width * (54.0 / 960.0)
+            gap = dp(4)
+            self.spacing = gap
+            self.padding = [side_pad + gap * 0.5, dp(7), side_pad + gap * 0.5, dp(7)]
+
         if hasattr(self, "_screws_group"):
             _draw_rack_screws(self._screws_group, self.x, self.y, self.width, self.height, settings_manager.theme)
 
