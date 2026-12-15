@@ -2335,23 +2335,12 @@ class BaseChordsScreen(BaseScreen):
         if not self.search_status_label:
             return
         theme_id = settings_manager.theme
+        self.search_status_label.text_color = ChordsColors.get_hint_color(theme_id)
         if status == 'found':
-            self.search_status_label.text = get_text('search_found', "Мы нашли ваш аккорд")
-            if theme_id == 'dark':
-                self.search_status_label.text_color = [1.0, 0.5, 0.0, 1]
-            elif theme_id == 'light':
-                self.search_status_label.text_color = [0.1, 0.55, 0.3, 1]
-            else:
-                self.search_status_label.text_color = [0.35, 0.75, 0.45, 1]
+            self.search_status_label.text = get_text('search_found', "Аккорд найден")
             self.search_status_label.opacity = 1
         elif status == 'not_found':
-            self.search_status_label.text = get_text('search_not_found', "По вашему запросу ничего не нашлось")
-            if theme_id == 'dark':
-                self.search_status_label.text_color = [1.0, 0.5, 0.0, 1]
-            elif theme_id == 'light':
-                self.search_status_label.text_color = [0.1, 0.55, 0.3, 1]
-            else:
-                self.search_status_label.text_color = [0.85, 0.45, 0.45, 1]
+            self.search_status_label.text = get_text('search_not_found', "Аккорд не найден")
             self.search_status_label.opacity = 1
         else:
             self.search_status_label.text = ""

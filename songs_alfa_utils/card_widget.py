@@ -5,7 +5,7 @@ import io
 from kivy.animation import Animation
 from kivy.clock import Clock
 from kivy.core.image import Image as CoreImage
-from kivy.graphics import Color, Line, PushMatrix, PopMatrix, Rectangle, Rotate, Scale
+from kivy.graphics import Color, InstructionGroup, Line, PushMatrix, PopMatrix, Rectangle, Rotate, Scale
 from kivy.metrics import dp, sp
 from kivy.properties import ListProperty, NumericProperty, StringProperty
 from kivy.uix.floatlayout import FloatLayout
@@ -19,6 +19,7 @@ from favorites_utils.pagination_widget import (
     StudioPaginationBar as SongsStudioPaginationBar,
     StudioFavoritesCounterBar as SongsStudioCounterBar,
 )
+from songs_alfa_utils.menu_widget import draw_songs_bay_rim, draw_songs_screws
 from state.settings_state import settings_state as settings_manager
 
 try:
@@ -48,7 +49,7 @@ class _MetallicSpriteIcon(Widget):
 
         if sprite_kind not in _MetallicSpriteIcon._sprite_cache:
             def _load(b64_str):
-                return CoreImage(io.BytesIO(base64.b64decode(b64_str)), ext="png").texture
+                return CoreImage(io.BytesIO(base64.b64decode(b64_str)), ext="png", mipmap=True).texture
 
             if sprite_kind == "vinyl":
                 _MetallicSpriteIcon._sprite_cache["vinyl"] = (
@@ -77,7 +78,7 @@ class _MetallicSpriteIcon(Widget):
         if self.width <= 2 or self.height <= 2:
             return
 
-        textures = self._sprite_cache.get(self.sprite_kind)
+        textures = _MetallicSpriteIcon._sprite_cache.get(self.sprite_kind)
         if not textures:
             return
 
@@ -148,10 +149,10 @@ class SongsCountLedBox(FloatLayout):
 
         if SongsCountLedBox._disp_dark is None:
             SongsCountLedBox._disp_dark = CoreImage(
-                io.BytesIO(base64.b64decode(pagination_assets.DISP_DARK_B64)), ext="png"
+                io.BytesIO(base64.b64decode(pagination_assets.DISP_DARK_B64)), ext="png", mipmap=True
             ).texture
             SongsCountLedBox._disp_light = CoreImage(
-                io.BytesIO(base64.b64decode(pagination_assets.DISP_LIGHT_B64)), ext="png"
+                io.BytesIO(base64.b64decode(pagination_assets.DISP_LIGHT_B64)), ext="png", mipmap=True
             ).texture
 
         self.glow_label = Label(
@@ -232,11 +233,11 @@ class SongsCountLedBox(FloatLayout):
             Rectangle(pos=(gx, gy), size=(gw, gh))
 
             Color(r, g, b, 0.55)
-            Line(rounded_rectangle=(gx, gy, gw, gh, gr), width=dp(1.0))
+            Line(rounded_rectangle=(gx, gy, gw, gh, gr, 48), width=dp(1.0))
 
 
 class _BaseStudioRackCard(FloatLayout):
-    """Общая логика металлической рэковой карточки с винтами, подсветкой и long-press."""
+    """Общая логика металлической рэковой карточки с векторными винтами, плавными рамками и long-press."""
 
     TAP_THRESHOLD = dp(15)
     LONG_PRESS_TIME = 0.5
@@ -251,6 +252,12 @@ class _BaseStudioRackCard(FloatLayout):
         self._touch_down_pos = None
         self._long_press_event = None
         self._long_press_triggered = False
+
+        self._rim_group = InstructionGroup()
+        self.canvas.after.add(self._rim_group)
+
+        self._screws_group = InstructionGroup()
+        self.canvas.after.add(self._screws_group)
 
     @staticmethod
     def _get_theme_palette(theme_id):
@@ -282,11 +289,13 @@ class _BaseStudioRackCard(FloatLayout):
             self.content.do_layout()
 
         self.canvas.before.clear()
-        self.canvas.after.clear()
-        if self.width <= 4 or self.height <= 4:
+        self._rim_group.clear()
+        self._screws_group.clear()
+
+        if self.width <= 4 or self.height <= 4 or self.opacity < 0.05:
             return
 
-        is_light = settings_manager.theme == "light"
+        theme_id = settings_manager.theme
         cx, cy = self.center
         sc = float(self.card_scale)
         w = self.width * sc
@@ -302,25 +311,24 @@ class _BaseStudioRackCard(FloatLayout):
         rim_y = y + ry_n * h
         rim_w = rw_n * w
         rim_h = rh_n * h
-        rim_r = meta["rim_radius_norm"] * h
+        rim_r = dp(8)
 
         with self.canvas.before:
             Color(1, 1, 1, 1)
             Rectangle(texture=panel_tex, pos=(x, y), size=(w, h))
-
             if pg > 0.01:
                 Color(r, g, b, 0.14 * pg)
                 Rectangle(pos=(rim_x, rim_y), size=(rim_w, rim_h))
 
-        with self.canvas.after:
-            if pg > 0.01:
-                Color(r, g, b, 0.35 * pg)
-                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r), width=dp(2.4))
-                Color(min(1.0, r + 0.18), min(1.0, g + 0.18), min(1.0, b + 0.18), 0.95 * pg)
-                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r), width=dp(1.2))
-            else:
-                Color(r, g, b, 0.24 if is_light else 0.18)
-                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r), width=dp(1.0))
+        if pg > 0.01:
+            self._rim_group.add(Color(r, g, b, 0.35 * pg))
+            self._rim_group.add(Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 64), width=dp(2.2)))
+            self._rim_group.add(Color(min(1.0, r + 0.18), min(1.0, g + 0.18), min(1.0, b + 0.18), 0.95 * pg))
+            self._rim_group.add(Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 64), width=dp(1.1)))
+        else:
+            draw_songs_bay_rim(self._rim_group, [(rim_x, rim_y, rim_w, rim_h, rim_r)], theme_id)
+
+        draw_songs_screws(self._screws_group, x, y, w, h, theme_id)
 
     def _animate_press_down(self):
         Animation.cancel_all(self, "press_glow", "card_scale")
@@ -352,6 +360,7 @@ class _BaseStudioRackCard(FloatLayout):
             return False
         if not self.collide_point(*touch.pos):
             return super().on_touch_down(touch)
+
         self._touch_down_pos = touch.pos
         self._long_press_triggered = False
         self._long_press_event = Clock.schedule_once(
@@ -368,6 +377,7 @@ class _BaseStudioRackCard(FloatLayout):
             return False
         if self._touch_down_pos is None:
             return False
+
         dx = touch.x - self._touch_down_pos[0]
         dy = touch.y - self._touch_down_pos[1]
         if (
@@ -388,15 +398,18 @@ class _BaseStudioRackCard(FloatLayout):
             return False
         if self._touch_down_pos is None:
             return False
+
         self._cancel_long_press()
         dx = touch.x - self._touch_down_pos[0]
         dy = touch.y - self._touch_down_pos[1]
         was_long = self._long_press_triggered
         self._touch_down_pos = None
         self._long_press_triggered = False
+
         if was_long:
             self._animate_press_release(trigger_callback=False)
             return True
+
         is_tap = abs(dx) < self.TAP_THRESHOLD and abs(dy) < self.TAP_THRESHOLD
         self._animate_press_release(trigger_callback=is_tap)
         return True
@@ -418,7 +431,6 @@ class StudioSongsArtistCard(_BaseStudioRackCard):
     """Компактная студийная карточка исполнителя с металлической пластинкой и LED-дисплеем числа песен."""
 
     CARD_HEIGHT = dp(48)
-
     _panel_dark_tex = None
     _panel_green_tex = None
     _panel_light_tex = None
@@ -428,19 +440,18 @@ class StudioSongsArtistCard(_BaseStudioRackCard):
         self.artist_name = artist_name
         self.songs_count = songs_count
         self.on_click_callback = on_click
-
         self.size_hint = (1, None)
         self.height = self.CARD_HEIGHT
 
         if StudioSongsArtistCard._panel_dark_tex is None:
             StudioSongsArtistCard._panel_dark_tex = CoreImage(
-                io.BytesIO(base64.b64decode(card_assets.ARTIST_CARD_DARK_B64)), ext="png"
+                io.BytesIO(base64.b64decode(card_assets.ARTIST_CARD_DARK_B64)), ext="png", mipmap=True
             ).texture
             StudioSongsArtistCard._panel_green_tex = CoreImage(
-                io.BytesIO(base64.b64decode(card_assets.ARTIST_CARD_GREEN_B64)), ext="png"
+                io.BytesIO(base64.b64decode(card_assets.ARTIST_CARD_GREEN_B64)), ext="png", mipmap=True
             ).texture
             StudioSongsArtistCard._panel_light_tex = CoreImage(
-                io.BytesIO(base64.b64decode(card_assets.ARTIST_CARD_LIGHT_B64)), ext="png"
+                io.BytesIO(base64.b64decode(card_assets.ARTIST_CARD_LIGHT_B64)), ext="png", mipmap=True
             ).texture
 
         self.content = MDBoxLayout(
@@ -448,13 +459,12 @@ class StudioSongsArtistCard(_BaseStudioRackCard):
             size_hint=(None, None),
             pos=self.pos,
             size=self.size,
-            padding=[dp(22), dp(4), dp(22), dp(4)],
+            padding=[dp(24), dp(4), dp(24), dp(4)],
             spacing=dp(8),
             md_bg_color=[0, 0, 0, 0],
         )
 
         self.icon = _MetallicSpriteIcon(sprite_kind="vinyl", width_dp=32, scale_ratio=0.82)
-
         self.artist_label = MDLabel(
             font_size=sp(15),
             theme_text_color="Custom",
@@ -465,7 +475,6 @@ class StudioSongsArtistCard(_BaseStudioRackCard):
             size_hint_x=1,
         )
         self.artist_label.bind(width=lambda inst, val: setattr(inst, "text_size", (val, inst.height)))
-
         self.count_box = SongsCountLedBox(base_height_dp=25)
         self.arrow = MDLabel(
             text="›",
@@ -489,6 +498,7 @@ class StudioSongsArtistCard(_BaseStudioRackCard):
         self.bind(
             pos=self._redraw_frame,
             size=self._redraw_frame,
+            opacity=self._redraw_frame,
             press_glow=self._redraw_frame,
             card_scale=self._redraw_frame,
             accent_color=self._redraw_frame,
@@ -527,10 +537,9 @@ class StudioSongsArtistCard(_BaseStudioRackCard):
 
 
 class StudioSongsSearchCard(_BaseStudioRackCard):
-    """Студийная карточка песни в результатах поиска (идентична избранному: dp(58), гитара, Артист/Песня)."""
+    """Студийная карточка песни в результатах поиска (dp(58), гитара, Артист/Песня)."""
 
     CARD_HEIGHT = dp(58)
-
     _panel_dark_tex = None
     _panel_green_tex = None
     _panel_light_tex = None
@@ -542,19 +551,18 @@ class StudioSongsSearchCard(_BaseStudioRackCard):
         self.song_id = song_id
         self.tabs_count = tabs_count
         self.on_click_callback = on_click
-
         self.size_hint = (1, None)
         self.height = self.CARD_HEIGHT
 
         if StudioSongsSearchCard._panel_dark_tex is None:
             StudioSongsSearchCard._panel_dark_tex = CoreImage(
-                io.BytesIO(base64.b64decode(card_assets.SONG_CARD_DARK_B64)), ext="png"
+                io.BytesIO(base64.b64decode(card_assets.SONG_CARD_DARK_B64)), ext="png", mipmap=True
             ).texture
             StudioSongsSearchCard._panel_green_tex = CoreImage(
-                io.BytesIO(base64.b64decode(card_assets.SONG_CARD_GREEN_B64)), ext="png"
+                io.BytesIO(base64.b64decode(card_assets.SONG_CARD_GREEN_B64)), ext="png", mipmap=True
             ).texture
             StudioSongsSearchCard._panel_light_tex = CoreImage(
-                io.BytesIO(base64.b64decode(card_assets.SONG_CARD_LIGHT_B64)), ext="png"
+                io.BytesIO(base64.b64decode(card_assets.SONG_CARD_LIGHT_B64)), ext="png", mipmap=True
             ).texture
 
         self.content = MDBoxLayout(
@@ -562,7 +570,7 @@ class StudioSongsSearchCard(_BaseStudioRackCard):
             size_hint=(None, None),
             pos=self.pos,
             size=self.size,
-            padding=[dp(22), dp(4), dp(22), dp(4)],
+            padding=[dp(24), dp(4), dp(24), dp(4)],
             spacing=dp(6),
             md_bg_color=[0, 0, 0, 0],
         )
@@ -578,7 +586,6 @@ class StudioSongsSearchCard(_BaseStudioRackCard):
             pos_hint={"center_y": 0.5},
             padding=[0, 0, 0, 0],
         )
-
         self.artist_label = MDLabel(
             font_size=sp(15),
             size_hint_y=None,
@@ -600,10 +607,8 @@ class StudioSongsSearchCard(_BaseStudioRackCard):
             shorten=True,
             shorten_from="right",
         )
-
         self.artist_label.bind(width=lambda inst, val: setattr(inst, "text_size", (val, inst.height)))
         self.title_label.bind(width=lambda inst, val: setattr(inst, "text_size", (val, inst.height)))
-
         text_layout.add_widget(self.artist_label)
         text_layout.add_widget(self.title_label)
 
@@ -631,6 +636,7 @@ class StudioSongsSearchCard(_BaseStudioRackCard):
         self.bind(
             pos=self._redraw_frame,
             size=self._redraw_frame,
+            opacity=self._redraw_frame,
             press_glow=self._redraw_frame,
             card_scale=self._redraw_frame,
             accent_color=self._redraw_frame,

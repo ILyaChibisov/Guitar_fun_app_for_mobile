@@ -42,14 +42,18 @@ def _draw_screw(draw, sx, sy, r=8, light_theme=False):
 
 
 def generate_rack_card_png(W=960, H=148, light_theme=False, green_theme=False):
-    """Генерирует студийную рэковую рамку карточки с 4 винтами."""
-    canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    """Генерирует 4x SSAA студийную рэковую рамку карточки (стойка 54px, без вшитых винтов)."""
+    SS = 4
+    SW, SH = W * SS, H * SS
 
-    x1, y1 = 2, 2
-    x2, y2 = W - 2, H - 2
-    radius = 24 if H <= 130 else 28
+    canvas = Image.new("RGBA", (SW, SH), (0, 0, 0, 0))
 
-    plate = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    pad = 6 * SS
+    x1, y1 = pad, pad
+    x2, y2 = SW - pad, SH - pad
+    radius = (24 if H <= 130 else 28) * SS
+
+    plate = Image.new("RGBA", (SW, SH), (0, 0, 0, 0))
     p_draw = ImageDraw.Draw(plate)
     for y in range(y1, y2 + 1):
         t = (y - y1) / max(1, (y2 - y1))
@@ -70,84 +74,82 @@ def generate_rack_card_png(W=960, H=148, light_theme=False, green_theme=False):
         p_draw.line([(x1, y), (x2, y)], fill=col)
 
     plate = _add_brushed_metal_grain(plate, x1, y1, x2, y2, strength=4)
-    mask = Image.new("L", (W, H), 0)
+    mask = Image.new("L", (SW, SH), 0)
     ImageDraw.Draw(mask).rounded_rectangle([x1, y1, x2, y2], radius=radius, fill=255)
     canvas.paste(plate, (0, 0), mask)
 
-    bevel = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    bevel = Image.new("RGBA", (SW, SH), (0, 0, 0, 0))
     bv_draw = ImageDraw.Draw(bevel)
     bv_draw.rounded_rectangle(
         [x1, y1, x2, y2],
         radius=radius,
         outline=(255, 255, 255, 200 if light_theme else 90),
-        width=2,
+        width=2 * SS,
     )
     bv_draw.rounded_rectangle(
-        [x1 + 2, y1 + 2, x2 - 2, y2 - 2],
-        radius=radius - 2,
+        [x1 + 2 * SS, y1 + 2 * SS, x2 - 2 * SS, y2 - 2 * SS],
+        radius=radius - 2 * SS,
         outline=(0, 0, 0, 55 if light_theme else 175),
-        width=2,
+        width=2 * SS,
     )
     canvas.paste(Image.alpha_composite(canvas, bevel), (0, 0), mask)
 
-    side_ear_w = 46
-    top_bot_h = 11 if H <= 130 else 13
-    bay_x1, bay_y1 = x1 + side_ear_w, y1 + top_bot_h
-    bay_x2, bay_y2 = x2 - side_ear_w, y2 - top_bot_h
-    bay_r = 17 if H <= 130 else 20
+    # Единая боковая стойка 54px (x1 + 48 = 54)
+    bay_x1 = x1 + 48 * SS
+    bay_x2 = x2 - 48 * SS
+    top_bot_h = (11 if H <= 130 else 13) * SS
+    bay_y1 = y1 + top_bot_h
+    bay_y2 = y2 - top_bot_h
+    bay_r = (17 if H <= 130 else 20) * SS
 
     draw = ImageDraw.Draw(canvas)
     draw.rounded_rectangle(
-        [bay_x1 - 2, bay_y1 - 1, bay_x2 + 2, bay_y2 + 2],
-        radius=bay_r + 2,
+        [bay_x1 - 2 * SS, bay_y1 - 2 * SS, bay_x2 + 2 * SS, bay_y2 + 2 * SS],
+        radius=bay_r + 2 * SS,
         outline=(255, 255, 255, 165 if light_theme else 48),
-        width=2,
+        width=2 * SS,
     )
 
-    bay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    b_draw = ImageDraw.Draw(bay)
     if light_theme:
         bay_fill = (196, 202, 208, 255)
         shadow_alpha = 110
     elif green_theme:
-        bay_fill = (25, 29, 32, 246)
-        shadow_alpha = 215
+        bay_fill = (20, 25, 27, 255)
+        shadow_alpha = 220
     else:
         bay_fill = (15, 18, 22, 255)
         shadow_alpha = 235
-    b_draw.rounded_rectangle([bay_x1, bay_y1, bay_x2, bay_y2], radius=bay_r, fill=bay_fill)
 
-    bay_sh = Image.new("RGBA", (W, H), (0, 0, 0, shadow_alpha))
+    bay = Image.new("RGBA", (SW, SH), bay_fill)
+    bay_sh = Image.new("RGBA", (SW, SH), (0, 0, 0, shadow_alpha))
     ImageDraw.Draw(bay_sh).rounded_rectangle(
-        [bay_x1 + 4, bay_y1 + 6, bay_x2 - 2, bay_y2 + 5], radius=bay_r, fill=(0, 0, 0, 0)
+        [bay_x1 + 4 * SS, bay_y1 + 6 * SS, bay_x2 - 2 * SS, bay_y2 + 5 * SS],
+        radius=bay_r,
+        fill=(0, 0, 0, 0),
     )
-    bay.alpha_composite(bay_sh.filter(ImageFilter.GaussianBlur(radius=5)))
+    bay.alpha_composite(bay_sh.filter(ImageFilter.GaussianBlur(radius=5 * SS)))
+    ImageDraw.Draw(bay).rounded_rectangle(
+        [bay_x1, bay_y1, bay_x2, bay_y2],
+        radius=bay_r,
+        outline=(115, 122, 128, 220) if light_theme else (6, 8, 10, 240),
+        width=2 * SS,
+    )
 
-    bay_mask = Image.new("L", (W, H), 0)
+    bay_mask = Image.new("L", (SW, SH), 0)
     ImageDraw.Draw(bay_mask).rounded_rectangle([bay_x1, bay_y1, bay_x2, bay_y2], radius=bay_r, fill=255)
     canvas.paste(bay, (0, 0), bay_mask)
 
-    screw_x = x1 + side_ear_w // 2
-    screw_y_off = 23 if H <= 130 else 27
-    screw_r = 7 if H <= 130 else 8
-    for sx, sy in [
-        (screw_x, y1 + screw_y_off),
-        (W - screw_x, y1 + screw_y_off),
-        (screw_x, y2 - screw_y_off),
-        (W - screw_x, y2 - screw_y_off),
-    ]:
-        _draw_screw(draw, sx, sy, r=screw_r, light_theme=light_theme)
-
     meta = {
         "rim_box_norm": [
-            round(bay_x1 / W, 4),
-            round(1.0 - bay_y2 / H, 4),
-            round((bay_x2 - bay_x1) / W, 4),
-            round((bay_y2 - bay_y1) / H, 4),
+            round((bay_x1 / SS) / W, 4),
+            round(1.0 - (bay_y2 / SS) / H, 4),
+            round(((bay_x2 - bay_x1) / SS) / W, 4),
+            round(((bay_y2 - bay_y1) / SS) / H, 4),
         ],
-        "rim_radius_norm": round(bay_r / H, 4),
+        "rim_radius_norm": round((bay_r / SS) / H, 4),
     }
-    return canvas, meta
+    return canvas.resize((W, H), Image.Resampling.LANCZOS), meta
+
 
 
 def _stylize_metallic_sprite(alpha_mask, light_theme=False):

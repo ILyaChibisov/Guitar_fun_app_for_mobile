@@ -6,7 +6,7 @@ from kivy.animation import Animation
 from kivy.clock import Clock
 from kivy.core.image import Image as CoreImage
 from kivy.core.text import Label as CoreLabel
-from kivy.graphics import Color, Line, Rectangle, RoundedRectangle
+from kivy.graphics import Color, Ellipse, InstructionGroup, Line, Rectangle, RoundedRectangle
 from kivy.metrics import dp, sp
 from kivy.properties import BooleanProperty, ListProperty, StringProperty
 from kivy.uix.anchorlayout import AnchorLayout
@@ -32,6 +32,62 @@ except ImportError:
     from data.songs_alfa import menu_assets
 
 
+def draw_songs_screws(canvas_group, x, y, w, h, theme_id="dark"):
+    """Рисует 4 идеально круглых студийных винта по углам панели (1-в-1 как в метрономе и тюнере)."""
+    canvas_group.clear()
+    if w <= dp(40) or h <= dp(18):
+        return
+
+    dx = w * (30.0 / 960.0)
+    dy = min(dp(12.5), h * 0.24)
+    r = dp(3.3)
+    is_light = (theme_id == "light")
+
+    positions = [
+        (x + dx, y + h - dy),
+        (x + w - dx, y + h - dy),
+        (x + dx, y + dy),
+        (x + w - dx, y + dy),
+    ]
+
+    for sx, sy in positions:
+        canvas_group.add(Color(0.45, 0.48, 0.50, 0.85) if is_light else Color(0.03, 0.04, 0.05, 0.96))
+        canvas_group.add(Ellipse(pos=(sx - r - dp(0.65), sy - r - dp(0.65)), size=((r + dp(0.65)) * 2, (r + dp(0.65)) * 2)))
+
+        canvas_group.add(Color(0.77, 0.80, 0.83, 1.0) if is_light else Color(0.36, 0.38, 0.41, 1.0))
+        canvas_group.add(Ellipse(pos=(sx - r, sy - r), size=(r * 2, r * 2)))
+
+        canvas_group.add(Color(0.96, 0.97, 0.98, 0.78) if is_light else Color(0.60, 0.63, 0.67, 0.55))
+        canvas_group.add(Line(circle=(sx, sy, r), width=dp(0.45)))
+
+        arm = r * 0.55
+        canvas_group.add(Color(0.34, 0.36, 0.39, 0.90) if is_light else Color(0.08, 0.09, 0.11, 0.94))
+        canvas_group.add(Line(points=[sx - arm, sy, sx + arm, sy], width=dp(0.6), cap="none"))
+        canvas_group.add(Line(points=[sx, sy - arm, sx, sy + arm], width=dp(0.6), cap="none"))
+
+
+def draw_songs_bay_rim(canvas_group, rects, theme_id="dark"):
+    """Рисует тонкую плавную векторную окантовку ниш с 64 сегментами (как в метрономе и тюнере)."""
+    canvas_group.clear()
+    if theme_id == "light":
+        col = (0.08, 0.58, 0.30, 0.58)
+        glow = (0.08, 0.58, 0.30, 0.10)
+    elif theme_id == "dark":
+        col = (1.0, 0.52, 0.05, 0.52)
+        glow = (1.0, 0.52, 0.05, 0.10)
+    else:
+        col = (0.18, 0.92, 0.40, 0.55)
+        glow = (0.18, 0.92, 0.40, 0.10)
+
+    for rx, ry, rw, rh, rr in rects:
+        if rw <= dp(8) or rh <= dp(8):
+            continue
+        canvas_group.add(Color(*glow))
+        canvas_group.add(Line(rounded_rectangle=(rx, ry, rw, rh, rr, 64), width=dp(1.5)))
+        canvas_group.add(Color(*col))
+        canvas_group.add(Line(rounded_rectangle=(rx, ry, rw, rh, rr, 64), width=dp(0.8)))
+
+
 class _HardwareTextures:
     @staticmethod
     def get_glow(theme_id):
@@ -43,22 +99,16 @@ class _HardwareTextures:
 
 
 def _draw_crisp_hardware_key(canvas, x, y, w, h, radius, is_light, pressed, r, g, b, lit_rim=True):
-    """Рисует идеально ровную симметричную аппаратную клавишу без искажений."""
+    """Рисует идеально ровную симметричную аппаратную клавишу без чёрной внешней рамки (48 сегментов)."""
     x, y, w, h = round(x), round(y), round(w), round(h)
     rad = min(radius, min(w, h) * 0.36)
 
     with canvas:
-        # 1. Посадочная шахта (колодец)
-        Color(0.02, 0.03, 0.04, 0.96) if not is_light else Color(0.56, 0.60, 0.58, 0.92)
-        RoundedRectangle(pos=(x, y), size=(w, h), radius=[rad])
-
-        # 2. Симметричная металлическая клавиша строго по центру колодца
-        inset = dp(1.5)
-        kx = x + inset
-        ky = y + (dp(1.0) if pressed else inset)
-        kw = max(dp(4), w - inset * 2)
-        kh = max(dp(4), h - inset * 2)
-        kr = max(dp(3), rad - inset)
+        kx = x + dp(1.0)
+        ky = y + (dp(0.5) if pressed else dp(1.0))
+        kw = max(dp(4), w - dp(2.0))
+        kh = max(dp(4), h - dp(2.0))
+        kr = max(dp(3), rad - dp(1.0))
 
         if is_light:
             base_v = 0.78 if pressed else 0.88
@@ -66,30 +116,28 @@ def _draw_crisp_hardware_key(canvas, x, y, w, h, radius, is_light, pressed, r, g
         else:
             base_v = 0.16 if pressed else 0.22
             Color(base_v, base_v + 0.015, base_v + 0.025, 1.0)
-        RoundedRectangle(pos=(kx, ky), size=(kw, kh), radius=[kr])
+        RoundedRectangle(pos=(kx, ky), size=(kw, kh), radius=[kr], segments=48)
 
-        # 3. Верхний металлический блик
         if not pressed:
             Color(1.0, 1.0, 1.0, 0.28 if is_light else 0.09)
             RoundedRectangle(
                 pos=(kx + dp(1), ky + kh * 0.50),
                 size=(kw - dp(2), kh * 0.46),
                 radius=[kr, kr, dp(2), dp(2)],
+                segments=32,
             )
 
-        # 4. Контурная фаска / световод строго по краю клавиши
         if pressed:
             Color(r, g, b, 0.34)
-            Line(rounded_rectangle=(kx, ky, kw, kh, kr), width=dp(2.0))
+            Line(rounded_rectangle=(kx, ky, kw, kh, kr, 48), width=dp(2.0))
             Color(min(1.0, r + 0.2), min(1.0, g + 0.2), min(1.0, b + 0.2), 0.98)
-            Line(rounded_rectangle=(kx, ky, kw, kh, kr), width=dp(1.1))
+            Line(rounded_rectangle=(kx, ky, kw, kh, kr, 48), width=dp(1.1))
         elif lit_rim:
             Color(r, g, b, 0.36 if is_light else 0.30)
-            Line(rounded_rectangle=(kx, ky, kw, kh, kr), width=dp(1.0))
+            Line(rounded_rectangle=(kx, ky, kw, kh, kr, 48), width=dp(1.0))
         else:
-            # Спокойная металлическая фаска без цветной подсветки
             Color(0.35, 0.40, 0.38, 0.45) if is_light else Color(0.55, 0.60, 0.65, 0.28)
-            Line(rounded_rectangle=(kx, ky, kw, kh, kr), width=dp(1.0))
+            Line(rounded_rectangle=(kx, ky, kw, kh, kr, 48), width=dp(1.0))
 
     return kx, ky, kw, kh
 
@@ -224,8 +272,6 @@ class StudioLetterKey(ButtonBehavior, Widget):
         bh = round(self.height - dp(1.0))
 
         if self.is_pressed or self.is_selected:
-            # При нажатии (is_pressed=True) горит неоновый контур вокруг клавиши;
-            # когда буква просто выбрана (is_selected=True), остаётся аккуратная клавиша без светящейся рамки
             kx, ky, kw, kh = _draw_crisp_hardware_key(
                 self.canvas,
                 bx,
@@ -275,7 +321,6 @@ class StudioFlagBadge(MDBoxLayout):
 
         tex = rus_tex if flag_type == "ru" else (eng_tex if flag_type == "en" else None)
         anchor = AnchorLayout(anchor_x="center", anchor_y="center", size_hint=(1, 1))
-
         if tex:
             anchor.add_widget(
                 Image(texture=tex, size_hint=(None, None), size=(dp(20), dp(20)), allow_stretch=True, keep_ratio=True)
@@ -343,8 +388,8 @@ class StudioAlphabetRow(MDBoxLayout):
             padding=[dp(2), 0, dp(2), 0],
         )
         self.container.bind(minimum_width=self.container.setter("width"))
-        self.scroll_view.add_widget(self.container)
 
+        self.scroll_view.add_widget(self.container)
         self.add_widget(self.left_arrow)
         self.add_widget(self.scroll_view)
         self.add_widget(self.right_arrow)
@@ -356,9 +401,9 @@ class StudioAlphabetRow(MDBoxLayout):
     def _populate_items(self, force=False):
         if not force and self._built_language == self.current_language and self.buttons:
             return
-
         self.container.clear_widgets()
         self.buttons = []
+
         user_lang = settings_manager.language
         if user_lang == "ru":
             groups = [
@@ -371,6 +416,7 @@ class StudioAlphabetRow(MDBoxLayout):
                 ("en", self.EN_LETTERS, True),
                 ("symbols", self.DIGITS_LETTERS, False),
             ]
+
         total_width = dp(6)
         for group_type, letters, show_flag in groups:
             if show_flag:
@@ -384,6 +430,7 @@ class StudioAlphabetRow(MDBoxLayout):
                 self.buttons.append(btn)
                 self.container.add_widget(btn)
                 total_width += btn.width + dp(2)
+
         self.container.width = total_width + dp(6)
         self._built_language = self.current_language
 
@@ -492,7 +539,7 @@ class StudioFindButton(ButtonBehavior, Widget):
 
 
 class StudioSongsHeaderBlock(FloatLayout):
-    """Единый двухъярусный рэковый блок экрана песен: верх — алфавит, низ — поиск."""
+    """Единый двухъярусный рэковый блок экрана песен с векторными рамками ниш и 4 винтами."""
 
     _bg_dark_tex = None
     _bg_green_tex = None
@@ -517,13 +564,13 @@ class StudioSongsHeaderBlock(FloatLayout):
 
         if StudioSongsHeaderBlock._bg_dark_tex is None:
             StudioSongsHeaderBlock._bg_dark_tex = CoreImage(
-                io.BytesIO(base64.b64decode(menu_assets.HEADER_DARK_B64)), ext="png"
+                io.BytesIO(base64.b64decode(menu_assets.HEADER_DARK_B64)), ext="png", mipmap=True
             ).texture
             StudioSongsHeaderBlock._bg_green_tex = CoreImage(
-                io.BytesIO(base64.b64decode(menu_assets.HEADER_GREEN_B64)), ext="png"
+                io.BytesIO(base64.b64decode(menu_assets.HEADER_GREEN_B64)), ext="png", mipmap=True
             ).texture
             StudioSongsHeaderBlock._bg_light_tex = CoreImage(
-                io.BytesIO(base64.b64decode(menu_assets.HEADER_LIGHT_B64)), ext="png"
+                io.BytesIO(base64.b64decode(menu_assets.HEADER_LIGHT_B64)), ext="png", mipmap=True
             ).texture
 
         with self.canvas.before:
@@ -534,7 +581,12 @@ class StudioSongsHeaderBlock(FloatLayout):
                 size=self.size,
             )
 
-        # Верхний ярус: алфавит
+        self._rim_group = InstructionGroup()
+        self.canvas.after.add(self._rim_group)
+
+        self._screws_group = InstructionGroup()
+        self.canvas.after.add(self._screws_group)
+
         self.alphabet_row = StudioAlphabetRow(
             on_letter_press=on_letter_press,
             current_language=current_language,
@@ -543,7 +595,6 @@ class StudioSongsHeaderBlock(FloatLayout):
         )
         self.add_widget(self.alphabet_row)
 
-        # Нижний ярус: симметричные поля вокруг компактной кнопки «Найти»
         self.search_box = MDBoxLayout(
             orientation="horizontal",
             size_hint=(None, None),
@@ -608,24 +659,30 @@ class StudioSongsHeaderBlock(FloatLayout):
         self._bg_rect.pos = self.pos
         self._bg_rect.size = self.size
 
-        # Обе ниши строго одинаковы: x = 42..918 (ширина 876), высота = 74/206
-        bay_x = self.x + self.width * (42.0 / 960.0)
-        bay_w = self.width * (876.0 / 960.0)
+        # Обе ниши строго одинаковы: стойки 54px (x = 54..906, ширина 852), высота = 74/206
+        bay_x = self.x + self.width * (54.0 / 960.0)
+        bay_w = self.width * (852.0 / 960.0)
         bay_h = self.height * (74.0 / 206.0)
 
-        # Верхняя ниша (алфавит): y = 110..184 (отступ сверху 22/206)
         top_y = self.y + self.height * (110.0 / 206.0)
         self.alphabet_row.pos = (bay_x, top_y)
         self.alphabet_row.size = (max(dp(40), bay_w), max(dp(20), bay_h))
 
-        # Нижняя ниша (поиск): y = 22..96 (отступ снизу 22/206)
         bot_y = self.y + self.height * (22.0 / 206.0)
         self.search_box.pos = (bay_x, bot_y)
         self.search_box.size = (max(dp(40), bay_w), max(dp(20), bay_h))
 
+        draw_songs_bay_rim(
+            self._rim_group,
+            [
+                (bay_x, top_y, bay_w, bay_h, dp(8)),
+                (bay_x, bot_y, bay_w, bay_h, dp(8)),
+            ],
+            settings_manager.theme,
+        )
+        draw_songs_screws(self._screws_group, self.x, self.y, self.width, self.height, settings_manager.theme)
         self._center_text_vertically()
 
-    # --- Совместимость с API songs_menu и search_bar ---
     def set_language(self, language):
         self.alphabet_row.set_language(language)
 
@@ -657,9 +714,9 @@ class StudioSongsHeaderBlock(FloatLayout):
             self.search_field.hint_text_color = [0.60, 0.74, 0.66, 0.72]
             self.search_field.cursor_color = [0.18, 0.88, 0.28, 1]
             self.clear_btn.icon_color = [0.35, 0.88, 0.48, 0.9]
-
         self.alphabet_row.update_theme_colors()
         self.search_btn.update_theme_colors()
+        self._sync_layout()
 
     def _on_text_change(self, instance, text):
         self.current_query = text
