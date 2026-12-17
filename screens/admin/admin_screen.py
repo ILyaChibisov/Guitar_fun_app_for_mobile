@@ -49,6 +49,7 @@ class AdminScreen(MDScreen):
         ("statistics", "Статистика"),
         ("promocodes", "Промокоды"),
         ("feedback", "Обращения"),
+        ("paywall", "Тарифы"),
     ]
 
     def __init__(self, **kwargs):
@@ -201,6 +202,15 @@ class AdminScreen(MDScreen):
             else:
                 logger.error("Экран admin_promo не найден")
                 notify.error("Ошибка навигации")
+
+        elif action_id == "paywall":
+            if self.manager and self.manager.has_screen("admin_paywall"):
+                self.manager.current = "admin_paywall"
+            else:
+                logger.error("Экран admin_paywall не найден")
+                notify.error("Ошибка навигации")
+
+
 
     def refresh_theme_colors(self):
         self.current_theme = settings_state.theme

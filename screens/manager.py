@@ -44,6 +44,7 @@ SCREEN_SPECS = [
     ('paywall', 'screens.paywall_screen', 'PaywallScreen'),
     ('admin_stats', 'screens.admin.admin_stats_screen', 'AdminStatsScreen'),
     ('admin_feedback', 'screens.admin.admin_feedback_screen', 'AdminFeedbackScreen'),
+    ('admin_paywall', 'screens.admin.admin_paywall_screen', 'AdminPaywallScreen'),
 
     # 6. ЭКРАНЫ ПАРСЕРОВ
     ('amdm_parser', 'screens.parsers_screens.amdm_parser_screen', 'AMDMParserScreen'),

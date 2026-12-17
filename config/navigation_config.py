@@ -47,6 +47,7 @@ BACK_ROUTES = {
     'admin_promo': 'admin',
     'admin_stats': 'admin',
     'admin_feedback': 'admin',
+    'admin_paywall': 'admin',
     'amdm_parser': 'admin',
     'mytabs_parser': 'admin',
     'accord_pro_parser': 'admin',
