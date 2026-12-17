@@ -299,6 +299,8 @@ def generate_action_icon_png(action_id):
 
     if action_id == "statistics":
         img = _draw_square_tile_base(S, (22, 134, 72), (68, 224, 136))
+    elif action_id == "feedback":
+        img = _draw_square_tile_base(S, (22, 112, 196), (72, 182, 248))
     else:
         img = _draw_square_tile_base(S, (128, 42, 186), (214, 98, 255))
 
@@ -316,6 +318,13 @@ def generate_action_icon_png(action_id):
         d.line(pts, fill=ACC, width=18, joint="curve")
         for px, py in pts:
             d.ellipse([px - 22, py - 22, px + 22, py + 22], fill=ACC, outline=(22, 110, 62, 255), width=7)
+
+    elif action_id == "feedback":
+        d.rounded_rectangle([cx - 188, cy - 132, cx + 188, cy + 112], radius=38, fill=WHITE)
+        d.polygon([(cx - 110, cy + 106), (cx - 148, cy + 178), (cx - 46, cy + 106)], fill=WHITE)
+        for ox in (-74, 0, 74):
+            d.ellipse([cx + ox - 20, cy - 30, cx + ox + 20, cy + 10], fill=(22, 112, 196, 255))
+
     else:
         d.rounded_rectangle([cx - 196, cy - 126, cx + 196, cy + 126], radius=38, fill=WHITE)
         d.ellipse([cx - 230, cy - 40, cx - 160, cy + 40], fill=(155, 58, 210, 255))
@@ -346,7 +355,7 @@ def save_admin_assets():
         "chordie", "fivelad", "domhve", "akkordov",
     ]
     parsers_b64 = {pid: generate_parser_icon_png(pid) for pid in parser_ids}
-    actions_b64 = {aid: generate_action_icon_png(aid) for aid in ("statistics", "promocodes")}
+    actions_b64 = {aid: generate_action_icon_png(aid) for aid in ("statistics", "promocodes", "feedback")}
 
     def to_b64(img):
         buf = io.BytesIO()

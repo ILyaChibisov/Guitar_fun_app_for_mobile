@@ -48,6 +48,7 @@ class AdminScreen(MDScreen):
     ACTIONS = [
         ("statistics", "Статистика"),
         ("promocodes", "Промокоды"),
+        ("feedback", "Обращения"),
     ]
 
     def __init__(self, **kwargs):
@@ -186,6 +187,14 @@ class AdminScreen(MDScreen):
                 self.manager.current = "admin_stats"
             else:
                 notify.info("Статистика будет доступна в следующей версии")
+
+        elif action_id == "feedback":
+            if self.manager and self.manager.has_screen("admin_feedback"):
+                self.manager.current = "admin_feedback"
+            else:
+                logger.error("Экран admin_feedback не найден")
+                notify.error("Ошибка навигации")
+
         elif action_id == "promocodes":
             if self.manager and self.manager.has_screen("admin_promo"):
                 self.manager.current = "admin_promo"
