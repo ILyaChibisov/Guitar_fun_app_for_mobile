@@ -5,7 +5,7 @@ import io
 from kivy.animation import Animation
 from kivy.clock import Clock
 from kivy.core.image import Image as CoreImage
-from kivy.graphics import Color, Line, PushMatrix, PopMatrix, Rectangle, Rotate, Scale
+from kivy.graphics import Color, InstructionGroup, Line, PushMatrix, PopMatrix, Rectangle, Rotate, Scale
 from kivy.metrics import dp, sp
 from kivy.properties import ListProperty, NumericProperty, StringProperty
 from kivy.uix.floatlayout import FloatLayout
@@ -20,6 +20,7 @@ from favorites_utils.pagination_widget import (
     StudioPaginationBar as ArtistPaginationBar,
     StudioFavoritesCounterBar as ArtistCounterBar,
 )
+from songs_alfa_utils.menu_widget import draw_songs_bay_rim, draw_songs_screws
 from state.settings_state import settings_state as settings_manager
 
 
@@ -43,7 +44,7 @@ class ArtistMetallicGuitarIcon(Widget):
 
         if not ArtistMetallicGuitarIcon._textures_loaded:
             def _load(b64_str):
-                return CoreImage(io.BytesIO(base64.b64decode(b64_str)), ext="png").texture
+                return CoreImage(io.BytesIO(base64.b64decode(b64_str)), ext="png", mipmap=True).texture
 
             ArtistMetallicGuitarIcon._dark_tex = _load(card_assets.GUITAR_DARK_B64)
             ArtistMetallicGuitarIcon._light_tex = _load(card_assets.GUITAR_LIGHT_B64)
@@ -131,10 +132,10 @@ class ArtistTabsLedBox(FloatLayout):
 
         if ArtistTabsLedBox._disp_dark is None:
             ArtistTabsLedBox._disp_dark = CoreImage(
-                io.BytesIO(base64.b64decode(pagination_assets.DISP_DARK_B64)), ext="png"
+                io.BytesIO(base64.b64decode(pagination_assets.DISP_DARK_B64)), ext="png", mipmap=True
             ).texture
             ArtistTabsLedBox._disp_light = CoreImage(
-                io.BytesIO(base64.b64decode(pagination_assets.DISP_LIGHT_B64)), ext="png"
+                io.BytesIO(base64.b64decode(pagination_assets.DISP_LIGHT_B64)), ext="png", mipmap=True
             ).texture
 
         self.glow_label = Label(
@@ -211,11 +212,11 @@ class ArtistTabsLedBox(FloatLayout):
             Rectangle(pos=(gx, gy), size=(gw, gh))
 
             Color(r, g, b, 0.55)
-            Line(rounded_rectangle=(gx, gy, gw, gh, gr), width=dp(1.0))
+            Line(rounded_rectangle=(gx, gy, gw, gh, gr, 48), width=dp(1.0))
 
 
 class StudioArtistSongCard(FloatLayout):
-    """Студийная рэковая карточка песни исполнителя (сверху — артист, снизу — песня, как в избранном)."""
+    """Студийная рэковая карточка песни исполнителя с векторными винтами и тонкими рамками ниши."""
 
     CARD_HEIGHT = dp(58)
     TAP_THRESHOLD = dp(15)
@@ -247,20 +248,26 @@ class StudioArtistSongCard(FloatLayout):
 
         if StudioArtistSongCard._panel_dark_tex is None:
             StudioArtistSongCard._panel_dark_tex = CoreImage(
-                io.BytesIO(base64.b64decode(card_assets.CARD_DARK_B64)), ext="png"
+                io.BytesIO(base64.b64decode(card_assets.CARD_DARK_B64)), ext="png", mipmap=True
             ).texture
             StudioArtistSongCard._panel_green_tex = CoreImage(
-                io.BytesIO(base64.b64decode(card_assets.CARD_GREEN_B64)), ext="png"
+                io.BytesIO(base64.b64decode(card_assets.CARD_GREEN_B64)), ext="png", mipmap=True
             ).texture
             StudioArtistSongCard._panel_light_tex = CoreImage(
-                io.BytesIO(base64.b64decode(card_assets.CARD_LIGHT_B64)), ext="png"
+                io.BytesIO(base64.b64decode(card_assets.CARD_LIGHT_B64)), ext="png", mipmap=True
             ).texture
+
+        self._rim_group = InstructionGroup()
+        self.canvas.after.add(self._rim_group)
+
+        self._screws_group = InstructionGroup()
+        self.canvas.after.add(self._screws_group)
 
         content = MDBoxLayout(
             orientation="horizontal",
             size_hint=(1, 1),
             pos_hint={"x": 0, "y": 0},
-            padding=[dp(22), dp(4), dp(22), dp(4)],
+            padding=[dp(24), dp(4), dp(24), dp(4)],
             spacing=dp(6),
             md_bg_color=[0, 0, 0, 0],
         )
@@ -302,6 +309,7 @@ class StudioArtistSongCard(FloatLayout):
         self.title_label.bind(width=lambda inst, val: setattr(inst, "text_size", (val, inst.height)))
         text_layout.add_widget(self.artist_label)
         text_layout.add_widget(self.title_label)
+
         self.count_box = ArtistTabsLedBox()
         self.arrow = MDLabel(
             text="›",
@@ -312,20 +320,24 @@ class StudioArtistSongCard(FloatLayout):
             valign="middle",
             theme_text_color="Custom",
         )
+
         content.add_widget(self.icon)
         content.add_widget(text_layout)
         content.add_widget(self.count_box)
         content.add_widget(self.arrow)
         self.add_widget(content)
+
         self.artist_label.text = artist
         self.title_label.text = title
-        self.count_box.text = str(tabs_count) if tabs_count and tabs_count > 1 else ""
         has_tabs = bool(tabs_count and tabs_count > 1)
+        self.count_box.text = str(tabs_count) if has_tabs else ""
         self.count_box.opacity = 1.0 if has_tabs else 0.0
         self.count_box.width = dp(30) if has_tabs else 0
+
         self.bind(
             pos=self._redraw_frame,
             size=self._redraw_frame,
+            opacity=self._redraw_frame,
             press_glow=self._redraw_frame,
             card_scale=self._redraw_frame,
             accent_color=self._redraw_frame,
@@ -363,7 +375,6 @@ class StudioArtistSongCard(FloatLayout):
         self.on_click_callback = on_click
         self.artist_label.text = artist
         self.title_label.text = title
-        self.count_box.text = str(tabs_count) if tabs_count and tabs_count > 1 else ""
         has_tabs = bool(tabs_count and tabs_count > 1)
         self.count_box.text = str(tabs_count) if has_tabs else ""
         self.count_box.opacity = 1.0 if has_tabs else 0.0
@@ -382,13 +393,14 @@ class StudioArtistSongCard(FloatLayout):
 
     def _redraw_frame(self, *args):
         self.canvas.before.clear()
-        self.canvas.after.clear()
-        if self.width <= 4 or self.height <= 4:
+        self._rim_group.clear()
+        self._screws_group.clear()
+
+        if self.width <= 4 or self.height <= 4 or self.opacity < 0.05:
             return
 
         theme_id = settings_manager.theme
-        is_light = theme_id == "light"
-        if is_light:
+        if theme_id == "light":
             panel_tex = self._panel_light_tex
         elif theme_id == "green":
             panel_tex = self._panel_green_tex
@@ -410,7 +422,7 @@ class StudioArtistSongCard(FloatLayout):
         rim_y = y + ry_n * h
         rim_w = rw_n * w
         rim_h = rh_n * h
-        rim_r = meta["rim_radius_norm"] * h
+        rim_r = dp(8)
 
         with self.canvas.before:
             Color(1, 1, 1, 1)
@@ -419,15 +431,15 @@ class StudioArtistSongCard(FloatLayout):
                 Color(r, g, b, 0.14 * pg)
                 Rectangle(pos=(rim_x, rim_y), size=(rim_w, rim_h))
 
-        with self.canvas.after:
-            if pg > 0.01:
-                Color(r, g, b, 0.35 * pg)
-                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r), width=dp(2.4))
-                Color(min(1.0, r + 0.18), min(1.0, g + 0.18), min(1.0, b + 0.18), 0.95 * pg)
-                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r), width=dp(1.2))
-            else:
-                Color(r, g, b, 0.24 if is_light else 0.18)
-                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r), width=dp(1.0))
+        if pg > 0.01:
+            self._rim_group.add(Color(r, g, b, 0.35 * pg))
+            self._rim_group.add(Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 64), width=dp(2.2)))
+            self._rim_group.add(Color(min(1.0, r + 0.18), min(1.0, g + 0.18), min(1.0, b + 0.18), 0.95 * pg))
+            self._rim_group.add(Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 64), width=dp(1.1)))
+        else:
+            draw_songs_bay_rim(self._rim_group, [(rim_x, rim_y, rim_w, rim_h, rim_r)], theme_id)
+
+        draw_songs_screws(self._screws_group, x, y, w, h, theme_id)
 
     def _animate_press_down(self):
         Animation.cancel_all(self, "press_glow", "card_scale")
@@ -459,6 +471,7 @@ class StudioArtistSongCard(FloatLayout):
             return False
         if not self.collide_point(*touch.pos):
             return super().on_touch_down(touch)
+
         self._touch_down_pos = touch.pos
         self._long_press_triggered = False
         self._long_press_event = Clock.schedule_once(
@@ -475,6 +488,7 @@ class StudioArtistSongCard(FloatLayout):
             return False
         if self._touch_down_pos is None:
             return False
+
         dx = touch.x - self._touch_down_pos[0]
         dy = touch.y - self._touch_down_pos[1]
         if (
@@ -495,15 +509,18 @@ class StudioArtistSongCard(FloatLayout):
             return False
         if self._touch_down_pos is None:
             return False
+
         self._cancel_long_press()
         dx = touch.x - self._touch_down_pos[0]
         dy = touch.y - self._touch_down_pos[1]
         was_long = self._long_press_triggered
         self._touch_down_pos = None
         self._long_press_triggered = False
+
         if was_long:
             self._animate_press_release(trigger_callback=False)
             return True
+
         is_tap = abs(dx) < self.TAP_THRESHOLD and abs(dy) < self.TAP_THRESHOLD
         self._animate_press_release(trigger_callback=is_tap)
         return True
