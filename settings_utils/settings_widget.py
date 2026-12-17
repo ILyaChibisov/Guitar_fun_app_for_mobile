@@ -5,7 +5,7 @@ import io
 from kivy.clock import Clock
 from kivy.core.image import Image as CoreImage
 from kivy.core.text import Label as CoreLabel
-from kivy.graphics import Color, Line, Rectangle, RoundedRectangle
+from kivy.graphics import Color, InstructionGroup, Line, Rectangle, RoundedRectangle
 from kivy.metrics import dp, sp
 from kivy.properties import BooleanProperty, ListProperty, StringProperty
 from kivy.uix.anchorlayout import AnchorLayout
@@ -17,7 +17,12 @@ from kivymd.uix.boxlayout import MDBoxLayout
 from kivymd.uix.label import MDIcon, MDLabel
 
 from settings_utils.flag_widget import WavingFlagImage
-from songs_alfa_utils.menu_widget import AlfaArrowPad, _draw_crisp_hardware_key
+from songs_alfa_utils.menu_widget import (
+    AlfaArrowPad,
+    _draw_crisp_hardware_key,
+    draw_songs_bay_rim,
+    draw_songs_screws,
+)
 from state.settings_state import settings_state as settings_manager
 from localization.localization import get_text
 
@@ -59,7 +64,7 @@ def get_settings_palette(theme_id):
 
 
 class StudioSettingsConsole(MDBoxLayout):
-    """Единая студийная рэковая консоль экрана настроек с винтами и неоновой окантовкой."""
+    """Единая студийная рэковая консоль экрана настроек с векторными винтами и тонкой рамкой ниши."""
 
     _dark_tex = None
     _green_tex = None
@@ -69,18 +74,24 @@ class StudioSettingsConsole(MDBoxLayout):
         super().__init__(**kwargs)
         self.orientation = "vertical"
         self.size_hint = (1, None)
-        self.padding = [dp(24), dp(18), dp(24), dp(18)]
+        self.padding = [dp(26), dp(18), dp(26), dp(18)]
         self.spacing = dp(12)
+
+        self._rim_group = InstructionGroup()
+        self.canvas.after.add(self._rim_group)
+
+        self._screws_group = InstructionGroup()
+        self.canvas.after.add(self._screws_group)
 
         if StudioSettingsConsole._dark_tex is None:
             StudioSettingsConsole._dark_tex = CoreImage(
-                io.BytesIO(base64.b64decode(settings_assets.PANEL_DARK_B64)), ext="png"
+                io.BytesIO(base64.b64decode(settings_assets.PANEL_DARK_B64)), ext="png", mipmap=True
             ).texture
             StudioSettingsConsole._green_tex = CoreImage(
-                io.BytesIO(base64.b64decode(settings_assets.PANEL_GREEN_B64)), ext="png"
+                io.BytesIO(base64.b64decode(settings_assets.PANEL_GREEN_B64)), ext="png", mipmap=True
             ).texture
             StudioSettingsConsole._light_tex = CoreImage(
-                io.BytesIO(base64.b64decode(settings_assets.PANEL_LIGHT_B64)), ext="png"
+                io.BytesIO(base64.b64decode(settings_assets.PANEL_LIGHT_B64)), ext="png", mipmap=True
             ).texture
 
         self.bind(pos=self._redraw, size=self._redraw)
@@ -91,7 +102,9 @@ class StudioSettingsConsole(MDBoxLayout):
 
     def _redraw(self, *args):
         self.canvas.before.clear()
-        self.canvas.after.clear()
+        self._rim_group.clear()
+        self._screws_group.clear()
+
         if self.width <= 10 or self.height <= 10:
             return
 
@@ -106,6 +119,15 @@ class StudioSettingsConsole(MDBoxLayout):
         with self.canvas.before:
             Color(1, 1, 1, 1)
             Rectangle(texture=tex, pos=self.pos, size=self.size)
+
+        # Координаты внутренней ниши (960x1140: стойки по 54px, отступы сверху/снизу 34px)
+        bay_x = self.x + self.width * (54.0 / 960.0)
+        bay_w = self.width * (852.0 / 960.0)
+        bay_y = self.y + self.height * (34.0 / 1140.0)
+        bay_h = self.height * (1072.0 / 1140.0)
+
+        draw_songs_bay_rim(self._rim_group, [(bay_x, bay_y, bay_w, bay_h, dp(9))], theme_id)
+        draw_songs_screws(self._screws_group, self.x, self.y, self.width, self.height, theme_id)
 
 
 class StudioSectionDivider(Widget):
@@ -151,7 +173,7 @@ class StudioThemeTile(ButtonBehavior, Widget):
         if not StudioThemeTile._icon_textures:
             for tid, b64_str in settings_assets.THEME_ICONS_B64.items():
                 StudioThemeTile._icon_textures[tid] = CoreImage(
-                    io.BytesIO(base64.b64decode(b64_str)), ext="png"
+                    io.BytesIO(base64.b64decode(b64_str)), ext="png", mipmap=True
                 ).texture
 
         self.title_text = get_text(self.title_key, self.default_title)
@@ -293,7 +315,6 @@ class StudioThemeSection(MDBoxLayout):
             shorten=False,
             theme_text_color="Custom",
         )
-
         header_row.add_widget(self.icon_w)
         header_row.add_widget(self.title_w)
         header_row.add_widget(Widget(size_hint_x=1))
@@ -302,9 +323,9 @@ class StudioThemeSection(MDBoxLayout):
         row = MDBoxLayout(orientation="horizontal", size_hint=(1, 1), spacing=dp(8))
         self.tiles = []
         for tid, tkey, tdef in (
-                ("green", "theme_green", "Зелёная"),
-                ("light", "theme_light", "Светлая"),
-                ("dark", "theme_dark", "Тёмная"),
+            ("green", "theme_green", "Зелёная"),
+            ("light", "theme_light", "Светлая"),
+            ("dark", "theme_dark", "Тёмная"),
         ):
             tile = StudioThemeTile(
                 theme_id=tid,
@@ -315,6 +336,7 @@ class StudioThemeSection(MDBoxLayout):
             )
             row.add_widget(tile)
             self.tiles.append(tile)
+
         self.add_widget(row)
         self.update_visuals(current_theme)
 
@@ -346,6 +368,7 @@ class StudioAvatarSection(MDBoxLayout):
         self.load_tex_fn = load_tex_fn
         self.on_avatar_selected = on_avatar_selected
         self._programmatic = False
+
         self.orientation = "horizontal"
         self.size_hint = (1, None)
         self.height = dp(82)
@@ -354,6 +377,7 @@ class StudioAvatarSection(MDBoxLayout):
         left_col = AnchorLayout(anchor_x="center", anchor_y="center", size_hint=(0.44, 1))
         title_row = MDBoxLayout(orientation="horizontal", size_hint=(1, None), height=dp(24), spacing=dp(6))
         title_row.add_widget(Widget(size_hint_x=1))
+
         self.icon_w = MDIcon(
             icon="account-music-outline",
             font_size=sp(17),
@@ -386,21 +410,24 @@ class StudioAvatarSection(MDBoxLayout):
             padding=[dp(4), dp(4), dp(4), dp(4)],
             spacing=dp(2),
         )
+
         with self.well.canvas.before:
             self._well_bg = Color(0.06, 0.08, 0.09, 0.95)
-            self._well_rect = RoundedRectangle(pos=self.well.pos, size=self.well.size, radius=[dp(12)])
+            self._well_rect = RoundedRectangle(pos=self.well.pos, size=self.well.size, radius=[dp(10)], segments=48)
         with self.well.canvas.after:
             self._well_line_col = Color(0.3, 0.3, 0.3, 0.5)
             self._well_line = Line(
-                rounded_rectangle=(self.well.x, self.well.y, self.well.width, self.well.height, dp(12)),
-                width=dp(1.1),
+                rounded_rectangle=(self.well.x, self.well.y, self.well.width, self.well.height, dp(10), 64),
+                width=dp(0.9),
             )
         self.well.bind(pos=self._sync_well, size=self._sync_well)
 
         self.left_btn = AlfaArrowPad(direction="left", on_release=lambda: self._step(-1))
         self.left_btn.width = dp(30)
+
         self.carousel = Carousel(direction="right", loop=True, size_hint=(1, 1), anim_move_duration=0.20)
         self.carousel.bind(current_slide=self._on_slide_changed)
+
         self.right_btn = AlfaArrowPad(direction="right", on_release=lambda: self._step(1))
         self.right_btn.width = dp(30)
 
@@ -410,6 +437,7 @@ class StudioAvatarSection(MDBoxLayout):
         self.add_widget(self.well)
 
         self.slides = []
+        self.slide_images = []
         self._build_slides()
         self.set_current(current_avatar, animate=False)
         self.update_visuals(current_theme)
@@ -417,7 +445,7 @@ class StudioAvatarSection(MDBoxLayout):
     def _sync_well(self, *args):
         self._well_rect.pos = self.well.pos
         self._well_rect.size = self.well.size
-        self._well_line.rounded_rectangle = (self.well.x, self.well.y, self.well.width, self.well.height, dp(12))
+        self._well_line.rounded_rectangle = (self.well.x, self.well.y, self.well.width, self.well.height, dp(10), 64)
 
     def _build_slides(self):
         self.carousel.clear_widgets()
@@ -509,6 +537,7 @@ class StudioLanguageSection(MDBoxLayout):
         super().__init__(**kwargs)
         self.on_lang_selected = on_lang_selected
         self._programmatic = False
+
         self.orientation = "horizontal"
         self.size_hint = (1, None)
         self.height = dp(82)
@@ -517,6 +546,7 @@ class StudioLanguageSection(MDBoxLayout):
         left_col = AnchorLayout(anchor_x="center", anchor_y="center", size_hint=(0.44, 1))
         title_row = MDBoxLayout(orientation="horizontal", size_hint=(1, None), height=dp(24), spacing=dp(6))
         title_row.add_widget(Widget(size_hint_x=1))
+
         self.icon_w = MDIcon(
             icon="translate",
             font_size=sp(17),
@@ -549,21 +579,24 @@ class StudioLanguageSection(MDBoxLayout):
             padding=[dp(4), dp(4), dp(4), dp(4)],
             spacing=dp(2),
         )
+
         with self.well.canvas.before:
             self._well_bg = Color(0.06, 0.08, 0.09, 0.95)
-            self._well_rect = RoundedRectangle(pos=self.well.pos, size=self.well.size, radius=[dp(12)])
+            self._well_rect = RoundedRectangle(pos=self.well.pos, size=self.well.size, radius=[dp(10)], segments=48)
         with self.well.canvas.after:
             self._well_line_col = Color(0.3, 0.3, 0.3, 0.5)
             self._well_line = Line(
-                rounded_rectangle=(self.well.x, self.well.y, self.well.width, self.well.height, dp(12)),
-                width=dp(1.1),
+                rounded_rectangle=(self.well.x, self.well.y, self.well.width, self.well.height, dp(10), 64),
+                width=dp(0.9),
             )
         self.well.bind(pos=self._sync_well, size=self._sync_well)
 
         self.left_btn = AlfaArrowPad(direction="left", on_release=lambda: self._step(-1))
         self.left_btn.width = dp(30)
+
         self.carousel = Carousel(direction="right", loop=True, size_hint=(1, 1), anim_move_duration=0.20)
         self.carousel.bind(current_slide=self._on_slide_changed)
+
         self.right_btn = AlfaArrowPad(direction="right", on_release=lambda: self._step(1))
         self.right_btn.width = dp(30)
 
@@ -581,7 +614,7 @@ class StudioLanguageSection(MDBoxLayout):
     def _sync_well(self, *args):
         self._well_rect.pos = self.well.pos
         self._well_rect.size = self.well.size
-        self._well_line.rounded_rectangle = (self.well.x, self.well.y, self.well.width, self.well.height, dp(12))
+        self._well_line.rounded_rectangle = (self.well.x, self.well.y, self.well.width, self.well.height, dp(10), 64)
 
     def _build_slides(self):
         self.carousel.clear_widgets()
