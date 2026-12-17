@@ -5,7 +5,7 @@ import io
 from kivy.animation import Animation
 from kivy.clock import Clock
 from kivy.core.image import Image as CoreImage
-from kivy.graphics import Color, Line, Rectangle, RoundedRectangle
+from kivy.graphics import Color, InstructionGroup, Line, Rectangle, RoundedRectangle
 from kivy.metrics import dp, sp
 from kivy.properties import BooleanProperty, ListProperty, NumericProperty
 from kivy.uix.floatlayout import FloatLayout
@@ -13,6 +13,7 @@ from kivy.uix.widget import Widget
 from kivymd.uix.boxlayout import MDBoxLayout
 from kivymd.uix.label import MDLabel
 
+from songs_alfa_utils.menu_widget import draw_songs_bay_rim, draw_songs_screws
 from state.settings_state import settings_state as settings_manager
 
 try:
@@ -56,7 +57,7 @@ def get_paywall_palette(theme_id):
 
 
 class StudioPlanCard(FloatLayout):
-    """Студийная рэковая карточка тарифа подписки с винтами и неоновой окантовкой."""
+    """Студийная рэковая карточка тарифа подписки с векторными винтами и тонкой рамкой ниши."""
 
     CARD_HEIGHT = dp(92)
     TAP_THRESHOLD = dp(15)
@@ -82,14 +83,20 @@ class StudioPlanCard(FloatLayout):
 
         if StudioPlanCard._panel_dark_tex is None:
             StudioPlanCard._panel_dark_tex = CoreImage(
-                io.BytesIO(base64.b64decode(paywall_assets.PLAN_DARK_B64)), ext="png"
+                io.BytesIO(base64.b64decode(paywall_assets.PLAN_DARK_B64)), ext="png", mipmap=True
             ).texture
             StudioPlanCard._panel_green_tex = CoreImage(
-                io.BytesIO(base64.b64decode(paywall_assets.PLAN_GREEN_B64)), ext="png"
+                io.BytesIO(base64.b64decode(paywall_assets.PLAN_GREEN_B64)), ext="png", mipmap=True
             ).texture
             StudioPlanCard._panel_light_tex = CoreImage(
-                io.BytesIO(base64.b64decode(paywall_assets.PLAN_LIGHT_B64)), ext="png"
+                io.BytesIO(base64.b64decode(paywall_assets.PLAN_LIGHT_B64)), ext="png", mipmap=True
             ).texture
+
+        self._rim_group = InstructionGroup()
+        self.canvas.after.add(self._rim_group)
+
+        self._screws_group = InstructionGroup()
+        self.canvas.after.add(self._screws_group)
 
         # Внутренний контент: отступы синхронизируются с геометрией внутренней ниши
         self.content = MDBoxLayout(
@@ -145,6 +152,7 @@ class StudioPlanCard(FloatLayout):
                     pos=self.badge_box.pos,
                     size=self.badge_box.size,
                     radius=[dp(6)],
+                    segments=32,
                 )
             self.badge_box.bind(
                 pos=lambda inst, val: setattr(self._badge_rect, "pos", val),
@@ -165,7 +173,6 @@ class StudioPlanCard(FloatLayout):
         title_row.add_widget(Widget(size_hint_x=1))
         left_col.add_widget(title_row)
 
-        # Подзаголовок строго в одну строку без переносов
         per_month = plan.get("price_per_month")
         days = plan.get("days", 30)
         sub_text = plan.get("description") or (
@@ -273,7 +280,9 @@ class StudioPlanCard(FloatLayout):
 
     def _redraw_frame(self, *args):
         self.canvas.before.clear()
-        self.canvas.after.clear()
+        self._rim_group.clear()
+        self._screws_group.clear()
+
         if self.width <= 4 or self.height <= 4:
             return
 
@@ -292,15 +301,17 @@ class StudioPlanCard(FloatLayout):
         h = self.height * sc
         x = cx - w * 0.5
         y = cy - h * 0.5
+
         r, g, b, _ = self.accent_color
         pg = float(self.press_glow)
+
         meta = paywall_assets.PLAN_CARD_META
         rx_n, ry_n, rw_n, rh_n = meta["rim_box_norm"]
         rim_x = x + rx_n * w
         rim_y = y + ry_n * h
         rim_w = rw_n * w
         rim_h = rh_n * h
-        rim_r = meta["rim_radius_norm"] * h
+        rim_r = dp(9)
 
         # Синхронизируем внутренние отступы контента строго внутри обводки ниши
         pad_side = self.width * rx_n + dp(12)
@@ -312,23 +323,25 @@ class StudioPlanCard(FloatLayout):
             Rectangle(texture=panel_tex, pos=(x, y), size=(w, h))
             if self.is_highlighted:
                 Color(r, g, b, 0.08)
-                RoundedRectangle(pos=(rim_x, rim_y), size=(rim_w, rim_h), radius=[rim_r])
+                Rectangle(pos=(rim_x, rim_y), size=(rim_w, rim_h))
             if pg > 0.01:
                 Color(r, g, b, 0.16 * pg)
-                RoundedRectangle(pos=(rim_x, rim_y), size=(rim_w, rim_h), radius=[rim_r])
+                Rectangle(pos=(rim_x, rim_y), size=(rim_w, rim_h))
 
-        with self.canvas.after:
-            if pg > 0.01:
-                Color(r, g, b, 0.40 * pg)
-                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r), width=dp(2.2))
-                Color(min(1.0, r + 0.18), min(1.0, g + 0.18), min(1.0, b + 0.18), 0.95 * pg)
-                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r), width=dp(1.2))
-            elif self.is_highlighted:
-                Color(r, g, b, 0.65 if is_light else 0.55)
-                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r), width=dp(1.35))
-            else:
-                Color(r, g, b, 0.30 if is_light else 0.24)
-                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r), width=dp(1.05))
+        if pg > 0.01:
+            self._rim_group.add(Color(r, g, b, 0.40 * pg))
+            self._rim_group.add(Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 64), width=dp(2.2)))
+            self._rim_group.add(Color(min(1.0, r + 0.18), min(1.0, g + 0.18), min(1.0, b + 0.18), 0.95 * pg))
+            self._rim_group.add(Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 64), width=dp(1.2)))
+        elif self.is_highlighted:
+            self._rim_group.add(Color(r, g, b, 0.14))
+            self._rim_group.add(Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 64), width=dp(1.8)))
+            self._rim_group.add(Color(r, g, b, 0.72 if is_light else 0.68))
+            self._rim_group.add(Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 64), width=dp(1.05)))
+        else:
+            draw_songs_bay_rim(self._rim_group, [(rim_x, rim_y, rim_w, rim_h, rim_r)], theme_id)
+
+        draw_songs_screws(self._screws_group, x, y, w, h, theme_id)
 
     def _animate_press_down(self):
         Animation.cancel_all(self, "press_glow", "card_scale")
@@ -348,6 +361,7 @@ class StudioPlanCard(FloatLayout):
             return False
         if not self.collide_point(*touch.pos):
             return super().on_touch_down(touch)
+
         self._touch_down_pos = touch.pos
         self._animate_press_down()
         touch.grab(self)
