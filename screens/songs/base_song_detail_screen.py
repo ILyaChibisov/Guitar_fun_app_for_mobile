@@ -16,7 +16,7 @@ from kivymd.uix.dialog import MDDialog
 from songs_utils.fader_widget import SongsPanelFader
 from kivy.metrics import dp, sp
 from kivy.clock import Clock
-from kivy.graphics import Color, Rectangle
+from kivy.graphics import Color, InstructionGroup, Rectangle
 from kivy.core.image import Image as CoreImage
 from kivy.animation import Animation
 from kivy.core.window import Window
@@ -43,7 +43,8 @@ from chord_utils.chord_highlighter import (
 )
 from chord_utils.transposer import transpose_text
 from screens.components.loading_spinner import LoadingSpinner
-from songs_utils.button_widget import SongsPanelButton
+from songs_utils.button_widget import SongsPanelButton, draw_songs_panel_chassis_decor
+
 
 
 
@@ -375,6 +376,9 @@ class FloatingPanel(MDCard):
                 size=(self.PANEL_WIDTH, self.height),
             )
 
+        self._decor_group = InstructionGroup()
+        self.canvas.after.add(self._decor_group)
+
         self.bind(pos=self._update_bg, size=self._update_bg)
 
         self._visible_x = None
@@ -402,13 +406,16 @@ class FloatingPanel(MDCard):
         self._switch_mode('menu')
         Clock.schedule_once(lambda dt: self._init_position(), 0.5)
 
-    # В _update_bg синхронизируем позицию контейнера с самой панелью:
     def _update_bg(self, *args):
         self.bg_rect.pos = (self.x, self.y)
         self.bg_rect.size = (self.PANEL_WIDTH, self.height)
         if hasattr(self, 'content'):
             self.content.pos = (self.x, self.y)
             self.content.size = (self.PANEL_WIDTH, self.height)
+        if hasattr(self, '_decor_group'):
+            draw_songs_panel_chassis_decor(
+                self._decor_group, self.x, self.y, self.PANEL_WIDTH, self.height, settings_manager.theme
+            )
 
     def _init_position(self):
         self._hidden_x = Window.width + dp(4)
@@ -791,6 +798,10 @@ class FloatingPanel(MDCard):
         with_dividers = self.mode in ('menu', 'chords')
         self.bg_rect.texture = SongsPanelButton.get_chassis_texture(theme_id, with_dividers=with_dividers)
         self.bg_color_inst.rgba = (1, 1, 1, 1)
+        if hasattr(self, '_decor_group'):
+            draw_songs_panel_chassis_decor(
+                self._decor_group, self.x, self.y, self.PANEL_WIDTH, self.height, theme_id
+            )
 
         has_multiple_tabs = len(getattr(parent, 'tabs', [])) > 1
         has_chords = bool(getattr(parent, '_song_chords', []))

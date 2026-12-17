@@ -4,7 +4,7 @@ import io
 
 from kivy.clock import Clock
 from kivy.core.image import Image as CoreImage
-from kivy.graphics import Color, Line, Rectangle
+from kivy.graphics import Color, Ellipse, Line, Rectangle
 from kivy.metrics import dp
 from kivy.properties import BooleanProperty, ListProperty, StringProperty
 from kivy.uix.behaviors import ButtonBehavior
@@ -14,8 +14,68 @@ from data.songs import panel_button_assets
 from state.settings_state import settings_state as settings_manager
 
 
+def draw_songs_panel_chassis_decor(canvas_group, x, y, w, h, theme_id="dark"):
+    """
+    Рисует тонкую плавную векторную окантовку внутренней шахты боковой консоли
+    под цвет темы (зелёный / оранжевый) и 4 круглых студийных винта.
+    """
+    canvas_group.clear()
+    if w <= dp(20) or h <= dp(40):
+        return
+
+    meta = getattr(panel_button_assets, "PANEL_META", None)
+    if meta and "bay_box_norm" in meta:
+        bx_n, by_n, bw_n, bh_n = meta["bay_box_norm"]
+        rx = x + bx_n * w
+        ry = y + by_n * h
+        rw = bw_n * w
+        rh = bh_n * h
+    else:
+        rx = x + w * (24.0 / 180.0)
+        rw = w * (142.0 / 180.0)
+        ry = y + h * (56.0 / 880.0)
+        rh = h * (768.0 / 880.0)
+
+    is_light = (theme_id == "light")
+    if is_light:
+        rim_col = (0.08, 0.58, 0.30, 0.62)
+    elif theme_id == "dark":
+        rim_col = (1.0, 0.52, 0.05, 0.58)
+    else:
+        rim_col = (0.18, 0.92, 0.40, 0.60)
+
+    canvas_group.add(Color(*rim_col))
+    canvas_group.add(Line(rounded_rectangle=(rx, ry, rw, rh, dp(10), 24), width=dp(0.95)))
+
+    # 4 круглых винта в верхнем и нижнем полях вертикальной консоли (180x880)
+    sx_left = x + w * (34.0 / 180.0)
+    sx_right = x + w * (156.0 / 180.0)
+    dy = h * (32.0 / 880.0)
+    r = dp(3.3)
+    rim_r = r + dp(0.6)
+    arm = r * 0.55
+
+    positions = (
+        (sx_left, y + h - dy),
+        (sx_right, y + h - dy),
+        (sx_left, y + dy),
+        (sx_right, y + dy),
+    )
+
+    for sx, sy in positions:
+        canvas_group.add(Color(0.45, 0.48, 0.50, 0.85) if is_light else Color(0.03, 0.04, 0.05, 0.96))
+        canvas_group.add(Ellipse(pos=(sx - rim_r, sy - rim_r), size=(rim_r * 2, rim_r * 2), segments=18))
+
+        canvas_group.add(Color(0.77, 0.80, 0.83, 1.0) if is_light else Color(0.36, 0.38, 0.41, 1.0))
+        canvas_group.add(Ellipse(pos=(sx - r, sy - r), size=(r * 2, r * 2), segments=18))
+
+        canvas_group.add(Color(0.34, 0.36, 0.39, 0.90) if is_light else Color(0.08, 0.09, 0.11, 0.94))
+        canvas_group.add(Line(points=[sx - arm, sy, sx + arm, sy], width=dp(0.6), cap="none"))
+        canvas_group.add(Line(points=[sx, sy - arm, sx, sy + arm], width=dp(0.6), cap="none"))
+
+
 class SongsPanelButton(ButtonBehavior, Widget):
-    """Студийный триггер-пэд (MPC / Elektron стиль) с неоновым контуром и HD-иконкой."""
+    """Студийный триггер-пэд (MPC / Elektron стиль как в аккордах и метрономе) с неоновым контуром."""
 
     icon_key = StringProperty("chords")
     action_name = StringProperty("")
@@ -26,13 +86,18 @@ class SongsPanelButton(ButtonBehavior, Widget):
 
     _textures_loaded = False
     _panel_dark_div = None
+    _panel_green_div = None
     _panel_light_div = None
     _panel_dark_open = None
+    _panel_green_open = None
     _panel_light_open = None
 
     _well_dark = None
     _up_dark = None
     _down_dark = None
+    _well_green = None
+    _up_green = None
+    _down_green = None
     _well_light = None
     _up_light = None
     _down_light = None
@@ -44,16 +109,23 @@ class SongsPanelButton(ButtonBehavior, Widget):
             return
 
         def _load_b64(b64_str):
-            return CoreImage(io.BytesIO(base64.b64decode(b64_str)), ext="png").texture
+            return CoreImage(io.BytesIO(base64.b64decode(b64_str)), ext="png", mipmap=True).texture
 
         cls._panel_dark_div = _load_b64(panel_button_assets.PANEL_DARK_B64)
+        cls._panel_green_div = _load_b64(getattr(panel_button_assets, "PANEL_GREEN_B64", panel_button_assets.PANEL_DARK_B64))
         cls._panel_light_div = _load_b64(panel_button_assets.PANEL_LIGHT_B64)
+
         cls._panel_dark_open = _load_b64(panel_button_assets.PANEL_DARK_OPEN_B64)
+        cls._panel_green_open = _load_b64(getattr(panel_button_assets, "PANEL_GREEN_OPEN_B64", panel_button_assets.PANEL_DARK_OPEN_B64))
         cls._panel_light_open = _load_b64(panel_button_assets.PANEL_LIGHT_OPEN_B64)
 
         cls._well_dark = _load_b64(panel_button_assets.WELL_DARK_B64)
         cls._up_dark = _load_b64(panel_button_assets.KEY_UP_DARK_B64)
         cls._down_dark = _load_b64(panel_button_assets.KEY_DOWN_DARK_B64)
+
+        cls._well_green = _load_b64(getattr(panel_button_assets, "WELL_GREEN_B64", panel_button_assets.WELL_DARK_B64))
+        cls._up_green = _load_b64(getattr(panel_button_assets, "KEY_UP_GREEN_B64", panel_button_assets.KEY_UP_DARK_B64))
+        cls._down_green = _load_b64(getattr(panel_button_assets, "KEY_DOWN_GREEN_B64", panel_button_assets.KEY_DOWN_DARK_B64))
 
         cls._well_light = _load_b64(panel_button_assets.WELL_LIGHT_B64)
         cls._up_light = _load_b64(panel_button_assets.KEY_UP_LIGHT_B64)
@@ -67,10 +139,17 @@ class SongsPanelButton(ButtonBehavior, Widget):
     @classmethod
     def get_chassis_texture(cls, theme_id, with_dividers=True):
         cls._ensure_textures()
-        is_light = (theme_id == "light")
         if with_dividers:
-            return cls._panel_light_div if is_light else cls._panel_dark_div
-        return cls._panel_light_open if is_light else cls._panel_dark_open
+            if theme_id == "light":
+                return cls._panel_light_div
+            if theme_id == "green":
+                return cls._panel_green_div
+            return cls._panel_dark_div
+        if theme_id == "light":
+            return cls._panel_light_open
+        if theme_id == "green":
+            return cls._panel_green_open
+        return cls._panel_dark_open
 
     def __init__(self, icon_key="chords", on_click=None, action_name=None, **kwargs):
         super().__init__(**kwargs)
@@ -159,29 +238,27 @@ class SongsPanelButton(ButtonBehavior, Widget):
         btn_w = round(btn_w)
         btn_h = round(btn_h)
 
-        is_light = settings_manager.theme == "light"
+        theme_id = settings_manager.theme
+        is_light = (theme_id == "light")
         pressed = self.is_pressed and not self.disabled
         meta = panel_button_assets.DOWN_META if pressed else panel_button_assets.UP_META
 
         if is_light:
-            well_tex = self._well_light
             key_tex = self._down_light if pressed else self._up_light
+        elif theme_id == "green":
+            key_tex = self._down_green if pressed else self._up_green
         else:
-            well_tex = self._well_dark
             key_tex = self._down_dark if pressed else self._up_dark
 
         r, g, b, _ = self._active_glow()
         lit = (pressed or self.is_active) and not self.disabled
 
         with self.canvas:
-            # 1. Гнездо пэда
+            # 1. Клавиша пэда (без лишней чёрной обводки, как в аккордах и метрономе)
             Color(1, 1, 1, 0.55 if self.disabled else 1.0)
-            Rectangle(texture=well_tex, pos=(bx, by), size=(btn_w, btn_h))
-
-            # 2. Клавиша пэда
             Rectangle(texture=key_tex, pos=(bx, by), size=(btn_w, btn_h))
 
-            # 3. Неоновый контур-световод (Light-Pipe Rim) по периметру клавиши
+            # 2. Неоновый контур-световод по периметру клавиши
             rx_n, ry_n, rw_n, rh_n = meta["rim_box_norm"]
             rim_x = bx + rx_n * btn_w
             rim_y = by + ry_n * btn_h
@@ -191,61 +268,34 @@ class SongsPanelButton(ButtonBehavior, Widget):
 
             if self.disabled:
                 Color(0.45, 0.48, 0.50, 0.14)
-                Line(
-                    rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r),
-                    width=dp(0.9),
-                )
+                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 24), width=dp(0.9))
             elif lit:
-                # Внешний мягкий ореол световода
                 Color(r, g, b, 0.28)
-                Line(
-                    rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r),
-                    width=dp(2.4),
-                )
-                # Яркая неоновая жила световода
-                Color(
-                    min(1.0, r + 0.18),
-                    min(1.0, g + 0.18),
-                    min(1.0, b + 0.18),
-                    0.95,
-                )
-                Line(
-                    rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r),
-                    width=dp(1.2),
-                )
+                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 24), width=dp(2.4))
+                Color(min(1.0, r + 0.18), min(1.0, g + 0.18), min(1.0, b + 0.18), 0.95)
+                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 24), width=dp(1.2))
             else:
-                # В дежурном режиме — тонкий приглушённый контур цветом функции
-                Color(r, g, b, 0.26 if is_light else 0.24)
-                Line(
-                    rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r),
-                    width=dp(1.0),
-                )
+                Color(r, g, b, 0.24 if is_light else 0.20)
+                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 24), width=dp(1.0))
 
-            # 4. Крупная центральная гравировка иконки
+            # 3. Крупная центральная гравировка иконки
             ico_tex = self._icon_textures.get(self.icon_key)
             if ico_tex is not None:
                 icx = bx + btn_w * 0.5
                 icy = by + meta["center_y_norm"] * btn_h
-                ico_size = round(min(btn_w, btn_h) * 0.52)
+                ico_size = round(min(btn_w, btn_h) * 0.56)
 
-                # Фаска / тень гравировки
                 if not self.disabled:
                     if is_light:
                         Color(1, 1, 1, 0.70)
-                        Rectangle(
-                            texture=ico_tex,
-                            pos=(round(icx - ico_size * 0.5), round(icy - ico_size * 0.5 - dp(1))),
-                            size=(ico_size, ico_size),
-                        )
                     else:
                         Color(0, 0, 0, 0.55)
-                        Rectangle(
-                            texture=ico_tex,
-                            pos=(round(icx - ico_size * 0.5), round(icy - ico_size * 0.5 - dp(1.2))),
-                            size=(ico_size, ico_size),
-                        )
+                    Rectangle(
+                        texture=ico_tex,
+                        pos=(round(icx - ico_size * 0.5), round(icy - ico_size * 0.5 - dp(1.1))),
+                        size=(ico_size, ico_size),
+                    )
 
-                # Свечение иконки при нажатии / активности
                 if lit:
                     Color(r, g, b, 0.26)
                     glow_s = round(ico_size * 1.12)
@@ -255,21 +305,15 @@ class SongsPanelButton(ButtonBehavior, Widget):
                         size=(glow_s, glow_s),
                     )
 
-                # Основная заливка иконки
                 if self.disabled:
                     Color(0.45, 0.48, 0.50, 0.35)
                 elif lit:
-                    Color(
-                        min(1.0, r + 0.22),
-                        min(1.0, g + 0.22),
-                        min(1.0, b + 0.22),
-                        0.98,
-                    )
+                    Color(min(1.0, r + 0.22), min(1.0, g + 0.22), min(1.0, b + 0.22), 0.98)
                 else:
                     if is_light:
                         Color(0.22, 0.26, 0.24, 0.85)
                     else:
-                        Color(0.84, 0.87, 0.90, 0.82)
+                        Color(0.84, 0.87, 0.90, 0.84)
 
                 Rectangle(
                     texture=ico_tex,
