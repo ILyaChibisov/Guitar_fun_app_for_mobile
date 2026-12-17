@@ -23,35 +23,20 @@ def _add_brushed_metal_grain(img, x1, y1, x2, y2, strength=4):
     return Image.alpha_composite(img, grain)
 
 
-def _draw_screw(draw, sx, sy, r=9, light_theme=False):
-    """Рисует студийный винт под крест."""
-    draw.ellipse(
-        [sx - r - 2, sy - r - 2, sx + r + 2, sy + r + 2],
-        fill=(110, 116, 122, 220) if light_theme else (8, 10, 12, 240),
-    )
-    draw.ellipse(
-        [sx - r, sy - r, sx + r, sy + r],
-        fill=(195, 202, 208, 255) if light_theme else (88, 94, 102, 255),
-        outline=(245, 248, 250, 200) if light_theme else (150, 158, 168, 160),
-        width=1,
-    )
-    slot_col = (85, 90, 96, 230) if light_theme else (22, 25, 28, 240)
-    half = max(4, r // 2)
-    draw.line([(sx - half, sy), (sx + half, sy)], fill=slot_col, width=2)
-    draw.line([(sx, sy - half), (sx, sy + half)], fill=slot_col, width=2)
-
-
 def generate_auth_panel_png(theme="dark"):
-    """Генерирует студийную рэковую панель 960x1040 для окна входа и регистрации (стойка 54px, без вшитых винтов)."""
-    W, H = 960, 1040
+    """Генерирует 4x SSAA студийную рэковую панель 960x1040 для окна входа и регистрации (стойка 54px)."""
+    OUT_W, OUT_H = 960, 1040
+    SS = 4
+    W, H = OUT_W * SS, OUT_H * SS
+
     light_theme = theme == "light"
     green_theme = theme == "green"
     canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
 
-    pad = 6
+    pad = 6 * SS
     x1, y1 = pad, pad
     x2, y2 = W - pad, H - pad
-    radius = 32
+    radius = 32 * SS
 
     plate = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     p_draw = ImageDraw.Draw(plate)
@@ -81,27 +66,27 @@ def generate_auth_panel_png(theme="dark"):
         [x1, y1, x2, y2],
         radius=radius,
         outline=(255, 255, 255, 195 if light_theme else 90),
-        width=2,
+        width=2 * SS,
     )
     bv_draw.rounded_rectangle(
-        [x1 + 2, y1 + 2, x2 - 2, y2 - 2],
-        radius=radius - 2,
+        [x1 + 2 * SS, y1 + 2 * SS, x2 - 2 * SS, y2 - 2 * SS],
+        radius=radius - 2 * SS,
         outline=(0, 0, 0, 60 if light_theme else 175),
-        width=2,
+        width=2 * SS,
     )
     canvas.paste(Image.alpha_composite(canvas, bevel), (0, 0), mask)
 
     # Единая стойка 54px (x1 + 48 = 54)
-    bay_x1, bay_y1 = x1 + 48, y1 + 20
-    bay_x2, bay_y2 = x2 - 48, y2 - 20
-    bay_r = 22
+    bay_x1, bay_y1 = x1 + 48 * SS, y1 + 20 * SS
+    bay_x2, bay_y2 = x2 - 48 * SS, y2 - 20 * SS
+    bay_r = 22 * SS
 
     draw = ImageDraw.Draw(canvas)
     draw.rounded_rectangle(
-        [bay_x1 - 2, bay_y1 - 2, bay_x2 + 2, bay_y2 + 2],
-        radius=bay_r + 2,
+        [bay_x1 - 2 * SS, bay_y1 - 2 * SS, bay_x2 + 2 * SS, bay_y2 + 2 * SS],
+        radius=bay_r + 2 * SS,
         outline=(255, 255, 255, 165 if light_theme else 48),
-        width=2,
+        width=2 * SS,
     )
 
     bay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
@@ -119,9 +104,11 @@ def generate_auth_panel_png(theme="dark"):
     b_draw.rounded_rectangle([bay_x1, bay_y1, bay_x2, bay_y2], radius=bay_r, fill=bay_fill)
     bay_sh = Image.new("RGBA", (W, H), (0, 0, 0, shadow_alpha))
     ImageDraw.Draw(bay_sh).rounded_rectangle(
-        [bay_x1 + 4, bay_y1 + 8, bay_x2 - 2, bay_y2 + 6], radius=bay_r, fill=(0, 0, 0, 0)
+        [bay_x1 + 4 * SS, bay_y1 + 8 * SS, bay_x2 - 2 * SS, bay_y2 + 6 * SS],
+        radius=bay_r,
+        fill=(0, 0, 0, 0),
     )
-    bay.alpha_composite(bay_sh.filter(ImageFilter.GaussianBlur(radius=7)))
+    bay.alpha_composite(bay_sh.filter(ImageFilter.GaussianBlur(radius=7 * SS)))
 
     bay_mask = Image.new("L", (W, H), 0)
     ImageDraw.Draw(bay_mask).rounded_rectangle([bay_x1, bay_y1, bay_x2, bay_y2], radius=bay_r, fill=255)
@@ -129,15 +116,14 @@ def generate_auth_panel_png(theme="dark"):
 
     meta = {
         "bay_box_norm": [
-            round(bay_x1 / W, 4),
-            round(1.0 - bay_y2 / H, 4),
-            round((bay_x2 - bay_x1) / W, 4),
-            round((bay_y2 - bay_y1) / H, 4),
+            round((bay_x1 / SS) / OUT_W, 4),
+            round(1.0 - (bay_y2 / SS) / OUT_H, 4),
+            round(((bay_x2 - bay_x1) / SS) / OUT_W, 4),
+            round(((bay_y2 - bay_y1) / SS) / OUT_H, 4),
         ],
-        "bay_radius_norm": round(bay_r / H, 4),
+        "bay_radius_norm": round((bay_r / SS) / OUT_H, 4),
     }
-    return canvas, meta
-
+    return canvas.resize((OUT_W, OUT_H), Image.Resampling.LANCZOS), meta
 
 
 def save_auth_assets():
@@ -164,7 +150,7 @@ def save_auth_assets():
     with open(init_path, "w", encoding="utf-8") as f:
         f.write("from . import auth_assets\n")
 
-    print(f"[OK] Сгенерированы ассеты авторизации: {out_path}")
+    print(f"[OK] Сгенерированы 4x SSAA ассеты авторизации: {out_path}")
 
 
 if __name__ == "__main__":

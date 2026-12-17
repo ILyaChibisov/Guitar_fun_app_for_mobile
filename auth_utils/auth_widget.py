@@ -6,8 +6,6 @@ from kivy.clock import Clock
 from kivy.core.image import Image as CoreImage
 from kivy.core.text import Label as CoreLabel
 from kivy.graphics import Color, InstructionGroup, Line, Rectangle, RoundedRectangle
-
-
 from kivy.metrics import dp, sp
 from kivy.properties import BooleanProperty, ListProperty, StringProperty
 from kivy.uix.anchorlayout import AnchorLayout
@@ -35,13 +33,6 @@ except ImportError:
     save_auth_assets()
     from data.auth import auth_assets
 
-try:
-    from data.promo import promo_assets
-except ImportError:
-    from promo_utils.promo_generator import save_promo_assets
-    save_promo_assets()
-    from data.promo import promo_assets
-
 
 def get_auth_theme_palette(theme_id):
     """Единая палитра авторизации под все 3 темы (green, dark, light)."""
@@ -51,7 +42,10 @@ def get_auth_theme_palette(theme_id):
             "text_primary": [0.10, 0.16, 0.13, 1.0],
             "text_secondary": [0.32, 0.40, 0.36, 0.94],
             "hint": [0.42, 0.48, 0.45, 0.90],
-            "pill_bg": [0.86, 0.91, 0.89, 0.75],
+            "pill_bg": [0.86, 0.91, 0.89, 0.85],
+            "well_outer": [0.72, 0.76, 0.78, 1.0],
+            "well_bg": [0.87, 0.90, 0.91, 1.0],
+            "well_shadow": [0.0, 0.0, 0.0, 0.12],
             "success": [0.06, 0.56, 0.28, 1.0],
             "danger": [0.82, 0.18, 0.18, 1.0],
         }
@@ -61,7 +55,10 @@ def get_auth_theme_palette(theme_id):
             "text_primary": [0.96, 0.97, 0.98, 1.0],
             "text_secondary": [0.70, 0.74, 0.78, 0.88],
             "hint": [0.56, 0.60, 0.64, 0.82],
-            "pill_bg": [0.06, 0.07, 0.08, 0.65],
+            "pill_bg": [0.06, 0.07, 0.08, 0.85],
+            "well_outer": [0.18, 0.20, 0.23, 1.0],
+            "well_bg": [0.045, 0.055, 0.07, 1.0],
+            "well_shadow": [0.0, 0.0, 0.0, 0.55],
             "success": [0.24, 0.86, 0.44, 1.0],
             "danger": [0.96, 0.36, 0.36, 1.0],
         }
@@ -70,7 +67,10 @@ def get_auth_theme_palette(theme_id):
         "text_primary": [0.94, 0.99, 0.96, 1.0],
         "text_secondary": [0.68, 0.82, 0.74, 0.88],
         "hint": [0.54, 0.68, 0.60, 0.82],
-        "pill_bg": [0.04, 0.08, 0.06, 0.65],
+        "pill_bg": [0.04, 0.08, 0.06, 0.85],
+        "well_outer": [0.16, 0.21, 0.19, 1.0],
+        "well_bg": [0.045, 0.070, 0.060, 1.0],
+        "well_shadow": [0.0, 0.0, 0.0, 0.55],
         "success": [0.24, 0.94, 0.46, 1.0],
         "danger": [0.96, 0.38, 0.38, 1.0],
     }
@@ -142,7 +142,6 @@ class StudioAuthPanel(MDBoxLayout):
         draw_songs_screws(self._screws_group, self.x, self.y, self.width, self.height, theme_id)
 
 
-
 class AuthLanguagePager(MDBoxLayout):
     """Встроенный компактный селектор языка с флагом и названием внутри карточки авторизации."""
 
@@ -171,8 +170,15 @@ class AuthLanguagePager(MDBoxLayout):
         self.spacing = dp(4)
 
         with self.canvas.before:
-            self._bg_col = Color(0.04, 0.08, 0.06, 0.65)
-            self._bg_rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(9)])
+            self._bg_col = Color(0.04, 0.08, 0.06, 0.85)
+            self._bg_rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(9)], segments=32)
+
+        with self.canvas.after:
+            self._line_col = Color(0.18, 0.92, 0.40, 0.35)
+            self._line = Line(
+                rounded_rectangle=(self.x, self.y, self.width, self.height, dp(9), 32),
+                width=dp(0.85),
+            )
 
         self.bind(pos=self._sync_canvas, size=self._sync_canvas)
 
@@ -222,6 +228,7 @@ class AuthLanguagePager(MDBoxLayout):
     def _sync_canvas(self, *args):
         self._bg_rect.pos = self.pos
         self._bg_rect.size = self.size
+        self._line.rounded_rectangle = (self.x, self.y, self.width, self.height, dp(9), 32)
 
     def sync_from_settings(self):
         cur = settings_manager.language
@@ -248,18 +255,16 @@ class AuthLanguagePager(MDBoxLayout):
 
     def update_theme_colors(self):
         pal = get_auth_theme_palette(settings_manager.theme)
+        r, g, b, _ = pal["accent"]
         self._bg_col.rgba = pal["pill_bg"]
+        self._line_col.rgba = (r, g, b, 0.35)
         self.name_label.text_color = pal["text_secondary"]
         self.left_btn.update_theme_colors()
         self.right_btn.update_theme_colors()
 
 
 class StudioAuthInput(FloatLayout):
-    """Утопленная рэковая шахта ввода с центрированными по вертикали иконками."""
-
-    _in_dark_tex = None
-    _in_green_tex = None
-    _in_light_tex = None
+    """Полностью векторная утопленная шахта ввода с идеальными углами без пустых зазоров."""
 
     def __init__(self, hint_text="", icon_name="account-outline", password=False, on_validate=None, **kwargs):
         super().__init__(**kwargs)
@@ -267,30 +272,21 @@ class StudioAuthInput(FloatLayout):
         self.height = dp(46)
         self._is_password = password
 
-        if StudioAuthInput._in_dark_tex is None:
-            StudioAuthInput._in_dark_tex = CoreImage(
-                io.BytesIO(base64.b64decode(promo_assets.INPUT_DARK_B64)), ext="png"
-            ).texture
-            StudioAuthInput._in_green_tex = CoreImage(
-                io.BytesIO(base64.b64decode(promo_assets.INPUT_GREEN_B64)), ext="png"
-            ).texture
-            StudioAuthInput._in_light_tex = CoreImage(
-                io.BytesIO(base64.b64decode(promo_assets.INPUT_LIGHT_B64)), ext="png"
-            ).texture
-
         with self.canvas.before:
-            Color(1, 1, 1, 1)
-            self._well_rect = Rectangle(
-                texture=self._in_dark_tex,
-                pos=self.pos,
-                size=self.size,
-            )
+            self._outer_col = Color(0.16, 0.21, 0.19, 1.0)
+            self._outer_rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(10)], segments=32)
+
+            self._bg_col = Color(0.045, 0.070, 0.060, 1.0)
+            self._bg_rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(8.5)], segments=32)
+
+            self._sh_col = Color(0.0, 0.0, 0.0, 0.55)
+            self._sh_rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(7)], segments=24)
 
         with self.canvas.after:
-            self._border_col = Color(0.2, 0.9, 0.4, 0.25)
+            self._border_col = Color(0.18, 0.92, 0.40, 0.45)
             self._border_line = Line(
-                rounded_rectangle=(self.x + dp(2), self.y + dp(2), self.width - dp(4), self.height - dp(4), dp(9)),
-                width=dp(1.1),
+                rounded_rectangle=(self.x, self.y, self.width, self.height, dp(9.25), 32),
+                width=dp(0.95),
             )
 
         self.inner_box = MDBoxLayout(
@@ -301,7 +297,6 @@ class StudioAuthInput(FloatLayout):
             spacing=dp(10),
         )
 
-        # Фиксированный размер и pos_hint={"center_y": 0.5} выравнивают иконку ровно по центру строки
         self.icon_widget = MDIcon(
             icon=icon_name,
             font_size=sp(19),
@@ -378,15 +373,35 @@ class StudioAuthInput(FloatLayout):
         self.text_input.padding = [0, pad_y, 0, pad_y]
 
     def _sync_canvas(self, *args):
-        self._well_rect.pos = self.pos
-        self._well_rect.size = self.size
-        inset = dp(2)
+        x, y, w, h = self.x, self.y, self.width, self.height
+        if w <= dp(6) or h <= dp(6):
+            return
+
+        r_out = dp(10)
+        pad = dp(1.5)
+        r_in = max(dp(4), r_out - pad)
+
+        self._outer_rect.pos = (x, y)
+        self._outer_rect.size = (w, h)
+        self._outer_rect.radius = [r_out]
+
+        self._bg_rect.pos = (x + pad, y + pad)
+        self._bg_rect.size = (w - pad * 2, h - pad * 2)
+        self._bg_rect.radius = [r_in]
+
+        sh_h = min(dp(4.5), (h - pad * 2) * 0.14)
+        self._sh_rect.pos = (x + pad + dp(1), y + h - pad - sh_h)
+        self._sh_rect.size = (max(dp(4), w - (pad + dp(1)) * 2), sh_h)
+        self._sh_rect.radius = [r_in, r_in, dp(2), dp(2)]
+
+        rim_off = pad * 0.5
         self._border_line.rounded_rectangle = (
-            self.x + inset,
-            self.y + inset,
-            max(dp(4), self.width - inset * 2),
-            max(dp(4), self.height - inset * 2),
-            dp(9),
+            x + rim_off,
+            y + rim_off,
+            w - rim_off * 2,
+            h - rim_off * 2,
+            r_out - rim_off,
+            32,
         )
         self._center_text()
 
@@ -400,24 +415,19 @@ class StudioAuthInput(FloatLayout):
         pal = get_auth_theme_palette(settings_manager.theme)
         r, g, b, _ = pal["accent"]
         if focused:
-            self._border_col.rgba = (r, g, b, 0.88)
-            self._border_line.width = dp(1.35)
+            self._border_col.rgba = (r, g, b, 0.92)
+            self._border_line.width = dp(1.2)
             self.icon_widget.text_color = pal["accent"]
         else:
-            self._border_col.rgba = (r, g, b, 0.26)
-            self._border_line.width = dp(1.0)
+            self._border_col.rgba = (r, g, b, 0.45)
+            self._border_line.width = dp(0.95)
             self.icon_widget.text_color = pal["text_secondary"]
 
     def update_theme_colors(self):
-        theme_id = settings_manager.theme
-        pal = get_auth_theme_palette(theme_id)
-        if theme_id == "light":
-            self._well_rect.texture = self._in_light_tex
-        elif theme_id == "green":
-            self._well_rect.texture = self._in_green_tex
-        else:
-            self._well_rect.texture = self._in_dark_tex
-
+        pal = get_auth_theme_palette(settings_manager.theme)
+        self._outer_col.rgba = pal["well_outer"]
+        self._bg_col.rgba = pal["well_bg"]
+        self._sh_col.rgba = pal["well_shadow"]
         self.text_input.foreground_color = pal["text_primary"]
         self.text_input.hint_text_color = pal["hint"]
         self.text_input.cursor_color = pal["accent"]
@@ -439,6 +449,7 @@ class StudioAuthActionButton(ButtonBehavior, Widget):
         self._callback = on_release
         self.size_hint = (1, None)
         self.height = dp(46)
+
         self.bind(
             pos=self.update_canvas,
             size=self.update_canvas,
