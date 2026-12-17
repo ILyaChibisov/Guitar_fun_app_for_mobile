@@ -24,7 +24,7 @@ from utils.notifications import notify
 
 try:
     from data.feedback import feedback_assets
-    if getattr(feedback_assets, "ASSETS_VERSION", "") != "v2_rack":
+    if getattr(feedback_assets, "ASSETS_VERSION", "") != "v3_rack":
         raise ImportError("Outdated feedback_assets")
 except ImportError:
     from feedback_utils.feedback_generator import save_feedback_assets
@@ -42,6 +42,9 @@ def get_feedback_palette(theme_id):
             "text_primary": [0.10, 0.16, 0.13, 1.0],
             "text_secondary": [0.34, 0.42, 0.38, 0.92],
             "hint": [0.42, 0.48, 0.45, 0.90],
+            "well_outer": [0.72, 0.76, 0.78, 1.0],
+            "well_bg": [0.87, 0.90, 0.91, 1.0],
+            "well_shadow": [0.0, 0.0, 0.0, 0.12],
             "admin_bubble_bg": [0.94, 0.96, 0.95, 1.0],
             "admin_bubble_line": [0.34, 0.44, 0.40, 0.42],
             "user_bubble_bg": [0.08, 0.58, 0.30, 0.15],
@@ -53,6 +56,9 @@ def get_feedback_palette(theme_id):
             "text_primary": [0.96, 0.97, 0.98, 1.0],
             "text_secondary": [0.70, 0.74, 0.78, 0.88],
             "hint": [0.54, 0.58, 0.63, 0.85],
+            "well_outer": [0.18, 0.20, 0.23, 1.0],
+            "well_bg": [0.045, 0.055, 0.07, 1.0],
+            "well_shadow": [0.0, 0.0, 0.0, 0.55],
             "admin_bubble_bg": [0.10, 0.11, 0.14, 0.98],
             "admin_bubble_line": [0.45, 0.49, 0.55, 0.45],
             "user_bubble_bg": [1.0, 0.52, 0.04, 0.15],
@@ -63,6 +69,9 @@ def get_feedback_palette(theme_id):
         "text_primary": [0.94, 0.99, 0.96, 1.0],
         "text_secondary": [0.68, 0.82, 0.74, 0.88],
         "hint": [0.50, 0.66, 0.58, 0.85],
+        "well_outer": [0.16, 0.21, 0.19, 1.0],
+        "well_bg": [0.045, 0.070, 0.060, 1.0],
+        "well_shadow": [0.0, 0.0, 0.0, 0.55],
         "admin_bubble_bg": [0.08, 0.12, 0.10, 0.98],
         "admin_bubble_line": [0.30, 0.52, 0.40, 0.45],
         "user_bubble_bg": [0.18, 0.95, 0.38, 0.14],
@@ -279,7 +288,7 @@ class StudioChatMessageBubble(MDBoxLayout):
 
     def __init__(self, sender="admin", text="", timestamp="", **kwargs):
         super().__init__(**kwargs)
-        self.sender = sender  # 'user' | 'admin'
+        self.sender = sender
         self.msg_text = text
         self.timestamp = timestamp
 
@@ -301,16 +310,15 @@ class StudioChatMessageBubble(MDBoxLayout):
         )
         with self.bubble.canvas.before:
             self._bg_col = Color(0.1, 0.12, 0.14, 0.96)
-            self._bg_rect = RoundedRectangle(pos=self.bubble.pos, size=self.bubble.size, radius=[dp(12)], segments=20)
+            self._bg_rect = RoundedRectangle(pos=self.bubble.pos, size=self.bubble.size, radius=[dp(12)], segments=24)
         with self.bubble.canvas.after:
             self._line_col = Color(0.2, 0.8, 0.4, 0.5)
             self._line = Line(
-                rounded_rectangle=(self.bubble.x, self.bubble.y, self.bubble.width, self.bubble.height, dp(12), 20),
+                rounded_rectangle=(self.bubble.x, self.bubble.y, self.bubble.width, self.bubble.height, dp(12), 24),
                 width=dp(0.9),
             )
         self.bubble.bind(pos=self._sync_bubble, size=self._sync_bubble)
 
-        # Компактная однострочная шапка без сокращений и переносов
         head_row = MDBoxLayout(orientation="horizontal", size_hint=(1, None), height=dp(18), spacing=dp(6))
         self.sender_icon = MDIcon(
             icon="account-outline" if is_user else "headset",
@@ -375,7 +383,7 @@ class StudioChatMessageBubble(MDBoxLayout):
             self.bubble.width,
             self.bubble.height,
             dp(12),
-            20,
+            24,
         )
 
     def update_theme_colors(self):
@@ -479,40 +487,31 @@ class _FeedbackSendKey(ButtonBehavior, Widget):
 
 
 class _FeedbackInputWell(MDBoxLayout):
-    """Утопленный рэковый слот ввода сообщения в нижней части чата."""
-
-    _in_dark_tex = None
-    _in_green_tex = None
-    _in_light_tex = None
+    """Полностью векторный утопленный рэковый слот ввода без пустых зазоров в углах."""
 
     def __init__(self, hint_text="Сообщение…", on_validate=None, **kwargs):
         super().__init__(**kwargs)
         self.orientation = "horizontal"
         self.size_hint = (1, None)
         self.height = dp(44)
-        self.padding = [dp(12), dp(2), dp(10), dp(2)]
+        self.padding = [dp(14), dp(2), dp(10), dp(2)]
         self.spacing = dp(8)
 
-        if _FeedbackInputWell._in_dark_tex is None:
-            _FeedbackInputWell._in_dark_tex = CoreImage(
-                io.BytesIO(base64.b64decode(feedback_assets.INPUT_DARK_B64)), ext="png", mipmap=True
-            ).texture
-            _FeedbackInputWell._in_green_tex = CoreImage(
-                io.BytesIO(base64.b64decode(feedback_assets.INPUT_GREEN_B64)), ext="png", mipmap=True
-            ).texture
-            _FeedbackInputWell._in_light_tex = CoreImage(
-                io.BytesIO(base64.b64decode(feedback_assets.INPUT_LIGHT_B64)), ext="png", mipmap=True
-            ).texture
-
         with self.canvas.before:
-            Color(1, 1, 1, 1)
-            self._well_rect = Rectangle(texture=self._in_dark_tex, pos=self.pos, size=self.size)
+            self._outer_col = Color(0.16, 0.21, 0.19, 1.0)
+            self._outer_rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(11)], segments=32)
+
+            self._bg_col = Color(0.045, 0.070, 0.060, 1.0)
+            self._bg_rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(9.5)], segments=32)
+
+            self._sh_col = Color(0.0, 0.0, 0.0, 0.55)
+            self._sh_rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(8)], segments=24)
 
         with self.canvas.after:
-            self._line_col = Color(0.18, 0.95, 0.38, 0.42)
+            self._line_col = Color(0.18, 0.95, 0.38, 0.45)
             self._line = Line(
-                rounded_rectangle=(self.x + dp(1.5), self.y + dp(1.5), self.width - dp(3), self.height - dp(3), dp(10), 24),
-                width=dp(0.9),
+                rounded_rectangle=(self.x, self.y, self.width, self.height, dp(10.25), 32),
+                width=dp(0.95),
             )
         self.bind(pos=self._sync_bg, size=self._sync_bg)
 
@@ -546,16 +545,35 @@ class _FeedbackInputWell(MDBoxLayout):
         self.text_input.padding = [0, v_pad, 0, v_pad]
 
     def _sync_bg(self, *args):
-        self._well_rect.pos = self.pos
-        self._well_rect.size = self.size
-        inset = dp(1.5)
+        x, y, w, h = self.x, self.y, self.width, self.height
+        if w <= dp(6) or h <= dp(6):
+            return
+
+        r_out = dp(11)
+        pad = dp(1.5)
+        r_in = max(dp(4), r_out - pad)
+
+        self._outer_rect.pos = (x, y)
+        self._outer_rect.size = (w, h)
+        self._outer_rect.radius = [r_out]
+
+        self._bg_rect.pos = (x + pad, y + pad)
+        self._bg_rect.size = (w - pad * 2, h - pad * 2)
+        self._bg_rect.radius = [r_in]
+
+        sh_h = min(dp(4.5), (h - pad * 2) * 0.14)
+        self._sh_rect.pos = (x + pad + dp(1), y + h - pad - sh_h)
+        self._sh_rect.size = (max(dp(4), w - (pad + dp(1)) * 2), sh_h)
+        self._sh_rect.radius = [r_in, r_in, dp(2), dp(2)]
+
+        rim_off = pad * 0.5
         self._line.rounded_rectangle = (
-            self.x + inset,
-            self.y + inset,
-            max(dp(4), self.width - inset * 2),
-            max(dp(4), self.height - inset * 2),
-            dp(10),
-            24,
+            x + rim_off,
+            y + rim_off,
+            w - rim_off * 2,
+            h - rim_off * 2,
+            r_out - rim_off,
+            32,
         )
         self._center_input_padding()
 
@@ -563,11 +581,11 @@ class _FeedbackInputWell(MDBoxLayout):
         pal = get_feedback_palette(settings_manager.theme)
         r, g, b, _ = pal["accent"]
         if focused:
-            self._line_col.rgba = (r, g, b, 0.88)
+            self._line_col.rgba = (r, g, b, 0.92)
             self._line.width = dp(1.2)
         else:
-            self._line_col.rgba = (r, g, b, 0.42)
-            self._line.width = dp(0.9)
+            self._line_col.rgba = (r, g, b, 0.45)
+            self._line.width = dp(0.95)
 
     @property
     def text(self):
@@ -578,14 +596,10 @@ class _FeedbackInputWell(MDBoxLayout):
         self.text_input.text = val
 
     def update_theme_colors(self):
-        theme_id = settings_manager.theme
-        pal = get_feedback_palette(theme_id)
-        if theme_id == "light":
-            self._well_rect.texture = self._in_light_tex
-        elif theme_id == "green":
-            self._well_rect.texture = self._in_green_tex
-        else:
-            self._well_rect.texture = self._in_dark_tex
+        pal = get_feedback_palette(settings_manager.theme)
+        self._outer_col.rgba = pal["well_outer"]
+        self._bg_col.rgba = pal["well_bg"]
+        self._sh_col.rgba = pal["well_shadow"]
         self.text_input.foreground_color = pal["text_primary"]
         self.text_input.hint_text_color = pal["hint"]
         self.text_input.cursor_color = pal["accent"]
@@ -627,7 +641,6 @@ class StudioFeedbackConsole(MDBoxLayout):
         self._screws_group = InstructionGroup()
         self.canvas.after.add(self._screws_group)
 
-        # Прокручиваемая область сообщений чата
         self.chat_scroll = ScrollView(
             size_hint=(1, 1),
             do_scroll_x=False,
@@ -645,7 +658,6 @@ class StudioFeedbackConsole(MDBoxLayout):
         self.chat_scroll.add_widget(self.messages_box)
         self.add_widget(self.chat_scroll)
 
-        # Нижняя панель ввода и отправки сообщения
         input_row = MDBoxLayout(
             orientation="horizontal",
             size_hint=(1, None),
