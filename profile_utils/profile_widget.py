@@ -5,7 +5,7 @@ import io
 from kivy.clock import Clock
 from kivy.core.image import Image as CoreImage
 from kivy.core.text import Label as CoreLabel
-from kivy.graphics import Color, InstructionGroup, Line, Rectangle
+from kivy.graphics import Color, InstructionGroup, Line, Rectangle, RoundedRectangle
 from kivy.metrics import dp, sp
 from kivy.properties import BooleanProperty, ListProperty, StringProperty
 from kivy.uix.behaviors import ButtonBehavior
@@ -31,8 +31,10 @@ def get_profile_palette(theme_id):
             "accent": [0.08, 0.58, 0.30, 1.0],
             "text_primary": [0.10, 0.16, 0.13, 1.0],
             "text_secondary": [0.34, 0.42, 0.38, 0.92],
-            "well_bg": [0.85, 0.88, 0.87, 1.0],
-            "well_line": [0.08, 0.58, 0.30, 0.35],
+            "well_outer": [0.72, 0.76, 0.78, 1.0],
+            "well_bg": [0.87, 0.90, 0.91, 1.0],
+            "well_shadow": [0.0, 0.0, 0.0, 0.12],
+            "well_line": [0.08, 0.58, 0.30, 0.45],
             "well_focus": [0.08, 0.58, 0.30, 0.92],
             "modal_bg": [0.93, 0.95, 0.94, 0.99],
             "modal_line": [0.08, 0.58, 0.30, 0.55],
@@ -47,8 +49,10 @@ def get_profile_palette(theme_id):
             "accent": [1.0, 0.52, 0.04, 1.0],
             "text_primary": [0.96, 0.97, 0.98, 1.0],
             "text_secondary": [0.70, 0.74, 0.78, 0.88],
-            "well_bg": [0.04, 0.05, 0.07, 0.98],
-            "well_line": [1.0, 0.52, 0.04, 0.28],
+            "well_outer": [0.18, 0.20, 0.23, 1.0],
+            "well_bg": [0.045, 0.055, 0.07, 1.0],
+            "well_shadow": [0.0, 0.0, 0.0, 0.55],
+            "well_line": [1.0, 0.52, 0.04, 0.42],
             "well_focus": [1.0, 0.52, 0.04, 0.90],
             "modal_bg": [0.09, 0.10, 0.13, 0.98],
             "modal_line": [1.0, 0.52, 0.04, 0.55],
@@ -62,8 +66,10 @@ def get_profile_palette(theme_id):
         "accent": [0.18, 0.92, 0.40, 1.0],
         "text_primary": [0.94, 0.99, 0.96, 1.0],
         "text_secondary": [0.68, 0.82, 0.74, 0.88],
-        "well_bg": [0.04, 0.06, 0.05, 0.98],
-        "well_line": [0.18, 0.92, 0.40, 0.28],
+        "well_outer": [0.16, 0.21, 0.19, 1.0],
+        "well_bg": [0.045, 0.070, 0.060, 1.0],
+        "well_shadow": [0.0, 0.0, 0.0, 0.55],
+        "well_line": [0.18, 0.92, 0.40, 0.42],
         "well_focus": [0.18, 0.92, 0.40, 0.90],
         "modal_bg": [0.07, 0.11, 0.09, 0.98],
         "modal_line": [0.18, 0.92, 0.40, 0.55],
@@ -140,6 +146,9 @@ class StudioProfileRackBox(MDBoxLayout):
         draw_songs_screws(self._screws_group, self.x, self.y, self.width, self.height, theme_id)
 
 
+StudioProfileConsole = StudioProfileRackBox
+
+
 class StudioProfileDivider(Widget):
     """Тонкий неоновый разделитель между строками данных."""
 
@@ -209,11 +218,7 @@ class StudioProfileInfoRow(MDBoxLayout):
 
 
 class StudioProfileInputWell(MDBoxLayout):
-    """Утопленный рэковый слот ввода с плавной векторной рамкой (64 сегмента)."""
-
-    _in_dark_tex = None
-    _in_green_tex = None
-    _in_light_tex = None
+    """Полностью векторный утопленный рэковый слот ввода без пустых зазоров в углах."""
 
     def __init__(self, icon_name, hint_text="", password=False, on_validate=None, **kwargs):
         super().__init__(**kwargs)
@@ -224,30 +229,21 @@ class StudioProfileInputWell(MDBoxLayout):
         self.spacing = dp(10)
         self._is_password = password
 
-        if StudioProfileInputWell._in_dark_tex is None:
-            StudioProfileInputWell._in_dark_tex = CoreImage(
-                io.BytesIO(base64.b64decode(promo_assets.INPUT_DARK_B64)), ext="png", mipmap=True
-            ).texture
-            StudioProfileInputWell._in_green_tex = CoreImage(
-                io.BytesIO(base64.b64decode(promo_assets.INPUT_GREEN_B64)), ext="png", mipmap=True
-            ).texture
-            StudioProfileInputWell._in_light_tex = CoreImage(
-                io.BytesIO(base64.b64decode(promo_assets.INPUT_LIGHT_B64)), ext="png", mipmap=True
-            ).texture
-
         with self.canvas.before:
-            Color(1, 1, 1, 1)
-            self._well_rect = Rectangle(
-                texture=self._in_dark_tex,
-                pos=self.pos,
-                size=self.size,
-            )
+            self._outer_col = Color(0.16, 0.21, 0.19, 1.0)
+            self._outer_rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(10)], segments=32)
+
+            self._bg_col = Color(0.045, 0.070, 0.060, 1.0)
+            self._bg_rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(8.5)], segments=32)
+
+            self._sh_col = Color(0.0, 0.0, 0.0, 0.55)
+            self._sh_rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(7)], segments=24)
 
         with self.canvas.after:
             self._line_col = Color(0.18, 0.92, 0.40, 0.45)
             self._line = Line(
-                rounded_rectangle=(self.x + dp(2), self.y + dp(2), self.width - dp(4), self.height - dp(4), dp(9), 64),
-                width=dp(0.9),
+                rounded_rectangle=(self.x, self.y, self.width, self.height, dp(9.25), 32),
+                width=dp(0.95),
             )
         self.bind(pos=self._sync_bg, size=self._sync_bg)
 
@@ -297,16 +293,35 @@ class StudioProfileInputWell(MDBoxLayout):
         self.text_input.padding = [0, v_pad, 0, v_pad]
 
     def _sync_bg(self, *args):
-        self._well_rect.pos = self.pos
-        self._well_rect.size = self.size
-        inset = dp(2)
+        x, y, w, h = self.x, self.y, self.width, self.height
+        if w <= dp(6) or h <= dp(6):
+            return
+
+        r_out = dp(10)
+        pad = dp(1.5)
+        r_in = max(dp(4), r_out - pad)
+
+        self._outer_rect.pos = (x, y)
+        self._outer_rect.size = (w, h)
+        self._outer_rect.radius = [r_out]
+
+        self._bg_rect.pos = (x + pad, y + pad)
+        self._bg_rect.size = (w - pad * 2, h - pad * 2)
+        self._bg_rect.radius = [r_in]
+
+        sh_h = min(dp(4.5), (h - pad * 2) * 0.14)
+        self._sh_rect.pos = (x + pad + dp(1), y + h - pad - sh_h)
+        self._sh_rect.size = (max(dp(4), w - (pad + dp(1)) * 2), sh_h)
+        self._sh_rect.radius = [r_in, r_in, dp(2), dp(2)]
+
+        rim_off = pad * 0.5
         self._line.rounded_rectangle = (
-            self.x + inset,
-            self.y + inset,
-            max(dp(4), self.width - inset * 2),
-            max(dp(4), self.height - inset * 2),
-            dp(9),
-            64,
+            x + rim_off,
+            y + rim_off,
+            w - rim_off * 2,
+            h - rim_off * 2,
+            r_out - rim_off,
+            32,
         )
         self._center_input_padding()
 
@@ -314,12 +329,12 @@ class StudioProfileInputWell(MDBoxLayout):
         pal = get_profile_palette(settings_manager.theme)
         r, g, b, _ = pal["accent"]
         if focused:
-            self._line_col.rgba = (r, g, b, 0.88)
+            self._line_col.rgba = (r, g, b, 0.92)
             self._line.width = dp(1.2)
             self.icon_w.text_color = pal["accent"]
         else:
             self._line_col.rgba = (r, g, b, 0.45)
-            self._line.width = dp(0.85)
+            self._line.width = dp(0.9)
             self.icon_w.text_color = pal["text_secondary"]
 
     def _toggle_password(self):
@@ -336,14 +351,10 @@ class StudioProfileInputWell(MDBoxLayout):
         self.text_input.text = val
 
     def update_theme_colors(self):
-        theme_id = settings_manager.theme
-        pal = get_profile_palette(theme_id)
-        if theme_id == "light":
-            self._well_rect.texture = self._in_light_tex
-        elif theme_id == "green":
-            self._well_rect.texture = self._in_green_tex
-        else:
-            self._well_rect.texture = self._in_dark_tex
+        pal = get_profile_palette(settings_manager.theme)
+        self._outer_col.rgba = pal["well_outer"]
+        self._bg_col.rgba = pal["well_bg"]
+        self._sh_col.rgba = pal["well_shadow"]
         self.text_input.foreground_color = pal["text_primary"]
         self.text_input.hint_text_color = pal["hint_color"]
         self.text_input.cursor_color = pal["accent"]
@@ -734,10 +745,10 @@ class StudioProfileModal(ModalView):
             Color(1, 1, 1, 1)
             Rectangle(texture=tex, pos=self.card.pos, size=self.card.size)
 
-        bay_x = self.card.x + self.card.width * (50.0 / 960.0)
-        bay_w = self.card.width * (860.0 / 960.0)
-        bay_y = self.card.y + self.card.height * (30.0 / 520.0)
-        bay_h = self.card.height * (460.0 / 520.0)
+        bay_x = self.card.x + self.card.width * (54.0 / 960.0)
+        bay_w = self.card.width * (852.0 / 960.0)
+        bay_y = self.card.y + self.card.height * (26.0 / 520.0)
+        bay_h = self.card.height * (468.0 / 520.0)
 
         draw_songs_bay_rim(self._rim_group, [(bay_x, bay_y, bay_w, bay_h, dp(9))], theme_id)
         draw_songs_screws(self._screws_group, self.card.x, self.card.y, self.card.width, self.card.height, theme_id)
