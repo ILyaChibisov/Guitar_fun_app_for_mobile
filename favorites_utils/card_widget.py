@@ -5,7 +5,7 @@ import io
 from kivy.animation import Animation
 from kivy.clock import Clock
 from kivy.core.image import Image as CoreImage
-from kivy.graphics import Color, Line, PushMatrix, PopMatrix, Rectangle, Rotate, Scale
+from kivy.graphics import Color, InstructionGroup, Line, PushMatrix, PopMatrix, Rectangle, Rotate, Scale
 from kivy.metrics import dp, sp
 from kivy.properties import ListProperty, NumericProperty, StringProperty
 from kivy.uix.floatlayout import FloatLayout
@@ -15,6 +15,7 @@ from kivymd.uix.boxlayout import MDBoxLayout
 from kivymd.uix.label import MDLabel
 
 from data.favorites import card_assets, pagination_assets
+from songs_alfa_utils.menu_widget import draw_songs_bay_rim, draw_songs_screws
 from state.settings_state import settings_state as settings_manager
 
 
@@ -38,7 +39,7 @@ class MetallicGuitarSongIcon(Widget):
 
         if not MetallicGuitarSongIcon._textures_loaded:
             def _load(b64_str):
-                return CoreImage(io.BytesIO(base64.b64decode(b64_str)), ext="png").texture
+                return CoreImage(io.BytesIO(base64.b64decode(b64_str)), ext="png", mipmap=True).texture
 
             MetallicGuitarSongIcon._dark_tex = _load(card_assets.GUITAR_DARK_B64)
             MetallicGuitarSongIcon._light_tex = _load(card_assets.GUITAR_LIGHT_B64)
@@ -75,7 +76,6 @@ class MetallicGuitarSongIcon(Widget):
             Rotate(angle=float(self.icon_angle), origin=(icx, icy))
             Scale(x=float(self.icon_scale), y=float(self.icon_scale), origin=(icx, icy))
 
-            # Тень-гравировка в нише
             Color(0, 0, 0, 0.26 if is_light else 0.65)
             Rectangle(
                 texture=mask_tex,
@@ -83,7 +83,6 @@ class MetallicGuitarSongIcon(Widget):
                 size=(ico_s, ico_s),
             )
 
-            # Неоновый ореол при нажатии
             if ga > 0.01:
                 halo_s = round(ico_s * 1.14)
                 Color(r, g, b, 0.45 * ga)
@@ -93,7 +92,6 @@ class MetallicGuitarSongIcon(Widget):
                     size=(halo_s, halo_s),
                 )
 
-            # Шлифованная металлическая гитарка с нотами
             Color(1, 1, 1, 1)
             Rectangle(
                 texture=metal_tex,
@@ -101,7 +99,6 @@ class MetallicGuitarSongIcon(Widget):
                 size=(ico_s, ico_s),
             )
 
-            # Световая тонировка при нажатии
             if ga > 0.01:
                 Color(r, g, b, 0.55 * ga)
                 Rectangle(
@@ -130,10 +127,10 @@ class TabsCountLedBox(FloatLayout):
 
         if TabsCountLedBox._disp_dark is None:
             TabsCountLedBox._disp_dark = CoreImage(
-                io.BytesIO(base64.b64decode(pagination_assets.DISP_DARK_B64)), ext="png"
+                io.BytesIO(base64.b64decode(pagination_assets.DISP_DARK_B64)), ext="png", mipmap=True
             ).texture
             TabsCountLedBox._disp_light = CoreImage(
-                io.BytesIO(base64.b64decode(pagination_assets.DISP_LIGHT_B64)), ext="png"
+                io.BytesIO(base64.b64decode(pagination_assets.DISP_LIGHT_B64)), ext="png", mipmap=True
             ).texture
 
         self.glow_label = Label(
@@ -209,11 +206,11 @@ class TabsCountLedBox(FloatLayout):
             Rectangle(pos=(gx, gy), size=(gw, gh))
 
             Color(r, g, b, 0.55)
-            Line(rounded_rectangle=(gx, gy, gw, gh, gr), width=dp(1.0))
+            Line(rounded_rectangle=(gx, gy, gw, gh, gr, 48), width=dp(1.0))
 
 
 class StudioFavoriteSongCard(FloatLayout):
-    """Студийная рэковая карточка песни с винтами, LED-счётчиком подборов и анимацией нажатия."""
+    """Студийная рэковая карточка песни в избранном с векторными винтами и тонкими рамками ниши."""
 
     CARD_HEIGHT = dp(58)
     TAP_THRESHOLD = dp(15)
@@ -245,21 +242,26 @@ class StudioFavoriteSongCard(FloatLayout):
 
         if StudioFavoriteSongCard._panel_dark_tex is None:
             StudioFavoriteSongCard._panel_dark_tex = CoreImage(
-                io.BytesIO(base64.b64decode(card_assets.CARD_DARK_B64)), ext="png"
+                io.BytesIO(base64.b64decode(card_assets.CARD_DARK_B64)), ext="png", mipmap=True
             ).texture
             StudioFavoriteSongCard._panel_green_tex = CoreImage(
-                io.BytesIO(base64.b64decode(card_assets.CARD_GREEN_B64)), ext="png"
+                io.BytesIO(base64.b64decode(card_assets.CARD_GREEN_B64)), ext="png", mipmap=True
             ).texture
             StudioFavoriteSongCard._panel_light_tex = CoreImage(
-                io.BytesIO(base64.b64decode(card_assets.CARD_LIGHT_B64)), ext="png"
+                io.BytesIO(base64.b64decode(card_assets.CARD_LIGHT_B64)), ext="png", mipmap=True
             ).texture
 
-        # Отступы по бокам увеличены с учётом толстых рамок с винтами
+        self._rim_group = InstructionGroup()
+        self.canvas.after.add(self._rim_group)
+
+        self._screws_group = InstructionGroup()
+        self.canvas.after.add(self._screws_group)
+
         content = MDBoxLayout(
             orientation="horizontal",
             size_hint=(1, 1),
             pos_hint={"x": 0, "y": 0},
-            padding=[dp(22), dp(4), dp(22), dp(4)],
+            padding=[dp(24), dp(4), dp(24), dp(4)],
             spacing=dp(6),
             md_bg_color=[0, 0, 0, 0],
         )
@@ -297,14 +299,11 @@ class StudioFavoriteSongCard(FloatLayout):
             shorten=True,
             shorten_from="right",
         )
-
         self.artist_label.bind(width=lambda inst, val: setattr(inst, "text_size", (val, inst.height)))
         self.title_label.bind(width=lambda inst, val: setattr(inst, "text_size", (val, inst.height)))
-
         text_layout.add_widget(self.artist_label)
         text_layout.add_widget(self.title_label)
 
-        # Квадратик LED-дисплея с количеством подборов (как в пагинации)
         self.count_box = TabsCountLedBox()
         self.arrow = MDLabel(
             text="›",
@@ -326,32 +325,30 @@ class StudioFavoriteSongCard(FloatLayout):
         self.title_label.text = title
         self.count_box.text = str(tabs_count) if tabs_count else "1"
 
-
         self.bind(
             pos=self._redraw_frame,
             size=self._redraw_frame,
+            opacity=self._redraw_frame,
             press_glow=self._redraw_frame,
             card_scale=self._redraw_frame,
             accent_color=self._redraw_frame,
         )
-
         self.update_theme_colors()
 
     @staticmethod
     def _get_theme_palette(theme_id):
-        """Палитра цветов в точности как в LED-дисплее пагинации."""
         if theme_id == "light":
             return {
                 "accent": [0.06, 0.56, 0.28, 1.0],
                 "led": [0.12, 0.85, 0.45, 1.0],
-                "artist": [0.06, 0.54, 0.28, 1.0],     # Зелёный для светлой темы
+                "artist": [0.06, 0.54, 0.28, 1.0],
                 "secondary": [0.22, 0.28, 0.25, 1.0],
             }
         elif theme_id == "dark":
             return {
                 "accent": [1.0, 0.52, 0.04, 1.0],
                 "led": [1.0, 0.52, 0.04, 1.0],
-                "artist": [1.0, 0.62, 0.14, 1.0],      # Оранжевый для тёмной темы (как в пагинации)
+                "artist": [1.0, 0.62, 0.14, 1.0],
                 "secondary": [0.80, 0.83, 0.86, 0.88],
             }
         return {
@@ -384,13 +381,14 @@ class StudioFavoriteSongCard(FloatLayout):
 
     def _redraw_frame(self, *args):
         self.canvas.before.clear()
-        self.canvas.after.clear()
-        if self.width <= 4 or self.height <= 4:
+        self._rim_group.clear()
+        self._screws_group.clear()
+
+        if self.width <= 4 or self.height <= 4 or self.opacity < 0.05:
             return
 
         theme_id = settings_manager.theme
-        is_light = theme_id == "light"
-
+        is_light = (theme_id == "light")
         if is_light:
             panel_tex = self._panel_light_tex
         elif theme_id == "green":
@@ -414,27 +412,25 @@ class StudioFavoriteSongCard(FloatLayout):
         rim_y = y + ry_n * h
         rim_w = rw_n * w
         rim_h = rh_n * h
-        rim_r = meta["rim_radius_norm"] * h
+        rim_r = dp(8)
 
         with self.canvas.before:
             Color(1, 1, 1, 1)
             Rectangle(texture=panel_tex, pos=(x, y), size=(w, h))
-
             if pg > 0.01:
                 Color(r, g, b, 0.14 * pg)
                 Rectangle(pos=(rim_x, rim_y), size=(rim_w, rim_h))
 
-        with self.canvas.after:
-            if pg > 0.01:
-                Color(r, g, b, 0.35 * pg)
-                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r), width=dp(2.4))
-                Color(min(1.0, r + 0.18), min(1.0, g + 0.18), min(1.0, b + 0.18), 0.95 * pg)
-                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r), width=dp(1.2))
-            else:
-                Color(r, g, b, 0.24 if is_light else 0.18)
-                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r), width=dp(1.0))
+        if pg > 0.01:
+            self._rim_group.add(Color(r, g, b, 0.35 * pg))
+            self._rim_group.add(Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 64), width=dp(2.2)))
+            self._rim_group.add(Color(min(1.0, r + 0.18), min(1.0, g + 0.18), min(1.0, b + 0.18), 0.95 * pg))
+            self._rim_group.add(Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 64), width=dp(1.1)))
+        else:
+            draw_songs_bay_rim(self._rim_group, [(rim_x, rim_y, rim_w, rim_h, rim_r)], theme_id)
 
-    # --- Анимация нажатия и обработка кликов ---
+        draw_songs_screws(self._screws_group, x, y, w, h, theme_id)
+
     def _animate_press_down(self):
         Animation.cancel_all(self, "press_glow", "card_scale")
         Animation.cancel_all(self.icon, "glow_alpha", "icon_scale", "icon_angle")
@@ -446,17 +442,14 @@ class StudioFavoriteSongCard(FloatLayout):
     def _animate_press_release(self, trigger_callback=False):
         Animation.cancel_all(self, "press_glow", "card_scale")
         Animation.cancel_all(self.icon, "glow_alpha", "icon_scale", "icon_angle")
-
         card_anim = Animation(press_glow=1.0, card_scale=1.01, duration=0.08, t="out_quad") + Animation(
             press_glow=0.0, card_scale=1.0, duration=0.22, t="out_cubic"
         )
         icon_anim = Animation(
             glow_alpha=1.0, icon_scale=1.16, icon_angle=7.0, duration=0.09, t="out_quad"
         ) + Animation(glow_alpha=0.0, icon_scale=1.0, icon_angle=0.0, duration=0.24, t="out_back")
-
         card_anim.start(self)
         icon_anim.start(self.icon)
-
         if trigger_callback and self.on_click_callback:
             Clock.schedule_once(
                 lambda dt: self.on_click_callback(self.song_id, self.title, self.artist),
@@ -508,7 +501,6 @@ class StudioFavoriteSongCard(FloatLayout):
             return False
 
         self._cancel_long_press()
-
         dx = touch.x - self._touch_down_pos[0]
         dy = touch.y - self._touch_down_pos[1]
         was_long = self._long_press_triggered
