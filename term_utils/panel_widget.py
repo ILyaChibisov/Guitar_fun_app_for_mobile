@@ -10,14 +10,21 @@ from kivy.properties import BooleanProperty, ListProperty, NumericProperty
 from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.widget import Widget
 
+from songs_utils.button_widget import draw_songs_panel_chassis_decor
 from state.settings_state import settings_state as settings_manager
 
 try:
     from data.term import term_panel_assets
-except ImportError:
+    _ = term_panel_assets.PANEL_META
+except (ImportError, AttributeError):
     from term_utils.panel_generator import save_term_panel_assets
     save_term_panel_assets()
     from data.term import term_panel_assets
+
+
+def draw_term_panel_chassis_decor(canvas_group, x, y, w, h, theme_id="dark"):
+    """Рисует цветную векторную обводку внутренней шахты и 4 круглых винта консоли термина."""
+    draw_songs_panel_chassis_decor(canvas_group, x, y, w, h, theme_id=theme_id)
 
 
 class TermPanelFader(Widget):
@@ -44,10 +51,10 @@ class TermPanelFader(Widget):
 
         if TermPanelFader._track_tex is None:
             raw_t = base64.b64decode(term_panel_assets.TRACK_PNG_BASE64)
-            TermPanelFader._track_tex = CoreImage(io.BytesIO(raw_t), ext="png").texture
+            TermPanelFader._track_tex = CoreImage(io.BytesIO(raw_t), ext="png", mipmap=True).texture
         if TermPanelFader._knob_tex is None:
             raw_k = base64.b64decode(term_panel_assets.KNOB_PNG_BASE64)
-            TermPanelFader._knob_tex = CoreImage(io.BytesIO(raw_k), ext="png").texture
+            TermPanelFader._knob_tex = CoreImage(io.BytesIO(raw_k), ext="png", mipmap=True).texture
 
         self.bind(
             pos=self.update_canvas,
@@ -110,12 +117,14 @@ class TermPanelFader(Widget):
                     pos=(slot_x - dp(1), slot_y1),
                     size=(slot_w + dp(2), fill_h),
                     radius=[slot_rad],
+                    segments=16,
                 )
                 Color(r, g, b, 0.96)
                 RoundedRectangle(
                     pos=(slot_x + dp(0.6), slot_y1 + dp(0.6)),
                     size=(max(dp(1.5), slot_w - dp(1.2)), max(dp(1.5), fill_h - dp(0.6))),
                     radius=[slot_rad * 0.85],
+                    segments=16,
                 )
 
             Color(1, 1, 1, 1)
@@ -132,6 +141,7 @@ class TermPanelFader(Widget):
                 pos=(led_x, led_y),
                 size=(led_w, led_h),
                 radius=[dp(1.5)],
+                segments=12,
             )
 
     def _y_to_value(self, touch_y):
@@ -162,7 +172,7 @@ class TermPanelFader(Widget):
 
 
 class TermPanelButton(ButtonBehavior, Widget):
-    """Студийный триггер-пэд (галочка подтверждения) с неоновым световодом."""
+    """Студийный триггер-пэд (галочка подтверждения) без чёрной обводки, с неоновым световодом."""
 
     is_active = BooleanProperty(False)
     is_pressed = BooleanProperty(False)
@@ -170,10 +180,14 @@ class TermPanelButton(ButtonBehavior, Widget):
 
     _textures_loaded = False
     _panel_dark = None
+    _panel_green = None
     _panel_light = None
     _well_dark = None
     _up_dark = None
     _down_dark = None
+    _well_green = None
+    _up_green = None
+    _down_green = None
     _well_light = None
     _up_light = None
     _down_light = None
@@ -185,23 +199,35 @@ class TermPanelButton(ButtonBehavior, Widget):
             return
 
         def _load(b64_str):
-            return CoreImage(io.BytesIO(base64.b64decode(b64_str)), ext="png").texture
+            return CoreImage(io.BytesIO(base64.b64decode(b64_str)), ext="png", mipmap=True).texture
 
         cls._panel_dark = _load(term_panel_assets.PANEL_DARK_B64)
+        cls._panel_green = _load(getattr(term_panel_assets, "PANEL_GREEN_B64", term_panel_assets.PANEL_DARK_B64))
         cls._panel_light = _load(term_panel_assets.PANEL_LIGHT_B64)
+
         cls._well_dark = _load(term_panel_assets.WELL_DARK_B64)
         cls._up_dark = _load(term_panel_assets.KEY_UP_DARK_B64)
         cls._down_dark = _load(term_panel_assets.KEY_DOWN_DARK_B64)
+
+        cls._well_green = _load(getattr(term_panel_assets, "WELL_GREEN_B64", term_panel_assets.WELL_DARK_B64))
+        cls._up_green = _load(getattr(term_panel_assets, "KEY_UP_GREEN_B64", term_panel_assets.KEY_UP_DARK_B64))
+        cls._down_green = _load(getattr(term_panel_assets, "KEY_DOWN_GREEN_B64", term_panel_assets.KEY_DOWN_DARK_B64))
+
         cls._well_light = _load(term_panel_assets.WELL_LIGHT_B64)
         cls._up_light = _load(term_panel_assets.KEY_UP_LIGHT_B64)
         cls._down_light = _load(term_panel_assets.KEY_DOWN_LIGHT_B64)
+
         cls._back_icon = _load(term_panel_assets.BACK_ICON_B64)
         cls._textures_loaded = True
 
     @classmethod
     def get_chassis_texture(cls, theme_id):
         cls._ensure_textures()
-        return cls._panel_light if theme_id == "light" else cls._panel_dark
+        if theme_id == "light":
+            return cls._panel_light
+        if theme_id == "green":
+            return cls._panel_green
+        return cls._panel_dark
 
     def __init__(self, on_click=None, **kwargs):
         super().__init__(**kwargs)
@@ -254,25 +280,27 @@ class TermPanelButton(ButtonBehavior, Widget):
         btn_w = round(btn_w)
         btn_h = round(btn_h)
 
-        is_light = settings_manager.theme == "light"
+        theme_id = settings_manager.theme
+        is_light = (theme_id == "light")
         pressed = self.is_pressed
         meta = term_panel_assets.DOWN_META if pressed else term_panel_assets.UP_META
 
         if is_light:
-            well_tex = self._well_light
             key_tex = self._down_light if pressed else self._up_light
+        elif theme_id == "green":
+            key_tex = self._down_green if pressed else self._up_green
         else:
-            well_tex = self._well_dark
             key_tex = self._down_dark if pressed else self._up_dark
 
         r, g, b, _ = self.accent_color
         lit = pressed or self.is_active
 
         with self.canvas:
+            # 1. Клавиша пэда (без чёрной внешней обводки, как в аккордах и песнях)
             Color(1, 1, 1, 1)
-            Rectangle(texture=well_tex, pos=(bx, by), size=(btn_w, btn_h))
             Rectangle(texture=key_tex, pos=(bx, by), size=(btn_w, btn_h))
 
+            # 2. Неоновый контур-световод по периметру клавиши
             rx_n, ry_n, rw_n, rh_n = meta["rim_box_norm"]
             rim_x = bx + rx_n * btn_w
             rim_y = by + ry_n * btn_h
@@ -282,13 +310,14 @@ class TermPanelButton(ButtonBehavior, Widget):
 
             if lit:
                 Color(r, g, b, 0.28)
-                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r), width=dp(2.4))
+                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 24), width=dp(2.4))
                 Color(min(1.0, r + 0.18), min(1.0, g + 0.18), min(1.0, b + 0.18), 0.95)
-                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r), width=dp(1.2))
+                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 24), width=dp(1.2))
             else:
                 Color(r, g, b, 0.26 if is_light else 0.24)
-                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r), width=dp(1.0))
+                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 24), width=dp(1.0))
 
+            # 3. Центральная гравировка иконки
             if self._back_icon is not None:
                 icx = bx + btn_w * 0.5
                 icy = by + meta["center_y_norm"] * btn_h
@@ -315,6 +344,7 @@ class TermPanelButton(ButtonBehavior, Widget):
                     Color(min(1.0, r + 0.22), min(1.0, g + 0.22), min(1.0, b + 0.22), 0.98)
                 else:
                     Color(0.22, 0.26, 0.24, 0.85) if is_light else Color(0.84, 0.87, 0.90, 0.82)
+
                 Rectangle(
                     texture=self._back_icon,
                     pos=(round(icx - ico_size * 0.5), round(icy - ico_size * 0.5)),

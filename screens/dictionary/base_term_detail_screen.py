@@ -7,7 +7,7 @@
 """
 from io import BytesIO
 from kivy.metrics import dp, sp
-from kivy.graphics import Color, Rectangle
+from kivy.graphics import Color, InstructionGroup, Rectangle
 from kivy.core.image import Image as CoreImage
 from kivy.core.window import Window
 from kivy.clock import Clock
@@ -32,7 +32,8 @@ from localization.localization import get_text
 from api.client import api
 from utils.notifications import notify
 from screens.components.loading_spinner import LoadingSpinner
-from term_utils.panel_widget import TermPanelButton, TermPanelFader
+from term_utils.panel_widget import TermPanelButton, TermPanelFader, draw_term_panel_chassis_decor
+
 
 
 logger = screen_logger('BaseTermDetail')
@@ -185,6 +186,9 @@ class TermFontPanel(MDCard):
                 size=(self.PANEL_WIDTH, self.height),
             )
 
+        self._decor_group = InstructionGroup()
+        self.canvas.after.add(self._decor_group)
+
         self.bind(pos=self._update_bg, size=self._update_bg)
 
         self._visible_x = None
@@ -212,6 +216,10 @@ class TermFontPanel(MDCard):
         if hasattr(self, 'content'):
             self.content.pos = (self.x, self.y)
             self.content.size = (self.PANEL_WIDTH, self.height)
+        if hasattr(self, '_decor_group'):
+            draw_term_panel_chassis_decor(
+                self._decor_group, self.x, self.y, self.PANEL_WIDTH, self.height, settings_manager.theme
+            )
 
     def _init_position(self):
         self._hidden_x = Window.width + dp(4)
@@ -337,10 +345,15 @@ class TermFontPanel(MDCard):
         accent = TermDetailColors.get_accent(theme_id)
         self.bg_rect.texture = TermPanelButton.get_chassis_texture(theme_id)
         self.bg_color_inst.rgba = (1, 1, 1, 1)
+        if hasattr(self, '_decor_group'):
+            draw_term_panel_chassis_decor(
+                self._decor_group, self.x, self.y, self.PANEL_WIDTH, self.height, theme_id
+            )
         self.val_label.text_color = accent
         self._style_slider(self.font_slider, accent)
         if hasattr(self, 'back_btn'):
             self.back_btn.update_theme_colors()
+
 
 class BaseTermDetailScreen(BaseScreen):
     SCREEN_NAME = 'base_term_detail'
