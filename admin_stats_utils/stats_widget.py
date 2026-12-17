@@ -5,7 +5,7 @@ import io
 from kivy.clock import Clock
 from kivy.core.image import Image as CoreImage
 from kivy.core.text import Label as CoreLabel
-from kivy.graphics import Color, Ellipse, Line, Mesh, Rectangle, RoundedRectangle
+from kivy.graphics import Color, Ellipse, InstructionGroup, Line, Mesh, Rectangle, RoundedRectangle
 from kivy.metrics import dp, sp
 from kivy.properties import BooleanProperty, ListProperty, NumericProperty, StringProperty
 from kivy.uix.anchorlayout import AnchorLayout
@@ -16,7 +16,12 @@ from kivymd.uix.boxlayout import MDBoxLayout
 from kivymd.uix.label import MDLabel
 
 from settings_utils.settings_widget import get_settings_palette
-from songs_alfa_utils.menu_widget import AlfaArrowPad, _draw_crisp_hardware_key
+from songs_alfa_utils.menu_widget import (
+    AlfaArrowPad,
+    _draw_crisp_hardware_key,
+    draw_songs_bay_rim,
+    draw_songs_screws,
+)
 from state.settings_state import settings_state as settings_manager
 
 try:
@@ -65,7 +70,6 @@ def _format_pct(part, total):
     if pct >= 0.1:
         return f"{pct:.2f}".rstrip("0").rstrip(".") + "%"
     return "<0.1%"
-
 
 
 def _make_single_line_label(**kwargs):
@@ -183,7 +187,6 @@ def _draw_key_content_with_gauge(
     lbl_pct = _fit_core_label(pct_str, max_w=right_w, start_sp=10.5, min_sp=7.5, bold=True, color=t_col)
 
     with canvas:
-        # Левая колонка: заголовок + количество
         t1 = lbl_top.texture
         if t1:
             Color(1, 1, 1, 1)
@@ -196,7 +199,6 @@ def _draw_key_content_with_gauge(
             y2 = ky + kh * 0.28 - t2.height * 0.5
             Rectangle(texture=t2, pos=(round(left_x), round(y2)), size=t2.size)
 
-        # Правая колонка: процент сверху + шкала прогресса снизу
         tp = lbl_pct.texture
         if tp:
             Color(1, 1, 1, 1)
@@ -208,20 +210,17 @@ def _draw_key_content_with_gauge(
         bar_y = round(ky + kh * 0.28 - bar_h * 0.5)
         bar_r = bar_h * 0.5
 
-        # Фон трека шкалы
         Color(*(0.15, 0.22, 0.18, 0.22) if is_light else (0.04, 0.06, 0.08, 0.88))
-        RoundedRectangle(pos=(right_x, bar_y), size=(right_w, bar_h), radius=[bar_r])
+        RoundedRectangle(pos=(right_x, bar_y), size=(right_w, bar_h), radius=[bar_r], segments=32)
 
-        # Заполненная часть шкалы
         if pct_val > 0:
             fill_w = max(bar_h, right_w * (pct_val / 100.0))
             fill_w = min(right_w, fill_w)
             Color(r, g, b, 0.95 if is_lit else 0.65)
-            RoundedRectangle(pos=(right_x, bar_y), size=(fill_w, bar_h), radius=[bar_r])
+            RoundedRectangle(pos=(right_x, bar_y), size=(fill_w, bar_h), radius=[bar_r], segments=32)
 
-        # Контур шкалы
         Color(*(0.15, 0.25, 0.20, 0.35) if is_light else (r, g, b, 0.35))
-        Line(rounded_rectangle=(right_x, bar_y, right_w, bar_h, bar_r), width=dp(0.9))
+        Line(rounded_rectangle=(right_x, bar_y, right_w, bar_h, bar_r, 48), width=dp(0.9))
 
 
 class StatsCategoryKey(ButtonBehavior, Widget):
@@ -311,7 +310,6 @@ class StatsCategoryKey(ButtonBehavior, Widget):
             bold=True,
             color=t_col,
         )
-
         with self.canvas:
             tex = lbl.texture
             if tex:
@@ -338,7 +336,6 @@ class StatsCategorySelectorBar(MDBoxLayout):
         super().__init__(**kwargs)
         self.active_category = active_category
         self.on_select = on_select
-
         self.orientation = "horizontal"
         self.size_hint = (1, None)
         self.height = dp(52)
@@ -347,12 +344,12 @@ class StatsCategorySelectorBar(MDBoxLayout):
 
         with self.canvas.before:
             self._bg_col = Color(0.08, 0.10, 0.11, 0.96)
-            self._bg_rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(14)])
+            self._bg_rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(14)], segments=48)
         with self.canvas.after:
             self._line_col = Color(0.2, 0.8, 0.4, 0.4)
             self._line = Line(
-                rounded_rectangle=(self.x, self.y, self.width, self.height, dp(14)),
-                width=dp(1.1),
+                rounded_rectangle=(self.x, self.y, self.width, self.height, dp(14), 64),
+                width=dp(1.0),
             )
         self.bind(pos=self._sync_bg, size=self._sync_bg)
 
@@ -382,13 +379,12 @@ class StatsCategorySelectorBar(MDBoxLayout):
     def _sync_bg(self, *args):
         self._bg_rect.pos = self.pos
         self._bg_rect.size = self.size
-        self._line.rounded_rectangle = (self.x, self.y, self.width, self.height, dp(14))
+        self._line.rounded_rectangle = (self.x, self.y, self.width, self.height, dp(14), 64)
 
     def _build_pages(self):
         self.carousel.clear_widgets()
         self.cat_keys = {}
         self.slides = []
-
         chunks = [self.CATEGORIES[i:i + self.PER_PAGE] for i in range(0, len(self.CATEGORIES), self.PER_PAGE)]
         for idx, chunk in enumerate(chunks):
             row = MDBoxLayout(orientation="horizontal", size_hint=(1, 1), spacing=dp(6), padding=[dp(2), 0, dp(2), 0])
@@ -431,7 +427,7 @@ class StatsCategorySelectorBar(MDBoxLayout):
 
 
 class StatsStudioConsole(MDBoxLayout):
-    """Единая студийная рэковая консоль статистики с симметричными полями ниши."""
+    """Единая студийная рэковая консоль статистики с векторными винтами и тонкой рамкой ниши."""
 
     _dark_tex = None
     _green_tex = None
@@ -444,15 +440,21 @@ class StatsStudioConsole(MDBoxLayout):
         self.padding = [dp(28), dp(20), dp(28), dp(20)]
         self.spacing = dp(8)
 
+        self._rim_group = InstructionGroup()
+        self.canvas.after.add(self._rim_group)
+
+        self._screws_group = InstructionGroup()
+        self.canvas.after.add(self._screws_group)
+
         if StatsStudioConsole._dark_tex is None:
             StatsStudioConsole._dark_tex = CoreImage(
-                io.BytesIO(base64.b64decode(stats_assets.PANEL_DARK_B64)), ext="png"
+                io.BytesIO(base64.b64decode(stats_assets.PANEL_DARK_B64)), ext="png", mipmap=True
             ).texture
             StatsStudioConsole._green_tex = CoreImage(
-                io.BytesIO(base64.b64decode(stats_assets.PANEL_GREEN_B64)), ext="png"
+                io.BytesIO(base64.b64decode(stats_assets.PANEL_GREEN_B64)), ext="png", mipmap=True
             ).texture
             StatsStudioConsole._light_tex = CoreImage(
-                io.BytesIO(base64.b64decode(stats_assets.PANEL_LIGHT_B64)), ext="png"
+                io.BytesIO(base64.b64decode(stats_assets.PANEL_LIGHT_B64)), ext="png", mipmap=True
             ).texture
 
         self.bind(pos=self._redraw, size=self._redraw)
@@ -463,12 +465,13 @@ class StatsStudioConsole(MDBoxLayout):
 
     def _redraw(self, *args):
         self.canvas.before.clear()
-        self.canvas.after.clear()
+        self._rim_group.clear()
+        self._screws_group.clear()
+
         if self.width <= 10 or self.height <= 10:
             return
 
         theme_id = settings_manager.theme
-        pal = get_settings_palette(theme_id)
         if theme_id == "light":
             tex = self._light_tex
         elif theme_id == "green":
@@ -481,8 +484,6 @@ class StatsStudioConsole(MDBoxLayout):
         by = self.y + by_n * self.height
         bw = bw_n * self.width
         bh = bh_n * self.height
-        br = stats_assets.STATS_PANEL_META["bay_radius_norm"] * self.height
-        r, g, b, _ = pal["accent"]
 
         inset_x = dp(11)
         inset_y = dp(10)
@@ -498,9 +499,8 @@ class StatsStudioConsole(MDBoxLayout):
             Color(1, 1, 1, 1)
             Rectangle(texture=tex, pos=self.pos, size=self.size)
 
-        with self.canvas.after:
-            Color(r, g, b, 0.30 if theme_id != "light" else 0.38)
-            Line(rounded_rectangle=(bx, by, bw, bh, br), width=dp(1.1))
+        draw_songs_bay_rim(self._rim_group, [(bx, by, bw, bh, dp(9))], theme_id)
+        draw_songs_screws(self._screws_group, self.x, self.y, self.width, self.height, theme_id)
 
 
 class StatsLedCounterBox(AnchorLayout):
@@ -524,10 +524,10 @@ class StatsLedCounterBox(AnchorLayout):
 
         if StatsLedCounterBox._led_dark is None:
             StatsLedCounterBox._led_dark = CoreImage(
-                io.BytesIO(base64.b64decode(stats_assets.LED_DARK_B64)), ext="png"
+                io.BytesIO(base64.b64decode(stats_assets.LED_DARK_B64)), ext="png", mipmap=True
             ).texture
             StatsLedCounterBox._led_light = CoreImage(
-                io.BytesIO(base64.b64decode(stats_assets.LED_LIGHT_B64)), ext="png"
+                io.BytesIO(base64.b64decode(stats_assets.LED_LIGHT_B64)), ext="png", mipmap=True
             ).texture
 
         self.inner = MDBoxLayout(
@@ -556,6 +556,7 @@ class StatsLedCounterBox(AnchorLayout):
             size_hint=(1, None),
             height=dp(16),
         )
+
         self.inner.add_widget(self.val_lbl)
         self.inner.add_widget(self.cap_lbl)
         self.add_widget(self.inner)
@@ -570,6 +571,7 @@ class StatsLedCounterBox(AnchorLayout):
 
     def _fit_fonts(self):
         avail_w = max(dp(20), self.width - dp(22))
+
         vfs = sp(19)
         vl = CoreLabel(text=self.value_text, font_size=vfs, bold=True)
         vl.refresh()
@@ -625,8 +627,8 @@ class StatsLedCounterBox(AnchorLayout):
         with self.canvas.after:
             Color(r, g, b, 0.50 if is_light else 0.42)
             Line(
-                rounded_rectangle=(self.x + dp(2), self.y + dp(2), self.width - dp(4), self.height - dp(4), dp(10)),
-                width=dp(1.1),
+                rounded_rectangle=(self.x + dp(2), self.y + dp(2), self.width - dp(4), self.height - dp(4), dp(10), 64),
+                width=dp(1.0),
             )
 
 
@@ -789,12 +791,12 @@ class StatsTabPaginatedWell(MDBoxLayout):
         )
         with self.well.canvas.before:
             self._well_bg = Color(0.06, 0.08, 0.09, 0.95)
-            self._well_rect = RoundedRectangle(pos=self.well.pos, size=self.well.size, radius=[dp(12)])
+            self._well_rect = RoundedRectangle(pos=self.well.pos, size=self.well.size, radius=[dp(12)], segments=48)
         with self.well.canvas.after:
             self._well_line_col = Color(0.3, 0.3, 0.3, 0.5)
             self._well_line = Line(
-                rounded_rectangle=(self.well.x, self.well.y, self.well.width, self.well.height, dp(12)),
-                width=dp(1.1),
+                rounded_rectangle=(self.well.x, self.well.y, self.well.width, self.well.height, dp(12), 64),
+                width=dp(0.9),
             )
         self.well.bind(pos=self._sync_well, size=self._sync_well)
 
@@ -825,7 +827,7 @@ class StatsTabPaginatedWell(MDBoxLayout):
     def _sync_well(self, *args):
         self._well_rect.pos = self.well.pos
         self._well_rect.size = self.well.size
-        self._well_line.rounded_rectangle = (self.well.x, self.well.y, self.well.width, self.well.height, dp(12))
+        self._well_line.rounded_rectangle = (self.well.x, self.well.y, self.well.width, self.well.height, dp(12), 64)
 
     def set_tabs(self, caption_title, tab_items, active_tab=None):
         """tab_items: список кортежей (tab_id, title_text, sub_text) или (tab_id, title_text, sub_text, progress_pct)"""
@@ -852,7 +854,6 @@ class StatsTabPaginatedWell(MDBoxLayout):
             return
 
         chunks = [tab_items[i:i + self.PER_PAGE] for i in range(0, len(tab_items), self.PER_PAGE)]
-
         for page_idx, chunk in enumerate(chunks):
             page_row = MDBoxLayout(
                 orientation="horizontal",
@@ -1048,12 +1049,12 @@ class LetterPaginatedWell(MDBoxLayout):
         )
         with self.well.canvas.before:
             self._well_bg = Color(0.06, 0.08, 0.09, 0.95)
-            self._well_rect = RoundedRectangle(pos=self.well.pos, size=self.well.size, radius=[dp(12)])
+            self._well_rect = RoundedRectangle(pos=self.well.pos, size=self.well.size, radius=[dp(12)], segments=48)
         with self.well.canvas.after:
             self._well_line_col = Color(0.3, 0.3, 0.3, 0.5)
             self._well_line = Line(
-                rounded_rectangle=(self.well.x, self.well.y, self.well.width, self.well.height, dp(12)),
-                width=dp(1.1),
+                rounded_rectangle=(self.well.x, self.well.y, self.well.width, self.well.height, dp(12), 64),
+                width=dp(0.9),
             )
         self.well.bind(pos=self._sync_well, size=self._sync_well)
 
@@ -1084,7 +1085,7 @@ class LetterPaginatedWell(MDBoxLayout):
     def _sync_well(self, *args):
         self._well_rect.pos = self.well.pos
         self._well_rect.size = self.well.size
-        self._well_line.rounded_rectangle = (self.well.x, self.well.y, self.well.width, self.well.height, dp(12))
+        self._well_line.rounded_rectangle = (self.well.x, self.well.y, self.well.width, self.well.height, dp(12), 64)
 
     def set_cards(self, group_title, cards_data):
         """cards_data: список кортежей (title_text, sub_text, is_lit) или (title_text, sub_text, is_lit, progress_pct)"""
@@ -1111,7 +1112,6 @@ class LetterPaginatedWell(MDBoxLayout):
             return
 
         chunks = [cards_data[i:i + self.PER_PAGE] for i in range(0, len(cards_data), self.PER_PAGE)]
-
         for page_idx, chunk in enumerate(chunks):
             page_row = MDBoxLayout(
                 orientation="horizontal",
@@ -1188,7 +1188,6 @@ class StatsChartCanvas(Widget):
         if not self.points:
             self.selected_index = -1
         else:
-            # Выделяем последнюю точку с ненулевым значением, чтобы сразу видеть актуальное событие
             non_zero = [i for i, p in enumerate(self.points) if int(p.get("value", 0) or 0) > 0]
             self.selected_index = non_zero[-1] if non_zero else (len(self.points) - 1)
         self._redraw()
@@ -1225,7 +1224,6 @@ class StatsChartCanvas(Widget):
 
         is_light = settings_manager.theme == "light"
         r, g, b, _ = self.accent_color
-
         pad_l = dp(34)
         pad_r = dp(10)
         pad_b = dp(20)
@@ -1234,6 +1232,7 @@ class StatsChartCanvas(Widget):
         gy = self.y + pad_b
         gw = max(dp(10), self.width - pad_l - pad_r)
         gh = max(dp(10), self.height - pad_b - pad_t)
+
         grid_col = (0.15, 0.25, 0.20, 0.14) if is_light else (1.0, 1.0, 1.0, 0.08)
         axis_lbl_col = (0.28, 0.36, 0.32, 0.85) if is_light else (0.68, 0.75, 0.72, 0.85)
 
@@ -1254,7 +1253,6 @@ class StatsChartCanvas(Widget):
         max_val = max(vals) if vals else 0
         top_val = max(1, max_val)
 
-        # Строим уникальные целые деления шкалы Y без дублирующихся нулей (0, 0)
         if max_val <= 1:
             y_ticks = [(0.0, 0), (1.0, 1)]
         else:
@@ -1268,7 +1266,6 @@ class StatsChartCanvas(Widget):
                     y_ticks.append((frac, tv))
 
         with self.canvas:
-            # 1. Горизонтальная сетка без повторяющихся значений
             for frac, tick_v in y_ticks:
                 ly = gy + gh * frac
                 Color(*grid_col)
@@ -1283,76 +1280,75 @@ class StatsChartCanvas(Widget):
                         size=tl.texture.size,
                     )
 
-            n = len(self.points)
-            coords = []
-            for i, val in enumerate(vals):
-                if n == 1:
-                    px = gx + gw * 0.5
-                elif self.chart_mode == "bar":
-                    slot_w = gw / n
-                    px = gx + slot_w * (i + 0.5)
-                else:
-                    px = gx + gw * (i / (n - 1))
-                py = gy + (val / top_val) * gh if max_val > 0 else gy
-                coords.append((px, py))
-            self._point_coords = coords
+        n = len(self.points)
+        coords = []
+        for i, val in enumerate(vals):
+            if n == 1:
+                px = gx + gw * 0.5
+            elif self.chart_mode == "bar":
+                slot_w = gw / n
+                px = gx + slot_w * (i + 0.5)
+            else:
+                px = gx + gw * (i / (n - 1))
+            py = gy + (val / top_val) * gh if max_val > 0 else gy
+            coords.append((px, py))
+        self._point_coords = coords
 
-            # 2. Отрисовка гистограммы или линейного графика
-            if self.chart_mode == "bar":
-                slot_w = gw / max(1, n)
-                bar_w = max(dp(3), min(dp(22), slot_w * 0.68))
+        if self.chart_mode == "bar":
+            slot_w = gw / max(1, n)
+            bar_w = max(dp(3), min(dp(22), slot_w * 0.68))
+            for i, (px, py) in enumerate(coords):
+                is_sel = (i == self.selected_index)
+                bh = max(dp(2) if vals[i] > 0 else dp(1), py - gy)
+                bx = px - bar_w * 0.5
+                Color(r, g, b, 0.95 if is_sel else 0.52)
+                RoundedRectangle(pos=(bx, gy), size=(bar_w, bh), radius=[dp(3), dp(3), 0, 0])
+                if is_sel:
+                    Color(1, 1, 1, 0.75)
+                    Line(rounded_rectangle=(bx, gy, bar_w, bh, dp(3), dp(3), 0, 0), width=dp(1.1))
+        else:
+            if n >= 2:
+                verts = []
+                indices = []
                 for i, (px, py) in enumerate(coords):
-                    is_sel = (i == self.selected_index)
-                    bh = max(dp(2) if vals[i] > 0 else dp(1), py - gy)
-                    bx = px - bar_w * 0.5
-                    Color(r, g, b, 0.95 if is_sel else 0.52)
-                    RoundedRectangle(pos=(bx, gy), size=(bar_w, bh), radius=[dp(3), dp(3), 0, 0])
+                    verts.extend([px, py, 0, 0, px, gy, 0, 0])
+                    if i < n - 1:
+                        b_idx = i * 2
+                        indices.extend([b_idx, b_idx + 1, b_idx + 2, b_idx + 1, b_idx + 3, b_idx + 2])
+                Color(r, g, b, 0.18 if is_light else 0.22)
+                Mesh(vertices=verts, indices=indices, mode="triangles")
+
+            flat_pts = []
+            for px, py in coords:
+                flat_pts.extend([px, py])
+            Color(r, g, b, 0.95)
+            Line(points=flat_pts, width=dp(1.8))
+
+            dot_step = 1 if n <= 14 else 3
+            for i, (px, py) in enumerate(coords):
+                is_sel = (i == self.selected_index)
+                if is_sel or (i % dot_step == 0) or (i == n - 1):
+                    rad = dp(4.5) if is_sel else dp(2.6)
+                    Color(1, 1, 1, 1) if is_sel else Color(r, g, b, 1)
+                    Ellipse(pos=(px - rad, py - rad), size=(rad * 2, rad * 2))
                     if is_sel:
-                        Color(1, 1, 1, 0.75)
-                        Line(rounded_rectangle=(bx, gy, bar_w, bh, dp(3), dp(3), 0, 0), width=dp(1.1))
-            else:
-                if n >= 2:
-                    verts = []
-                    indices = []
-                    for i, (px, py) in enumerate(coords):
-                        verts.extend([px, py, 0, 0, px, gy, 0, 0])
-                        if i < n - 1:
-                            b_idx = i * 2
-                            indices.extend([b_idx, b_idx + 1, b_idx + 2, b_idx + 1, b_idx + 3, b_idx + 2])
-                    Color(r, g, b, 0.18 if is_light else 0.22)
-                    Mesh(vertices=verts, indices=indices, mode="triangles")
+                        Color(r, g, b, 0.5)
+                        Ellipse(pos=(px - rad * 1.6, py - rad * 1.6), size=(rad * 3.2, rad * 3.2))
 
-                flat_pts = []
-                for px, py in coords:
-                    flat_pts.extend([px, py])
-                Color(r, g, b, 0.95)
-                Line(points=flat_pts, width=dp(1.8))
+        if n <= 6:
+            label_indices = list(range(n))
+        else:
+            label_indices = sorted({0, n // 4, n // 2, (3 * n) // 4, n - 1})
 
-                dot_step = 1 if n <= 14 else 3
-                for i, (px, py) in enumerate(coords):
-                    is_sel = (i == self.selected_index)
-                    if is_sel or (i % dot_step == 0) or (i == n - 1):
-                        rad = dp(4.5) if is_sel else dp(2.6)
-                        Color(1, 1, 1, 1) if is_sel else Color(r, g, b, 1)
-                        Ellipse(pos=(px - rad, py - rad), size=(rad * 2, rad * 2))
-                        if is_sel:
-                            Color(r, g, b, 0.5)
-                            Ellipse(pos=(px - rad * 1.6, py - rad * 1.6), size=(rad * 3.2, rad * 3.2))
-
-            # 3. Подписи по оси X (максимум 5 меток)
-            if n <= 6:
-                label_indices = list(range(n))
-            else:
-                label_indices = sorted({0, n // 4, n // 2, (3 * n) // 4, n - 1})
-            for idx in label_indices:
-                px, _ = coords[idx]
-                txt = str(self.points[idx].get("label", ""))
-                xl = CoreLabel(text=txt, font_size=sp(9.5), bold=(idx == self.selected_index), color=axis_lbl_col)
-                xl.refresh()
-                if xl.texture:
-                    Color(1, 1, 1, 1)
-                    lx = max(gx, min(gx + gw - xl.texture.width, px - xl.texture.width * 0.5))
-                    Rectangle(texture=xl.texture, pos=(round(lx), round(self.y + dp(3))), size=xl.texture.size)
+        for idx in label_indices:
+            px, _ = coords[idx]
+            txt = str(self.points[idx].get("label", ""))
+            xl = CoreLabel(text=txt, font_size=sp(9.5), bold=(idx == self.selected_index), color=axis_lbl_col)
+            xl.refresh()
+            if xl.texture:
+                Color(1, 1, 1, 1)
+                lx = max(gx, min(gx + gw - xl.texture.width, px - xl.texture.width * 0.5))
+                Rectangle(texture=xl.texture, pos=(round(lx), round(self.y + dp(3))), size=xl.texture.size)
 
 
 class StatsUsersAnalyticsPanel(MDBoxLayout):
@@ -1380,7 +1376,6 @@ class StatsUsersAnalyticsPanel(MDBoxLayout):
         self._report_title = "Новые"
         self._is_currency = False
 
-        # 1. Ряд выбора периода: День | Месяц | Год | Всё
         period_row = MDBoxLayout(orientation="horizontal", size_hint=(1, None), height=dp(30), spacing=dp(5))
         self.period_keys = {}
         for pid, title in self.PERIODS:
@@ -1395,7 +1390,6 @@ class StatsUsersAnalyticsPanel(MDBoxLayout):
             period_row.add_widget(k)
         self.add_widget(period_row)
 
-        # 2. Ряд переключения: График | Гистограмма
         mode_row = MDBoxLayout(orientation="horizontal", size_hint=(1, None), height=dp(30), spacing=dp(6))
         self.mode_keys = {}
         for mid, title in self.MODES:
@@ -1410,7 +1404,6 @@ class StatsUsersAnalyticsPanel(MDBoxLayout):
             mode_row.add_widget(k)
         self.add_widget(mode_row)
 
-        # 3. Утопленный дисплей графика, занимающий всё оставшееся место до bottom_nav
         self.well = MDBoxLayout(
             orientation="vertical",
             size_hint=(1, 1),
@@ -1419,12 +1412,12 @@ class StatsUsersAnalyticsPanel(MDBoxLayout):
         )
         with self.well.canvas.before:
             self._well_bg = Color(0.06, 0.08, 0.09, 0.95)
-            self._well_rect = RoundedRectangle(pos=self.well.pos, size=self.well.size, radius=[dp(12)])
+            self._well_rect = RoundedRectangle(pos=self.well.pos, size=self.well.size, radius=[dp(12)], segments=48)
         with self.well.canvas.after:
             self._well_line_col = Color(0.3, 0.3, 0.3, 0.5)
             self._well_line = Line(
-                rounded_rectangle=(self.well.x, self.well.y, self.well.width, self.well.height, dp(12)),
-                width=dp(1.1),
+                rounded_rectangle=(self.well.x, self.well.y, self.well.width, self.well.height, dp(12), 64),
+                width=dp(0.9),
             )
         self.well.bind(pos=self._sync_well, size=self._sync_well)
 
@@ -1452,12 +1445,13 @@ class StatsUsersAnalyticsPanel(MDBoxLayout):
         self.chart = StatsChartCanvas(on_point_selected=self._on_point_selected)
         self.well.add_widget(self.chart)
         self.add_widget(self.well)
+
         self.update_theme_colors()
 
     def _sync_well(self, *args):
         self._well_rect.pos = self.well.pos
         self._well_rect.size = self.well.size
-        self._well_line.rounded_rectangle = (self.well.x, self.well.y, self.well.width, self.well.height, dp(12))
+        self._well_line.rounded_rectangle = (self.well.x, self.well.y, self.well.width, self.well.height, dp(12), 64)
 
     def set_report(self, title, series_bundle, is_currency=False):
         self._report_title = title
