@@ -5,7 +5,7 @@ import io
 from kivy.clock import Clock
 from kivy.core.image import Image as CoreImage
 from kivy.core.text import Label as CoreLabel
-from kivy.graphics import Color, Line, Rectangle
+from kivy.graphics import Color, InstructionGroup, Line, Rectangle
 from kivy.metrics import dp, sp
 from kivy.properties import BooleanProperty, ListProperty, StringProperty
 from kivy.uix.behaviors import ButtonBehavior
@@ -17,7 +17,11 @@ from kivymd.uix.label import MDIcon, MDLabel
 
 from data.profile import profile_assets
 from data.promo import promo_assets
-from songs_alfa_utils.menu_widget import _draw_crisp_hardware_key
+from songs_alfa_utils.menu_widget import (
+    _draw_crisp_hardware_key,
+    draw_songs_bay_rim,
+    draw_songs_screws,
+)
 from state.settings_state import settings_state as settings_manager
 
 
@@ -72,7 +76,7 @@ def get_profile_palette(theme_id):
 
 
 class StudioProfileRackBox(MDBoxLayout):
-    """Единая студийная рэковая панель профиля с адаптивными отступами под любой экран."""
+    """Единая студийная рэковая панель профиля с векторными винтами и тонкой рамкой ниши."""
 
     _tex_cache = {}
 
@@ -80,9 +84,14 @@ class StudioProfileRackBox(MDBoxLayout):
         super().__init__(**kwargs)
         self.preset = preset.upper()
         self.orientation = "vertical"
-        # Единые комфортные отступы внутри ниши (как в справке, с запасом под окантовку)
         self.padding = [dp(26), dp(28), dp(26), dp(24)]
         self.spacing = dp(8)
+
+        self._rim_group = InstructionGroup()
+        self.canvas.after.add(self._rim_group)
+
+        self._screws_group = InstructionGroup()
+        self.canvas.after.add(self._screws_group)
 
         self._ensure_textures()
         self.bind(pos=self._redraw, size=self._redraw)
@@ -96,7 +105,7 @@ class StudioProfileRackBox(MDBoxLayout):
             b64_full = getattr(profile_assets, f"PANEL_{th}_B64", None)
             if b64_full:
                 cls._tex_cache[th.lower()] = CoreImage(
-                    io.BytesIO(base64.b64decode(b64_full)), ext="png"
+                    io.BytesIO(base64.b64decode(b64_full)), ext="png", mipmap=True
                 ).texture
 
     def update_theme_colors(self):
@@ -104,7 +113,9 @@ class StudioProfileRackBox(MDBoxLayout):
 
     def _redraw(self, *args):
         self.canvas.before.clear()
-        self.canvas.after.clear()
+        self._rim_group.clear()
+        self._screws_group.clear()
+
         if self.width <= 10 or self.height <= 10:
             return
 
@@ -119,7 +130,14 @@ class StudioProfileRackBox(MDBoxLayout):
             Color(1, 1, 1, 1)
             Rectangle(texture=tex, pos=self.pos, size=self.size)
 
+        # Координаты внутренней ниши (960x1360: стойки по 54px, отступы сверху/снизу 34px)
+        bay_x = self.x + self.width * (54.0 / 960.0)
+        bay_w = self.width * (852.0 / 960.0)
+        bay_y = self.y + self.height * (34.0 / 1360.0)
+        bay_h = self.height * (1292.0 / 1360.0)
 
+        draw_songs_bay_rim(self._rim_group, [(bay_x, bay_y, bay_w, bay_h, dp(9))], theme_id)
+        draw_songs_screws(self._screws_group, self.x, self.y, self.width, self.height, theme_id)
 
 
 class StudioProfileDivider(Widget):
@@ -191,7 +209,7 @@ class StudioProfileInfoRow(MDBoxLayout):
 
 
 class StudioProfileInputWell(MDBoxLayout):
-    """Утопленный рэковый слот ввода в стиле экрана промокода (с текстурой шахты и неоновой рамкой)."""
+    """Утопленный рэковый слот ввода с плавной векторной рамкой (64 сегмента)."""
 
     _in_dark_tex = None
     _in_green_tex = None
@@ -208,13 +226,13 @@ class StudioProfileInputWell(MDBoxLayout):
 
         if StudioProfileInputWell._in_dark_tex is None:
             StudioProfileInputWell._in_dark_tex = CoreImage(
-                io.BytesIO(base64.b64decode(promo_assets.INPUT_DARK_B64)), ext="png"
+                io.BytesIO(base64.b64decode(promo_assets.INPUT_DARK_B64)), ext="png", mipmap=True
             ).texture
             StudioProfileInputWell._in_green_tex = CoreImage(
-                io.BytesIO(base64.b64decode(promo_assets.INPUT_GREEN_B64)), ext="png"
+                io.BytesIO(base64.b64decode(promo_assets.INPUT_GREEN_B64)), ext="png", mipmap=True
             ).texture
             StudioProfileInputWell._in_light_tex = CoreImage(
-                io.BytesIO(base64.b64decode(promo_assets.INPUT_LIGHT_B64)), ext="png"
+                io.BytesIO(base64.b64decode(promo_assets.INPUT_LIGHT_B64)), ext="png", mipmap=True
             ).texture
 
         with self.canvas.before:
@@ -226,10 +244,10 @@ class StudioProfileInputWell(MDBoxLayout):
             )
 
         with self.canvas.after:
-            self._line_col = Color(0.18, 0.92, 0.40, 0.28)
+            self._line_col = Color(0.18, 0.92, 0.40, 0.45)
             self._line = Line(
-                rounded_rectangle=(self.x + dp(2), self.y + dp(2), self.width - dp(4), self.height - dp(4), dp(9)),
-                width=dp(1.1),
+                rounded_rectangle=(self.x + dp(2), self.y + dp(2), self.width - dp(4), self.height - dp(4), dp(9), 64),
+                width=dp(0.9),
             )
         self.bind(pos=self._sync_bg, size=self._sync_bg)
 
@@ -265,14 +283,13 @@ class StudioProfileInputWell(MDBoxLayout):
             height=self._center_input_padding,
             line_height=self._center_input_padding,
         )
+
         self.add_widget(self.icon_w)
         self.add_widget(self.text_input)
-
         self.eye_btn = None
         if password:
             self.eye_btn = _EyeToggleButton(on_toggle=self._toggle_password)
             self.add_widget(self.eye_btn)
-
         self.update_theme_colors()
 
     def _center_input_padding(self, *args):
@@ -289,6 +306,7 @@ class StudioProfileInputWell(MDBoxLayout):
             max(dp(4), self.width - inset * 2),
             max(dp(4), self.height - inset * 2),
             dp(9),
+            64,
         )
         self._center_input_padding()
 
@@ -297,11 +315,11 @@ class StudioProfileInputWell(MDBoxLayout):
         r, g, b, _ = pal["accent"]
         if focused:
             self._line_col.rgba = (r, g, b, 0.88)
-            self._line.width = dp(1.35)
+            self._line.width = dp(1.2)
             self.icon_w.text_color = pal["accent"]
         else:
-            self._line_col.rgba = (r, g, b, 0.28)
-            self._line.width = dp(1.05)
+            self._line_col.rgba = (r, g, b, 0.45)
+            self._line.width = dp(0.85)
             self.icon_w.text_color = pal["text_secondary"]
 
     def _toggle_password(self):
@@ -320,14 +338,12 @@ class StudioProfileInputWell(MDBoxLayout):
     def update_theme_colors(self):
         theme_id = settings_manager.theme
         pal = get_profile_palette(theme_id)
-
         if theme_id == "light":
             self._well_rect.texture = self._in_light_tex
         elif theme_id == "green":
             self._well_rect.texture = self._in_green_tex
         else:
             self._well_rect.texture = self._in_dark_tex
-
         self.text_input.foreground_color = pal["text_primary"]
         self.text_input.hint_text_color = pal["hint_color"]
         self.text_input.cursor_color = pal["accent"]
@@ -347,6 +363,7 @@ class _EyeToggleButton(ButtonBehavior, MDBoxLayout):
         self.size = (dp(32), dp(32))
         self.pos_hint = {"center_y": 0.5}
         self.padding = [dp(4), dp(4), dp(4), dp(4)]
+
         self.icon_w = MDIcon(
             icon="eye-off-outline",
             font_size=sp(19),
@@ -384,6 +401,7 @@ class StudioProfileHardwareButton(ButtonBehavior, Widget):
         self._on_release_cb = on_release
         self.size_hint = (1, None)
         self.height = kwargs.get("height", dp(44))
+
         self._icon_w = MDIcon(
             icon=icon_name or "circle-small",
             font_size=sp(19),
@@ -394,6 +412,7 @@ class StudioProfileHardwareButton(ButtonBehavior, Widget):
             theme_text_color="Custom",
         )
         self.add_widget(self._icon_w)
+
         self.bind(
             pos=self._redraw,
             size=self._redraw,
@@ -486,6 +505,7 @@ class StudioProfileHardwareButton(ButtonBehavior, Widget):
         lbl = CoreLabel(text=self.text, font_size=sp(14), bold=True, color=txt_col)
         lbl.refresh()
         tex = lbl.texture
+
         has_icon = bool(self.icon_name)
         ico_w = dp(22) if has_icon else 0
         gap = dp(9) if has_icon else 0
@@ -527,14 +547,11 @@ class StudioProfileHardwareButton(ButtonBehavior, Widget):
 
 
 class StudioProfileModal(ModalView):
-    """Модальное окно профиля в стиле рэковой панели с центрированным заголовком и встроенным статусом."""
+    """Модальное окно профиля в стиле рэковой панели с векторными винтами и тонкой рамкой ниши."""
 
     _panel_dark_tex = None
     _panel_green_tex = None
     _panel_light_tex = None
-    _rim_dark_tex = None
-    _rim_green_tex = None
-    _rim_light_tex = None
 
     def __init__(self, title_text, icon_name="cog-outline", body_widgets=None,
                  confirm_text="Сохранить", cancel_text="Отмена",
@@ -551,22 +568,13 @@ class StudioProfileModal(ModalView):
 
         if StudioProfileModal._panel_dark_tex is None:
             StudioProfileModal._panel_dark_tex = CoreImage(
-                io.BytesIO(base64.b64decode(promo_assets.PANEL_DARK_B64)), ext="png"
+                io.BytesIO(base64.b64decode(promo_assets.PANEL_DARK_B64)), ext="png", mipmap=True
             ).texture
             StudioProfileModal._panel_green_tex = CoreImage(
-                io.BytesIO(base64.b64decode(promo_assets.PANEL_GREEN_B64)), ext="png"
+                io.BytesIO(base64.b64decode(promo_assets.PANEL_GREEN_B64)), ext="png", mipmap=True
             ).texture
             StudioProfileModal._panel_light_tex = CoreImage(
-                io.BytesIO(base64.b64decode(promo_assets.PANEL_LIGHT_B64)), ext="png"
-            ).texture
-            StudioProfileModal._rim_dark_tex = CoreImage(
-                io.BytesIO(base64.b64decode(promo_assets.RIM_DARK_B64)), ext="png"
-            ).texture
-            StudioProfileModal._rim_green_tex = CoreImage(
-                io.BytesIO(base64.b64decode(promo_assets.RIM_GREEN_B64)), ext="png"
-            ).texture
-            StudioProfileModal._rim_light_tex = CoreImage(
-                io.BytesIO(base64.b64decode(promo_assets.RIM_LIGHT_B64)), ext="png"
+                io.BytesIO(base64.b64decode(promo_assets.PANEL_LIGHT_B64)), ext="png", mipmap=True
             ).texture
 
         pal = get_profile_palette(settings_manager.theme)
@@ -579,6 +587,13 @@ class StudioProfileModal(ModalView):
             padding=[dp(26), dp(22), dp(26), dp(22)],
             spacing=dp(11),
         )
+
+        self._rim_group = InstructionGroup()
+        self.card.canvas.after.add(self._rim_group)
+
+        self._screws_group = InstructionGroup()
+        self.card.canvas.after.add(self._screws_group)
+
         self.card.bind(pos=self._redraw_card, size=self._redraw_card)
 
         # Заголовок модалки строго по центру
@@ -618,11 +633,9 @@ class StudioProfileModal(ModalView):
         title_row.add_widget(Widget(size_hint_x=1))
         self.card.add_widget(title_row)
 
-        # Содержимое модального окна
         for w in (body_widgets or []):
             self.card.add_widget(w)
 
-        # Встроенная строка статуса (добавляется в дерево только при отображении, чтобы не давать пустой spacing)
         self.status_lbl = MDLabel(
             text="",
             font_size=sp(12.5),
@@ -636,7 +649,6 @@ class StudioProfileModal(ModalView):
             text_color=pal["success"],
         )
 
-        # Нижние аппаратные кнопки Отмена / Подтвердить
         self.btn_row = MDBoxLayout(
             orientation="horizontal",
             size_hint=(1, None),
@@ -670,15 +682,12 @@ class StudioProfileModal(ModalView):
         if self._status_event:
             self._status_event.cancel()
             self._status_event = None
-
         pal = get_profile_palette(settings_manager.theme)
         self.status_lbl.text = text
         self.status_lbl.text_color = pal["danger"] if is_error else pal["success"]
-
         if self.status_lbl.parent is None:
             btn_idx = self.card.children.index(self.btn_row)
             self.card.add_widget(self.status_lbl, index=btn_idx + 1)
-
         if auto_close_after > 0:
             self._status_event = Clock.schedule_once(lambda dt: self.dismiss(), auto_close_after)
 
@@ -697,7 +706,6 @@ class StudioProfileModal(ModalView):
         return super().dismiss(*args, **kwargs)
 
     def _sync_modal_height(self, inst, h):
-        # Динамический отступ сверху и снизу с учётом пропорций рамки при высокой карточке (3 поля пароля)
         extra_v = max(0.0, (h - dp(210)) * 0.06)
         v_pad = round(dp(22) + extra_v, 1)
         new_pad = [dp(26), v_pad, dp(26), v_pad]
@@ -709,38 +717,30 @@ class StudioProfileModal(ModalView):
 
     def _redraw_card(self, *args):
         self.card.canvas.before.clear()
-        self.card.canvas.after.clear()
+        self._rim_group.clear()
+        self._screws_group.clear()
         if self.card.width <= 10 or self.card.height <= 10:
             return
 
         theme_id = settings_manager.theme
         if theme_id == "light":
             tex = self._panel_light_tex
-            rim_tex = self._rim_light_tex
         elif theme_id == "green":
             tex = self._panel_green_tex
-            rim_tex = self._rim_green_tex
         else:
             tex = self._panel_dark_tex
-            rim_tex = self._rim_dark_tex
 
         with self.card.canvas.before:
             Color(1, 1, 1, 1)
             Rectangle(texture=tex, pos=self.card.pos, size=self.card.size)
 
-        with self.card.canvas.after:
-            if self._is_danger:
-                pal = get_profile_palette(theme_id)
-                r, g, b, _ = pal["danger"]
-                rx = self.card.x + self.card.width * (50.0 / 960.0)
-                ry = self.card.y + self.card.height * (30.0 / 520.0)
-                rw = self.card.width * (860.0 / 960.0)
-                rh = self.card.height * (460.0 / 520.0)
-                Color(r, g, b, 0.72)
-                Line(rounded_rectangle=(rx, ry, rw, rh, dp(12)), width=dp(1.25))
-            else:
-                Color(1, 1, 1, 1)
-                Rectangle(texture=rim_tex, pos=self.card.pos, size=self.card.size)
+        bay_x = self.card.x + self.card.width * (50.0 / 960.0)
+        bay_w = self.card.width * (860.0 / 960.0)
+        bay_y = self.card.y + self.card.height * (30.0 / 520.0)
+        bay_h = self.card.height * (460.0 / 520.0)
+
+        draw_songs_bay_rim(self._rim_group, [(bay_x, bay_y, bay_w, bay_h, dp(9))], theme_id)
+        draw_songs_screws(self._screws_group, self.card.x, self.card.y, self.card.width, self.card.height, theme_id)
 
     def _handle_confirm(self):
         if self._on_confirm:

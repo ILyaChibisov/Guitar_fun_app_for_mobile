@@ -275,7 +275,6 @@ class ProfileScreen(BaseScreen):
             ("Сменить почту", "email-edit-outline", "neutral", self._open_change_email_modal),
             ("Сменить пароль", "lock-reset", "neutral", self._open_change_password_modal),
             ("Выйти из аккаунта", "logout", "neutral", self._open_logout_modal),
-            ("Удалить аккаунт", "delete-forever-outline", "danger", self._open_delete_account_modal),
         ]
         for title, icon_name, variant, cb in menu_items:
             btn = StudioProfileHardwareButton(
@@ -290,10 +289,8 @@ class ProfileScreen(BaseScreen):
             self.menu_box.add_widget(btn)
 
         self.console.add_widget(self.menu_box)
-
         root_box.add_widget(self.console)
         self.add_widget(root_box)
-
         self._apply_theme_colors()
 
     def _open_subscription_screen(self, *args):
@@ -312,18 +309,14 @@ class ProfileScreen(BaseScreen):
     def _apply_theme_colors(self):
         self.update_screen_background()
         pal = get_profile_palette(settings_state.theme)
-
         self.console.update_theme_colors()
         self.username_lbl.text_color = pal["text_primary"]
         self.sub_action_btn.update_theme_colors()
-
         for row in (self.email_row, self.reg_row, self.exp_row):
             row.update_theme_colors()
-
         for child in self.menu_box.children:
             if hasattr(child, "update_theme_colors"):
                 child.update_theme_colors()
-
         self._render_subscription_state()
 
     # ==========================================================
@@ -333,20 +326,16 @@ class ProfileScreen(BaseScreen):
         super().on_enter()
         self._apply_theme_colors()
         self._refresh_avatar_texture()
-
         app = MDApp.get_running_app()
         if app and hasattr(app, "top_nav") and app.top_nav:
             app.top_nav.set_custom_title("Профиль")
             app.top_nav.set_custom_back_callback(self.go_back)
-
         if not api.is_authenticated():
             self._go_home()
             return
-
         if isinstance(getattr(api, "user_data", None), dict):
             self._apply_user_dict(api.user_data)
-            self._render_subscription_state()
-
+        self._render_subscription_state()
         self.load_profile_data()
 
     def on_leave(self):
@@ -356,11 +345,9 @@ class ProfileScreen(BaseScreen):
                 app.top_nav.clear_custom_back_callback()
             if self.manager:
                 app.top_nav.set_screen(self.manager.current)
-
         if self._active_modal:
             self._active_modal.dismiss()
             self._active_modal = None
-
         super().on_leave()
 
     def _go_home(self, *args):
@@ -370,13 +357,12 @@ class ProfileScreen(BaseScreen):
         app = MDApp.get_running_app()
         if app and hasattr(app, "top_nav") and app.top_nav:
             app.top_nav.clear_custom_back_callback()
-
-        if self.manager:
-            from state.previous_screen import previous_screen_state
-            target = previous_screen_state.get_previous() or "home"
-            if target == self.name or not self.manager.has_screen(target):
-                target = "home"
-            self.manager.current = target
+            if self.manager:
+                from state.previous_screen import previous_screen_state
+                target = previous_screen_state.get_previous() or "home"
+                if target == self.name or not self.manager.has_screen(target):
+                    target = "home"
+                self.manager.current = target
 
     def _reset_profile_fields(self):
         self.summary = None
@@ -402,17 +388,14 @@ class ProfileScreen(BaseScreen):
         self._is_loading_profile = False
         if not isinstance(data, dict):
             return
-
         self.summary = data
         user_dict = data.get("user") or {}
         if user_dict:
             api.user_data = {**(api.user_data or {}), **user_dict}
             self._apply_user_dict(user_dict)
-
         reg_raw = data.get("created_at") or user_dict.get("created_at")
         reg_str = _fmt_date(reg_raw, with_time=False, default="—")
         self.reg_row.title_lbl.text = f"Зарегистрирован(а): {reg_str}"
-
         sub = data.get("subscription") or {}
         self._render_subscription_state(sub_override=sub)
 
@@ -431,15 +414,12 @@ class ProfileScreen(BaseScreen):
     def _apply_user_dict(self, user_data):
         username = user_data.get("username") or "Музыкант"
         email = user_data.get("email") or "Почта не указана"
-
         self.username_lbl.text = username
         self.email_row.title_lbl.text = email
-
         self._render_subscription_state()
 
     def _render_subscription_state(self, sub_override=None):
         pal = get_profile_palette(settings_state.theme)
-
         sub_dict = sub_override if isinstance(sub_override, dict) else {}
         has_access = bool(
             sub_dict.get("is_active")
@@ -449,7 +429,6 @@ class ProfileScreen(BaseScreen):
         sub_end = sub_dict.get("subscription_end_date") or getattr(subscription_state, "subscription_end_date", None)
         trial_end = sub_dict.get("trial_end_date") or getattr(subscription_state, "trial_ends_at", None)
         expires_at = sub_end or trial_end or getattr(subscription_state, "expires_at", None)
-
         is_admin = bool(sub_dict.get("is_admin")) or (
             isinstance(getattr(api, "user_data", None), dict)
             and api.user_data.get("role") == "admin"
@@ -511,12 +490,10 @@ class ProfileScreen(BaseScreen):
             if len(new_username) > 20:
                 modal.show_status("Логин должен быть не длиннее 20 символов", is_error=True)
                 return
-
             current_name = (api.user_data or {}).get("username")
             if current_name and new_username == current_name:
                 modal.show_status("Этот логин уже установлен", is_error=True)
                 return
-
             modal.confirm_btn.disabled = True
             api.change_username(
                 new_username=new_username,
@@ -537,17 +514,14 @@ class ProfileScreen(BaseScreen):
         updated = data if isinstance(data, dict) else {"username": fallback_name}
         if "username" not in updated:
             updated["username"] = fallback_name
-
         api.user_data = {**(api.user_data or {}), **updated}
         self._apply_user_dict(api.user_data)
-
         app = MDApp.get_running_app()
         if app and getattr(app, "sidebar", None):
             try:
                 app.sidebar.update_user_info()
             except Exception as e:
                 logger.debug(f"Не удалось обновить сайдбар: {e}")
-
         modal.cancel_btn.disabled = True
         modal.show_status("Логин успешно изменён", is_error=False, auto_close_after=1.0)
         self._active_modal = None
@@ -567,12 +541,10 @@ class ProfileScreen(BaseScreen):
             if "@" not in new_email or "." not in new_email.split("@")[-1]:
                 modal.show_status("Введите корректный адрес электронной почты", is_error=True)
                 return
-
             current_email = (api.user_data or {}).get("email", "").lower()
             if current_email and new_email == current_email:
                 modal.show_status("Эта почта уже привязана к аккаунту", is_error=True)
                 return
-
             modal.confirm_btn.disabled = True
             api.change_email(
                 new_email=new_email,
@@ -593,10 +565,8 @@ class ProfileScreen(BaseScreen):
         updated = data if isinstance(data, dict) else {"email": fallback_email}
         if "email" not in updated:
             updated["email"] = fallback_email
-
         api.user_data = {**(api.user_data or {}), **updated}
         self._apply_user_dict(api.user_data)
-
         modal.cancel_btn.disabled = True
         modal.show_status("Почта успешно обновлена", is_error=False, auto_close_after=1.0)
         self._active_modal = None
@@ -626,7 +596,6 @@ class ProfileScreen(BaseScreen):
             old_p = old_well.text.strip()
             new_p = new_well.text.strip()
             confirm_p = confirm_well.text.strip()
-
             if not old_p or not new_p or not confirm_p:
                 modal.show_status("Заполните все поля пароля", is_error=True)
                 return
@@ -639,7 +608,6 @@ class ProfileScreen(BaseScreen):
             if new_p != confirm_p:
                 modal.show_status("Новые пароли не совпадают", is_error=True)
                 return
-
             modal.confirm_btn.disabled = True
             api.change_password(
                 old_password=old_p,
@@ -681,7 +649,6 @@ class ProfileScreen(BaseScreen):
             raw = str(err.get("detail") or "")
         elif isinstance(err, str):
             raw = err
-
         msg = self._translate_modal_error(raw, default_msg)
         modal.show_status(msg, is_error=True)
 
@@ -718,12 +685,10 @@ class ProfileScreen(BaseScreen):
     def _execute_logout(self):
         api.logout()
         self._reset_profile_fields()
-
         try:
             subscription_state.clear()
         except Exception:
             pass
-
         try:
             settings_state.set_authenticated(False)
         except Exception:
@@ -736,95 +701,14 @@ class ProfileScreen(BaseScreen):
                     app.sidebar.update_user_info()
                 except Exception as e:
                     logger.debug(f"Не удалось обновить сайдбар: {e}")
-
             if app.screen_manager and app.screen_manager.has_screen("home"):
                 home = app.screen_manager.get_screen("home")
                 if hasattr(home, "_update_user_info"):
                     Clock.schedule_once(lambda dt: home._update_user_info(), 0)
                 if hasattr(home, "hide_subscription_status"):
                     Clock.schedule_once(lambda dt: home.hide_subscription_status(), 0)
-                app.screen_manager.current = "home"
-
-            # Сразу открываем модальное окно авторизации с блокировкой приложения
+            app.screen_manager.current = "home"
             if hasattr(app, "open_profile"):
                 Clock.schedule_once(lambda dt: app.open_profile(), 0.15)
             return
-
-        self._go_home()
-
-    # 5. УДАЛИТЬ АККАУНТ
-    def _open_delete_account_modal(self):
-        self._close_modal()
-        pal = get_profile_palette(settings_state.theme)
-        desc = MDLabel(
-            text=(
-                "Ваш профиль, избранные песни и история будут удалены навсегда. "
-                "Восстановить аккаунт будет невозможно."
-            ),
-            font_size=sp(13),
-            halign="center",
-            valign="middle",
-            size_hint=(1, None),
-            height=dp(62),
-            theme_text_color="Custom",
-            text_color=pal["text_secondary"],
-        )
-
-        def _confirm(modal):
-            modal.clear_status()
-            modal.confirm_btn.disabled = True
-            api.delete_account(
-                on_success=lambda data: self._on_account_deleted(modal),
-                on_failure=lambda req, err: self._on_modal_error(modal, err, "Не удалось удалить аккаунт"),
-            )
-
-        self._active_modal = StudioProfileModal(
-            title_text="Удаление аккаунта",
-            icon_name="delete-forever-outline",
-            body_widgets=[desc],
-            confirm_text="Удалить навсегда",
-            is_danger=True,
-            on_confirm=_confirm,
-        )
-        self._active_modal.open()
-
-    def _on_account_deleted(self, modal):
-        modal.cancel_btn.disabled = True
-        modal.show_status("Аккаунт успешно удалён", is_error=False, auto_close_after=0.9)
-        self._active_modal = None
-        Clock.schedule_once(lambda dt: self._finish_account_deletion(), 0.9)
-
-    def _finish_account_deletion(self):
-        self._reset_profile_fields()
-
-        try:
-            subscription_state.clear()
-        except Exception:
-            pass
-
-        try:
-            settings_state.set_authenticated(False)
-        except Exception:
-            pass
-
-        app = MDApp.get_running_app()
-        if app:
-            if getattr(app, "sidebar", None):
-                try:
-                    app.sidebar.update_user_info()
-                except Exception as e:
-                    logger.debug(f"Не удалось обновить сайдбар: {e}")
-
-            if app.screen_manager and app.screen_manager.has_screen("home"):
-                home = app.screen_manager.get_screen("home")
-                if hasattr(home, "_update_user_info"):
-                    Clock.schedule_once(lambda dt: home._update_user_info(), 0)
-                if hasattr(home, "hide_subscription_status"):
-                    Clock.schedule_once(lambda dt: home.hide_subscription_status(), 0)
-                app.screen_manager.current = "home"
-
-            if hasattr(app, "open_profile"):
-                Clock.schedule_once(lambda dt: app.open_profile(), 0.15)
-            return
-
         self._go_home()
