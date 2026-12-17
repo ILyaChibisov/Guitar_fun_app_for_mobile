@@ -92,8 +92,7 @@ class _HardwareTextures:
 
 
 def _draw_crisp_hardware_key(canvas, x, y, w, h, radius, is_light, pressed, r, g, b, lit_rim=True):
-    """Рисует ровную симметричную аппаратную клавишу без лишних вершин на GPU."""
-    x, y, w, h = round(x), round(y), round(w), round(h)
+    """Рисует ровную симметричную аппаратную клавишу с идеальным совпадением фона и контура."""
     rad = min(radius, min(w, h) * 0.36)
 
     with canvas:
@@ -103,32 +102,49 @@ def _draw_crisp_hardware_key(canvas, x, y, w, h, radius, is_light, pressed, r, g
         kh = max(dp(4), h - dp(2.0))
         kr = max(dp(3), rad - dp(1.0))
 
+        # 1. Внешний тёмный/металлический кант посадки
+        Color(0.68, 0.72, 0.74, 0.90) if is_light else Color(0.04, 0.05, 0.06, 0.95)
+        RoundedRectangle(pos=(kx, ky), size=(kw, kh), radius=[kr], segments=32)
+
+        # 2. Основная металлическая поверхность клавиши
+        inset = dp(1.0)
+        ix, iy = kx + inset, ky + inset
+        iw, ih = max(dp(2), kw - inset * 2), max(dp(2), kh - inset * 2)
+        ir = max(dp(2), kr - inset)
+
         if is_light:
-            base_v = 0.78 if pressed else 0.88
+            base_v = 0.80 if pressed else 0.90
             Color(base_v, base_v + 0.01, base_v, 1.0)
         else:
             base_v = 0.16 if pressed else 0.22
             Color(base_v, base_v + 0.015, base_v + 0.025, 1.0)
-        RoundedRectangle(pos=(kx, ky), size=(kw, kh), radius=[kr], segments=20)
+        RoundedRectangle(pos=(ix, iy), size=(iw, ih), radius=[ir], segments=32)
 
+        # 3. Деликатный верхний блик клавиши
         if not pressed:
-            Color(1.0, 1.0, 1.0, 0.28 if is_light else 0.09)
+            Color(1.0, 1.0, 1.0, 0.30 if is_light else 0.08)
             RoundedRectangle(
-                pos=(kx + dp(1), ky + kh * 0.50),
-                size=(kw - dp(2), kh * 0.46),
-                radius=[kr, kr, dp(2), dp(2)],
-                segments=14,
+                pos=(ix, iy + ih * 0.50),
+                size=(iw, ih * 0.48),
+                radius=[ir, ir, dp(2), dp(2)],
+                segments=24,
             )
+
+        # 4. Цветная световодная рамка строго по контуру поверхности клавиши
+        rim_off = inset * 0.5
+        rx, ry = kx + rim_off, ky + rim_off
+        rw, rh = kw - rim_off * 2, kh - rim_off * 2
+        rr = max(dp(2.5), kr - rim_off)
 
         if pressed:
             Color(min(1.0, r + 0.2), min(1.0, g + 0.2), min(1.0, b + 0.2), 0.98)
-            Line(rounded_rectangle=(kx, ky, kw, kh, kr, 20), width=dp(1.2))
+            Line(rounded_rectangle=(rx, ry, rw, rh, rr, 32), width=dp(1.2))
         elif lit_rim:
-            Color(r, g, b, 0.40 if is_light else 0.34)
-            Line(rounded_rectangle=(kx, ky, kw, kh, kr, 20), width=dp(1.0))
+            Color(r, g, b, 0.48 if is_light else 0.42)
+            Line(rounded_rectangle=(rx, ry, rw, rh, rr, 32), width=dp(1.0))
         else:
-            Color(0.35, 0.40, 0.38, 0.45) if is_light else Color(0.55, 0.60, 0.65, 0.28)
-            Line(rounded_rectangle=(kx, ky, kw, kh, kr, 20), width=dp(1.0))
+            Color(0.35, 0.40, 0.38, 0.45) if is_light else Color(0.55, 0.60, 0.65, 0.30)
+            Line(rounded_rectangle=(rx, ry, rw, rh, rr, 32), width=dp(1.0))
 
     return kx, ky, kw, kh
 

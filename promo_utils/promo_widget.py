@@ -5,7 +5,7 @@ import io
 from kivy.clock import Clock
 from kivy.core.image import Image as CoreImage
 from kivy.core.text import Label as CoreLabel
-from kivy.graphics import Color, InstructionGroup, Line, Rectangle
+from kivy.graphics import Color, InstructionGroup, Line, Rectangle, RoundedRectangle
 from kivy.metrics import dp, sp
 from kivy.properties import BooleanProperty, ListProperty, StringProperty
 from kivy.uix.behaviors import ButtonBehavior
@@ -26,7 +26,7 @@ from state.settings_state import settings_state as settings_manager
 
 try:
     from data.promo import promo_assets
-    if getattr(promo_assets, "PANEL_RATIO", "") != "960x520_v2":
+    if getattr(promo_assets, "PANEL_RATIO", "") != "960x520_v3":
         raise ImportError("Outdated promo_assets ratio")
 except ImportError:
     from promo_utils.promo_generator import save_promo_assets
@@ -42,6 +42,9 @@ def get_promo_theme_palette(theme_id):
             "text_primary": [0.10, 0.16, 0.13, 1.0],
             "text_secondary": [0.32, 0.40, 0.36, 0.94],
             "hint": [0.42, 0.48, 0.45, 0.90],
+            "well_outer": [0.72, 0.76, 0.78, 1.0],
+            "well_bg": [0.87, 0.90, 0.91, 1.0],
+            "well_shadow": [0.0, 0.0, 0.0, 0.12],
         }
     elif theme_id == "dark":
         return {
@@ -49,12 +52,18 @@ def get_promo_theme_palette(theme_id):
             "text_primary": [0.96, 0.97, 0.98, 1.0],
             "text_secondary": [0.70, 0.74, 0.78, 0.88],
             "hint": [0.56, 0.60, 0.64, 0.82],
+            "well_outer": [0.18, 0.20, 0.23, 1.0],
+            "well_bg": [0.045, 0.055, 0.07, 1.0],
+            "well_shadow": [0.0, 0.0, 0.0, 0.55],
         }
     return {
         "accent": [0.18, 0.92, 0.40, 1.0],
         "text_primary": [0.94, 0.99, 0.96, 1.0],
         "text_secondary": [0.68, 0.82, 0.74, 0.88],
         "hint": [0.54, 0.68, 0.60, 0.82],
+        "well_outer": [0.16, 0.21, 0.19, 1.0],
+        "well_bg": [0.045, 0.070, 0.060, 1.0],
+        "well_shadow": [0.0, 0.0, 0.0, 0.55],
     }
 
 
@@ -115,7 +124,6 @@ class StudioPromoPanel(MDBoxLayout):
             Color(1, 1, 1, 1)
             Rectangle(texture=tex, pos=self.pos, size=self.size)
 
-        # Координаты внутренней ниши (960x520: стойки по 54px, отступы сверху/снизу 26px)
         bay_x = self.x + self.width * (54.0 / 960.0)
         bay_w = self.width * (852.0 / 960.0)
         bay_y = self.y + self.height * (26.0 / 520.0)
@@ -126,41 +134,32 @@ class StudioPromoPanel(MDBoxLayout):
 
 
 class StudioPromoInput(FloatLayout):
-    """Утопленное рэковое поле ввода промокода с плавной векторной рамкой."""
-
-    _in_dark_tex = None
-    _in_green_tex = None
-    _in_light_tex = None
+    """Полностью векторное утопленное поле ввода с идеальными углами без пустых зазоров."""
 
     def __init__(self, hint_text="Например: GUITAR20", on_validate=None, **kwargs):
         super().__init__(**kwargs)
         self.size_hint = (1, None)
         self.height = dp(50)
 
-        if StudioPromoInput._in_dark_tex is None:
-            StudioPromoInput._in_dark_tex = CoreImage(
-                io.BytesIO(base64.b64decode(promo_assets.INPUT_DARK_B64)), ext="png", mipmap=True
-            ).texture
-            StudioPromoInput._in_green_tex = CoreImage(
-                io.BytesIO(base64.b64decode(promo_assets.INPUT_GREEN_B64)), ext="png", mipmap=True
-            ).texture
-            StudioPromoInput._in_light_tex = CoreImage(
-                io.BytesIO(base64.b64decode(promo_assets.INPUT_LIGHT_B64)), ext="png", mipmap=True
-            ).texture
-
         with self.canvas.before:
-            Color(1, 1, 1, 1)
-            self._well_rect = Rectangle(
-                texture=self._in_dark_tex,
-                pos=self.pos,
-                size=self.size,
-            )
+            # 1. Внешний металлический ободок шахты
+            self._outer_col = Color(0.16, 0.21, 0.19, 1.0)
+            self._outer_rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(11)], segments=32)
+
+            # 2. Глубокая внутренняя ниша
+            self._bg_col = Color(0.045, 0.070, 0.060, 1.0)
+            self._bg_rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(9.5)], segments=32)
+
+            # 3. Внутренняя верхняя тень (эффект углубления)
+            self._sh_col = Color(0.0, 0.0, 0.0, 0.55)
+            self._sh_rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(8)], segments=24)
 
         with self.canvas.after:
+            # 4. Плавный цветной контур с тем же центром скругления
             self._border_col = Color(0.18, 0.92, 0.40, 0.45)
             self._border_line = Line(
-                rounded_rectangle=(self.x + dp(2), self.y + dp(2), self.width - dp(4), self.height - dp(4), dp(9), 64),
-                width=dp(0.9),
+                rounded_rectangle=(self.x, self.y, self.width, self.height, dp(10.5), 32),
+                width=dp(0.95),
             )
 
         self.inner_box = MDBoxLayout(
@@ -261,16 +260,37 @@ class StudioPromoInput(FloatLayout):
         self.text_input.padding = [0, pad_y, 0, pad_y]
 
     def _sync_canvas(self, *args):
-        self._well_rect.pos = self.pos
-        self._well_rect.size = self.size
-        inset = dp(2)
+        x, y, w, h = self.x, self.y, self.width, self.height
+        if w <= dp(6) or h <= dp(6):
+            return
+
+        r_out = dp(11)
+        pad = dp(1.5)
+        r_in = max(dp(4), r_out - pad)
+
+        self._outer_rect.pos = (x, y)
+        self._outer_rect.size = (w, h)
+        self._outer_rect.radius = [r_out]
+
+        self._bg_rect.pos = (x + pad, y + pad)
+        self._bg_rect.size = (w - pad * 2, h - pad * 2)
+        self._bg_rect.radius = [r_in]
+
+        # Мягкая тень в верхней части шахты (имитация глубины)
+        sh_h = min(dp(5), (h - pad * 2) * 0.14)
+        self._sh_rect.pos = (x + pad + dp(1), y + h - pad - sh_h)
+        self._sh_rect.size = (max(dp(4), w - (pad + dp(1)) * 2), sh_h)
+        self._sh_rect.radius = [r_in, r_in, dp(2), dp(2)]
+
+        # Контур строго по центру фаски между внешним и внутренним прямоугольником
+        rim_off = pad * 0.5
         self._border_line.rounded_rectangle = (
-            self.x + inset,
-            self.y + inset,
-            max(dp(4), self.width - inset * 2),
-            max(dp(4), self.height - inset * 2),
-            dp(9),
-            64,
+            x + rim_off,
+            y + rim_off,
+            w - rim_off * 2,
+            h - rim_off * 2,
+            r_out - rim_off,
+            32,
         )
         self._center_text()
 
@@ -292,23 +312,19 @@ class StudioPromoInput(FloatLayout):
         pal = get_promo_theme_palette(settings_manager.theme)
         r, g, b, _ = pal["accent"]
         if focused:
-            self._border_col.rgba = (r, g, b, 0.88)
+            self._border_col.rgba = (r, g, b, 0.92)
             self._border_line.width = dp(1.2)
             self.icon_widget.text_color = pal["accent"]
         else:
             self._border_col.rgba = (r, g, b, 0.45)
-            self._border_line.width = dp(0.85)
+            self._border_line.width = dp(0.95)
             self.icon_widget.text_color = pal["text_secondary"]
 
     def update_theme_colors(self):
-        theme_id = settings_manager.theme
-        pal = get_promo_theme_palette(theme_id)
-        if theme_id == "light":
-            self._well_rect.texture = self._in_light_tex
-        elif theme_id == "green":
-            self._well_rect.texture = self._in_green_tex
-        else:
-            self._well_rect.texture = self._in_dark_tex
+        pal = get_promo_theme_palette(settings_manager.theme)
+        self._outer_col.rgba = pal["well_outer"]
+        self._bg_col.rgba = pal["well_bg"]
+        self._sh_col.rgba = pal["well_shadow"]
         self.text_input.foreground_color = pal["text_primary"]
         self.text_input.hint_text_color = pal["hint"]
         self.text_input.cursor_color = pal["accent"]
