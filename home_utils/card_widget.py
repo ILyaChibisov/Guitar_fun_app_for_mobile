@@ -5,7 +5,7 @@ import io
 from kivy.animation import Animation
 from kivy.clock import Clock
 from kivy.core.image import Image as CoreImage
-from kivy.graphics import Color, Line, Rectangle, RoundedRectangle
+from kivy.graphics import Color, Ellipse, Line, Rectangle, RoundedRectangle
 from kivy.metrics import dp, sp
 from kivy.properties import ListProperty, NumericProperty
 from kivy.uix.behaviors import ButtonBehavior
@@ -34,6 +34,44 @@ except ImportError:
 def _hex_to_rgb(hex_color):
     hex_color = hex_color.lstrip("#")
     return [int(hex_color[i:i + 2], 16) / 255.0 for i in (0, 2, 4)]
+
+
+def _draw_home_screws(canvas, x, y, w, h, theme_id="dark"):
+    """Рисует 4 идеально круглых студийных винта по углам плитки (1-в-1 как в метрономе и тюнере)."""
+    if w <= dp(30) or h <= dp(30):
+        return
+
+    # Центр бокового уха в текстуре 360x440: x = 2 + 17 + 1 = 20px, y = 30px
+    dx = w * (20.0 / 360.0)
+    dy = h * (30.0 / 440.0)
+    r = max(dp(2.5), min(dp(3.4), dx * 0.46))
+    is_light = (theme_id == "light")
+
+    positions = [
+        (x + dx, y + h - dy),
+        (x + w - dx, y + h - dy),
+        (x + dx, y + dy),
+        (x + w - dx, y + dy),
+    ]
+
+    rim_pad = r * 0.20
+    ring_w = max(dp(0.45), r * 0.14)
+    slot_w = max(dp(0.6), r * 0.19)
+    arm = r * 0.55
+
+    for sx, sy in positions:
+        Color(0.45, 0.48, 0.50, 0.85) if is_light else Color(0.03, 0.04, 0.05, 0.96)
+        Ellipse(pos=(sx - r - rim_pad, sy - r - rim_pad), size=((r + rim_pad) * 2, (r + rim_pad) * 2))
+
+        Color(0.77, 0.80, 0.83, 1.0) if is_light else Color(0.36, 0.38, 0.41, 1.0)
+        Ellipse(pos=(sx - r, sy - r), size=(r * 2, r * 2))
+
+        Color(0.96, 0.97, 0.98, 0.78) if is_light else Color(0.60, 0.63, 0.67, 0.55)
+        Line(circle=(sx, sy, r), width=ring_w)
+
+        Color(0.34, 0.36, 0.39, 0.90) if is_light else Color(0.08, 0.09, 0.11, 0.94)
+        Line(points=[sx - arm, sy, sx + arm, sy], width=slot_w, cap="none")
+        Line(points=[sx, sy - arm, sx, sy + arm], width=slot_w, cap="none")
 
 
 class StudioHomeGridCard(ButtonBehavior, FloatLayout):
@@ -91,7 +129,7 @@ class StudioHomeGridCard(ButtonBehavior, FloatLayout):
 
         if not StudioHomeGridCard._textures_loaded:
             def _load(b64_str):
-                return CoreImage(io.BytesIO(base64.b64decode(b64_str)), ext="png").texture
+                return CoreImage(io.BytesIO(base64.b64decode(b64_str)), ext="png", mipmap=True).texture
 
             StudioHomeGridCard._frame_dark = _load(home_assets.FRAME_DARK_B64)
             StudioHomeGridCard._frame_light = _load(home_assets.FRAME_LIGHT_B64)
@@ -99,7 +137,6 @@ class StudioHomeGridCard(ButtonBehavior, FloatLayout):
             StudioHomeGridCard._frame_green = _load(green_b64) if green_b64 else StudioHomeGridCard._frame_dark
             StudioHomeGridCard._textures_loaded = True
 
-        # Внутренний контейнер с отступами под боковые уши с винтами
         content = MDBoxLayout(
             orientation="vertical",
             size_hint=(1, 1),
@@ -158,7 +195,7 @@ class StudioHomeGridCard(ButtonBehavior, FloatLayout):
             try:
                 icon_data = load_asset_as_bytes(self.icon_asset)
                 if icon_data:
-                    img = CoreImage(io.BytesIO(icon_data), ext="png")
+                    img = CoreImage(io.BytesIO(icon_data), ext="png", mipmap=True)
                     self.icon_image.texture = img.texture
                     return
             except Exception as e:
@@ -189,7 +226,7 @@ class StudioHomeGridCard(ButtonBehavior, FloatLayout):
                 min(1.0, rich_rgb[2] * 0.7 + 0.3),
                 1.0,
             ]
-        else:  # green
+        else:
             rgb = rich_rgb
             self.base_color = rgb + [1.0]
             self.glow_color = [min(1.0, c + 0.25) for c in rgb] + [1.0]
@@ -263,33 +300,28 @@ class StudioHomeGridCard(ButtonBehavior, FloatLayout):
         pg = float(self.press_glow)
 
         with self.canvas.before:
-            # 1. Фирменная цветная заливка раздела строго внутри утопленной ниши
-            # Убираем отступы dp(1) и делаем заливку чуть больше, чтобы она гарантированно уходила под рамку
             Color(br, bg, bb, 1.0)
             RoundedRectangle(
                 pos=(bay_x, bay_y),
                 size=(bay_w, bay_h),
                 radius=[bay_r],
+                segments=48,
             )
-
-            # Дополнительная световая вспышка заливки при нажатии
             if pg > 0.01:
                 Color(gr, gg, gb, 0.34 * pg)
                 RoundedRectangle(
                     pos=(bay_x, bay_y),
                     size=(bay_w, bay_h),
                     radius=[bay_r],
+                    segments=48,
                 )
-
-            # 2. Металлическая рамка-консоль с фасками и внутренней тенью ниши
-            # (рисуется поверх заливки, перекрывая возможные неровности краев)
             Color(1, 1, 1, 1)
             Rectangle(texture=frame_tex, pos=(x, y), size=(w, h))
 
         with self.canvas.after:
-            # Неоновый световод по периметру ниши при нажатии
             if pg > 0.01:
                 Color(gr, gg, gb, 0.36 * pg)
-                Line(rounded_rectangle=(bay_x, bay_y, bay_w, bay_h, bay_r), width=dp(2.6))
+                Line(rounded_rectangle=(bay_x, bay_y, bay_w, bay_h, bay_r, 64), width=dp(2.6))
                 Color(min(1.0, gr + 0.2), min(1.0, gg + 0.2), min(1.0, gb + 0.2), 0.96 * pg)
-                Line(rounded_rectangle=(bay_x, bay_y, bay_w, bay_h, bay_r), width=dp(1.3))
+                Line(rounded_rectangle=(bay_x, bay_y, bay_w, bay_h, bay_r, 64), width=dp(1.3))
+            _draw_home_screws(self.canvas.after, x, y, w, h, theme_id)
