@@ -1,6 +1,7 @@
+# help_utils/help_widget.py
 """
 Студийные UI-виджеты для экрана помощи (HelpScreen):
-- StudioHelpConsole: единая рэковая консоль под 3 темы (green, dark, light)
+- StudioHelpConsole: единая рэковая консоль под 3 темы (green, dark, light) с векторными винтами и обводкой
 - Шапка: персонаж-аватар слева + чистое название раздела (без доп. иконок и без выхода за рамки)
 - Текстовая область без внутренней рамки с поддержкой скролла для длинных текстов
 - Нижняя панель пагинации (< | Название раздела | >) с аккуратными отступами
@@ -10,7 +11,7 @@ import base64
 import io
 
 from kivy.core.image import Image as CoreImage
-from kivy.graphics import Color, Line, Rectangle, RoundedRectangle
+from kivy.graphics import Color, InstructionGroup, Line, Rectangle, RoundedRectangle
 from kivy.metrics import dp, sp
 from kivy.uix.anchorlayout import AnchorLayout
 from kivy.uix.image import Image
@@ -20,7 +21,11 @@ from kivymd.uix.label import MDLabel
 
 from help_utils.help_texts import get_help_sections
 from settings_utils.settings_widget import get_settings_palette
-from songs_alfa_utils.menu_widget import AlfaArrowPad
+from songs_alfa_utils.menu_widget import (
+    AlfaArrowPad,
+    draw_songs_bay_rim,
+    draw_songs_screws,
+)
 from state.settings_state import settings_state
 
 try:
@@ -29,6 +34,7 @@ except ImportError:
     from help_utils.help_generator import save_help_assets
     save_help_assets()
     from data.help import help_assets
+
 
 def get_help_palette(theme_id=None):
     theme_id = theme_id or settings_state.theme
@@ -44,8 +50,9 @@ def get_help_palette(theme_id=None):
         base["badge_line"] = [0.18, 0.92, 0.40, 0.36]
     return base
 
+
 class StudioHelpConsole(MDBoxLayout):
-    """Единая студийная консоль помощи с аватаром слева, заголовком без иконок и скроллом текста."""
+    """Единая студийная консоль помощи с векторными винтами, тонкой рамкой ниши и скроллом текста."""
 
     _dark_tex = None
     _green_tex = None
@@ -56,32 +63,38 @@ class StudioHelpConsole(MDBoxLayout):
         super().__init__(**kwargs)
         self.orientation = "vertical"
         self.size_hint = (1, 1)
-        self.padding = [dp(24), dp(18), dp(24), dp(20)]
+        self.padding = [dp(26), dp(22), dp(26), dp(22)]
         self.spacing = dp(8)
 
         self._page_idx = 0
         self._sections = get_help_sections(settings_state.language)
 
+        self._rim_group = InstructionGroup()
+        self.canvas.after.add(self._rim_group)
+
+        self._screws_group = InstructionGroup()
+        self.canvas.after.add(self._screws_group)
+
         if StudioHelpConsole._dark_tex is None:
             StudioHelpConsole._dark_tex = CoreImage(
-                io.BytesIO(base64.b64decode(help_assets.PANEL_DARK_B64)), ext="png"
+                io.BytesIO(base64.b64decode(help_assets.PANEL_DARK_B64)), ext="png", mipmap=True
             ).texture
             StudioHelpConsole._green_tex = CoreImage(
-                io.BytesIO(base64.b64decode(help_assets.PANEL_GREEN_B64)), ext="png"
+                io.BytesIO(base64.b64decode(help_assets.PANEL_GREEN_B64)), ext="png", mipmap=True
             ).texture
             StudioHelpConsole._light_tex = CoreImage(
-                io.BytesIO(base64.b64decode(help_assets.PANEL_LIGHT_B64)), ext="png"
+                io.BytesIO(base64.b64decode(help_assets.PANEL_LIGHT_B64)), ext="png", mipmap=True
             ).texture
 
         if not StudioHelpConsole._raw_avatar_textures:
             for key, b64_str in help_assets.RAW_AVATARS_B64.items():
                 StudioHelpConsole._raw_avatar_textures[key] = CoreImage(
-                    io.BytesIO(base64.b64decode(b64_str)), ext="png"
+                    io.BytesIO(base64.b64decode(b64_str)), ext="png", mipmap=True
                 ).texture
 
         self.bind(pos=self._redraw_bg, size=self._redraw_bg)
 
-        # 1. Шапка: персонаж-аватар слева + название раздела слева по нижней линии («на одном полу» с персонажем)
+        # 1. Шапка: персонаж-аватар слева + название раздела слева по нижней линии
         header_row = MDBoxLayout(
             orientation="horizontal",
             size_hint=(1, None),
@@ -147,7 +160,7 @@ class StudioHelpConsole(MDBoxLayout):
         self.text_scroll.add_widget(text_box)
         self.add_widget(self.text_scroll)
 
-        # 3. Нижняя панель пагинации (< | Название раздела | >) с комфортными отступами
+        # 3. Нижняя панель пагинации (< | Название раздела | >)
         nav_row = MDBoxLayout(
             orientation="horizontal",
             size_hint=(1, None),
@@ -167,7 +180,12 @@ class StudioHelpConsole(MDBoxLayout):
         )
         with self.page_badge.canvas.before:
             self._badge_bg = Color(0.18, 0.92, 0.40, 0.16)
-            self._badge_rect = RoundedRectangle(pos=self.page_badge.pos, size=self.page_badge.size, radius=[dp(12)])
+            self._badge_rect = RoundedRectangle(
+                pos=self.page_badge.pos,
+                size=self.page_badge.size,
+                radius=[dp(10)],
+                segments=48,
+            )
         with self.page_badge.canvas.after:
             self._badge_line_col = Color(0.18, 0.92, 0.40, 0.36)
             self._badge_line = Line(
@@ -176,9 +194,10 @@ class StudioHelpConsole(MDBoxLayout):
                     self.page_badge.y,
                     self.page_badge.width,
                     self.page_badge.height,
-                    dp(12),
+                    dp(10),
+                    64,
                 ),
-                width=dp(1.0),
+                width=dp(0.9),
             )
         self.page_badge.bind(pos=self._sync_badge, size=self._sync_badge)
 
@@ -214,7 +233,8 @@ class StudioHelpConsole(MDBoxLayout):
             self.page_badge.y,
             self.page_badge.width,
             self.page_badge.height,
-            dp(12),
+            dp(10),
+            64,
         )
 
     def _sync_title_size(self, instance, size):
@@ -228,8 +248,12 @@ class StudioHelpConsole(MDBoxLayout):
 
     def _redraw_bg(self, *args):
         self.canvas.before.clear()
+        self._rim_group.clear()
+        self._screws_group.clear()
+
         if self.width <= 10 or self.height <= 10:
             return
+
         theme_id = settings_state.theme
         if theme_id == "light":
             tex = self._light_tex
@@ -241,6 +265,15 @@ class StudioHelpConsole(MDBoxLayout):
         with self.canvas.before:
             Color(1, 1, 1, 1)
             Rectangle(texture=tex, pos=self.pos, size=self.size)
+
+        # Координаты внутренней ниши (960x1360: стойки по 54px, отступы сверху/снизу 34px)
+        bay_x = self.x + self.width * (54.0 / 960.0)
+        bay_w = self.width * (852.0 / 960.0)
+        bay_y = self.y + self.height * (34.0 / 1360.0)
+        bay_h = self.height * (1292.0 / 1360.0)
+
+        draw_songs_bay_rim(self._rim_group, [(bay_x, bay_y, bay_w, bay_h, dp(9))], theme_id)
+        draw_songs_screws(self._screws_group, self.x, self.y, self.width, self.height, theme_id)
 
     def step_page(self, delta):
         total = len(self._sections)
@@ -279,7 +312,6 @@ class StudioHelpConsole(MDBoxLayout):
     def update_theme_colors(self):
         pal = get_help_palette(settings_state.theme)
         self._redraw_bg()
-
         self.section_title.text_color = pal["text_primary"]
         self.body_label.text_color = pal["text_primary"]
         self.text_scroll.bar_color = pal["accent"]

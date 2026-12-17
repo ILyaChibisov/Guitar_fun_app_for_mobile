@@ -1,6 +1,7 @@
+# help_utils/help_generator.py
 """
 Генератор HD-текстур для экрана помощи (HelpScreen):
-1. Металлическая рэковая консоль под 3 темы (dark, green, light) с винтами и 4x SSAA окантовкой ниши.
+1. Металлическая рэковая консоль под 3 темы (dark, green, light) без вшитых винтов и рамок.
 2. Персонажи-аватары без круглых рамок (напрямую из settings_utils.avatars).
 """
 
@@ -35,24 +36,8 @@ def _add_brushed_metal_grain(img, x1, y1, x2, y2, strength=4):
     return img
 
 
-def _draw_screw(draw, cx, cy, r=9, light_theme=False):
-    draw.ellipse(
-        [cx - r - 2, cy - r - 2, cx + r + 2, cy + r + 2],
-        fill=(115, 121, 127, 220) if light_theme else (8, 10, 12, 240),
-    )
-    if light_theme:
-        draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(202, 208, 216, 255), outline=(245, 248, 250, 210), width=1)
-        slot_col = (85, 90, 96, 235)
-    else:
-        draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(82, 88, 98, 255), outline=(145, 154, 166, 165), width=1)
-        slot_col = (20, 23, 28, 245)
-    half = max(4, int(r * 0.52))
-    draw.line([(cx - half, cy), (cx + half, cy)], fill=slot_col, width=2)
-    draw.line([(cx, cy - half), (cx, cy + half)], fill=slot_col, width=2)
-
-
 def generate_help_panel_png(theme="dark"):
-    """Генерирует рэковую консоль 960x1360 для экрана помощи под 3 темы."""
+    """Генерирует рэковую консоль 960x1360 (стойка 54px, без вшитых винтов и рамок)."""
     W, H = 960, 1360
     light = theme == "light"
     green = theme == "green"
@@ -61,7 +46,7 @@ def generate_help_panel_png(theme="dark"):
 
     x1, y1 = 8, 8
     x2, y2 = W - 8, H - 8
-    radius = 34
+    radius = 32
 
     # 1. Шлифованная металлическая плита
     plate = Image.new("RGBA", (W, H), (0, 0, 0, 0))
@@ -104,56 +89,22 @@ def generate_help_panel_png(theme="dark"):
     )
     canvas = Image.alpha_composite(canvas, bevel)
 
-    # 3. Утопленная центральная ниша
-    nx1, ny1, nx2, ny2 = x1 + 42, y1 + 26, x2 - 42, y2 - 26
-    nr = 24
+    # 3. Утопленная центральная ниша (единая стойка 54px: nx1 = 8 + 46 = 54)
+    nx1, ny1, nx2, ny2 = x1 + 46, y1 + 26, x2 - 46, y2 - 26
+    nr = 22
 
     bay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     bay_d = ImageDraw.Draw(bay)
-    niche_bg = (226, 231, 236, 255) if light else ((16, 24, 20, 250) if green else (14, 17, 22, 255))
+    niche_bg = (228, 233, 237, 255) if light else ((20, 25, 27, 255) if green else (15, 18, 22, 255))
     bay_d.rounded_rectangle([nx1, ny1, nx2, ny2], radius=nr, fill=niche_bg)
 
-    bay_sh = Image.new("RGBA", (W, H), (0, 0, 0, 105 if light else 225))
+    bay_sh = Image.new("RGBA", (W, H), (0, 0, 0, 95 if light else (220 if green else 235)))
     ImageDraw.Draw(bay_sh).rounded_rectangle([nx1 + 4, ny1 + 8, nx2 - 2, ny2 + 6], radius=nr, fill=(0, 0, 0, 0))
     bay.alpha_composite(bay_sh.filter(ImageFilter.GaussianBlur(7)))
 
     bay_mask = Image.new("L", (W, H), 0)
     ImageDraw.Draw(bay_mask).rounded_rectangle([nx1, ny1, nx2, ny2], radius=nr, fill=255)
     canvas.paste(bay, (0, 0), bay_mask)
-
-    # 4. 4x SSAA сглаженная неоновая окантовка ниши
-    SS = 4
-    rim_hi = Image.new("RGBA", (W * SS, H * SS), (0, 0, 0, 0))
-    if light:
-        rim_col = (20, 148, 76, 175)
-        glow_col = (20, 148, 76, 42)
-    elif green:
-        rim_col = (46, 235, 102, 165)
-        glow_col = (46, 235, 102, 42)
-    else:
-        rim_col = (255, 134, 12, 165)
-        glow_col = (255, 134, 12, 42)
-
-    glow = Image.new("RGBA", (W * SS, H * SS), (0, 0, 0, 0))
-    ImageDraw.Draw(glow).rounded_rectangle(
-        [nx1 * SS, ny1 * SS, nx2 * SS, ny2 * SS],
-        radius=nr * SS,
-        outline=glow_col,
-        width=6 * SS,
-    )
-    rim_hi.alpha_composite(glow.filter(ImageFilter.GaussianBlur(3 * SS)))
-    ImageDraw.Draw(rim_hi).rounded_rectangle(
-        [nx1 * SS, ny1 * SS, nx2 * SS, ny2 * SS],
-        radius=nr * SS,
-        outline=rim_col,
-        width=int(2.2 * SS),
-    )
-    canvas = Image.alpha_composite(canvas, rim_hi.resize((W, H), Image.Resampling.LANCZOS))
-
-    # 5. Четыре симметричных винта
-    d = ImageDraw.Draw(canvas)
-    for sx, sy in [(x1 + 21, y1 + 28), (x2 - 21, y1 + 28), (x1 + 21, y2 - 28), (x2 - 21, y2 - 28)]:
-        _draw_screw(d, sx, sy, r=9, light_theme=light)
 
     return canvas
 
@@ -174,7 +125,6 @@ def save_help_assets():
         for tid in ("dark", "green", "light")
     }
 
-    # Рендерим персонажей напрямую (без frame_avatar_circle) для красивого отображения в шапке помощи
     raw_avatars = {
         mod.AVATAR_KEY: _img_to_b64(mod.build_avatar(out_size=256, ss=4))
         for mod in AVATAR_MODULES
