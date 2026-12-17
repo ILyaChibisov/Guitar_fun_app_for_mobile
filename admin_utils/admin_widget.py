@@ -3,7 +3,7 @@ import base64
 import io
 
 from kivy.core.image import Image as CoreImage
-from kivy.graphics import Color, Line, Rectangle, RoundedRectangle
+from kivy.graphics import Color, InstructionGroup, Line, Rectangle, RoundedRectangle
 from kivy.metrics import dp, sp
 from kivy.uix.anchorlayout import AnchorLayout
 from kivy.uix.behaviors import ButtonBehavior
@@ -13,7 +13,11 @@ from kivymd.uix.boxlayout import MDBoxLayout
 from kivymd.uix.label import MDIcon, MDLabel
 
 from settings_utils.settings_widget import get_settings_palette
-from songs_alfa_utils.menu_widget import AlfaArrowPad
+from songs_alfa_utils.menu_widget import (
+    AlfaArrowPad,
+    draw_songs_bay_rim,
+    draw_songs_screws,
+)
 from state.settings_state import settings_state as settings_manager
 
 try:
@@ -34,7 +38,7 @@ def get_parser_icon_texture(parser_id):
     b64 = admin_assets.PARSERS_ICONS_B64.get(parser_id)
     if not b64:
         return None
-    tex = CoreImage(io.BytesIO(base64.b64decode(b64)), ext="png").texture
+    tex = CoreImage(io.BytesIO(base64.b64decode(b64)), ext="png", mipmap=True).texture
     _PARSER_TEX_CACHE[parser_id] = tex
     return tex
 
@@ -45,7 +49,7 @@ def get_action_icon_texture(action_id):
     b64 = admin_assets.ACTIONS_ICONS_B64.get(action_id)
     if not b64:
         return None
-    tex = CoreImage(io.BytesIO(base64.b64decode(b64)), ext="png").texture
+    tex = CoreImage(io.BytesIO(base64.b64decode(b64)), ext="png", mipmap=True).texture
     _ACTION_TEX_CACHE[action_id] = tex
     return tex
 
@@ -74,6 +78,7 @@ class ClickableCarouselItem(ButtonBehavior, AnchorLayout):
             pos_hint={"center_x": 0.5},
             allow_stretch=True,
             keep_ratio=True,
+            mipmap=True,
         )
         if tex:
             self.icon_img.texture = tex
@@ -102,7 +107,7 @@ class ClickableCarouselItem(ButtonBehavior, AnchorLayout):
 
 
 class AdminStudioConsole(MDBoxLayout):
-    """Единая студийная рэковая консоль админ-панели с симметричными отступами ниши."""
+    """Единая студийная рэковая консоль админ-панели с векторными винтами и тонкой рамкой ниши."""
 
     _dark_tex = None
     _green_tex = None
@@ -115,15 +120,21 @@ class AdminStudioConsole(MDBoxLayout):
         self.padding = [dp(30), dp(18), dp(30), dp(18)]
         self.spacing = dp(10)
 
+        self._rim_group = InstructionGroup()
+        self.canvas.after.add(self._rim_group)
+
+        self._screws_group = InstructionGroup()
+        self.canvas.after.add(self._screws_group)
+
         if AdminStudioConsole._dark_tex is None:
             AdminStudioConsole._dark_tex = CoreImage(
-                io.BytesIO(base64.b64decode(admin_assets.PANEL_DARK_B64)), ext="png"
+                io.BytesIO(base64.b64decode(admin_assets.PANEL_DARK_B64)), ext="png", mipmap=True
             ).texture
             AdminStudioConsole._green_tex = CoreImage(
-                io.BytesIO(base64.b64decode(admin_assets.PANEL_GREEN_B64)), ext="png"
+                io.BytesIO(base64.b64decode(admin_assets.PANEL_GREEN_B64)), ext="png", mipmap=True
             ).texture
             AdminStudioConsole._light_tex = CoreImage(
-                io.BytesIO(base64.b64decode(admin_assets.PANEL_LIGHT_B64)), ext="png"
+                io.BytesIO(base64.b64decode(admin_assets.PANEL_LIGHT_B64)), ext="png", mipmap=True
             ).texture
 
         self.bind(pos=self._redraw, size=self._redraw)
@@ -134,12 +145,13 @@ class AdminStudioConsole(MDBoxLayout):
 
     def _redraw(self, *args):
         self.canvas.before.clear()
-        self.canvas.after.clear()
+        self._rim_group.clear()
+        self._screws_group.clear()
+
         if self.width <= 10 or self.height <= 10:
             return
 
         theme_id = settings_manager.theme
-        pal = get_settings_palette(theme_id)
         if theme_id == "light":
             tex = self._light_tex
         elif theme_id == "green":
@@ -152,12 +164,10 @@ class AdminStudioConsole(MDBoxLayout):
         by = self.y + by_n * self.height
         bw = bw_n * self.width
         bh = bh_n * self.height
-        br = admin_assets.ADMIN_PANEL_META["bay_radius_norm"] * self.height
-        r, g, b, _ = pal["accent"]
 
         # Выравниваем внутренние поля строго от границы ниши bay + симметричный зазор inset
         inset_x = dp(12)
-        inset_y = dp(12)
+        inset_y = dp(10)
         pad_l = bx_n * self.width + inset_x
         pad_r = (1.0 - (bx_n + bw_n)) * self.width + inset_x
         pad_b = by_n * self.height + inset_y
@@ -170,9 +180,8 @@ class AdminStudioConsole(MDBoxLayout):
             Color(1, 1, 1, 1)
             Rectangle(texture=tex, pos=self.pos, size=self.size)
 
-        with self.canvas.after:
-            Color(r, g, b, 0.30 if theme_id != "light" else 0.38)
-            Line(rounded_rectangle=(bx, by, bw, bh, br), width=dp(1.1))
+        draw_songs_bay_rim(self._rim_group, [(bx, by, bw, bh, dp(9))], theme_id)
+        draw_songs_screws(self._screws_group, self.x, self.y, self.width, self.height, theme_id)
 
 
 class AdminCarouselSection(MDBoxLayout):
@@ -244,12 +253,12 @@ class AdminCarouselSection(MDBoxLayout):
         )
         with self.well.canvas.before:
             self._well_bg = Color(0.06, 0.08, 0.09, 0.95)
-            self._well_rect = RoundedRectangle(pos=self.well.pos, size=self.well.size, radius=[dp(12)])
+            self._well_rect = RoundedRectangle(pos=self.well.pos, size=self.well.size, radius=[dp(10)], segments=48)
         with self.well.canvas.after:
             self._well_line_col = Color(0.3, 0.3, 0.3, 0.5)
             self._well_line = Line(
-                rounded_rectangle=(self.well.x, self.well.y, self.well.width, self.well.height, dp(12)),
-                width=dp(1.1),
+                rounded_rectangle=(self.well.x, self.well.y, self.well.width, self.well.height, dp(10), 64),
+                width=dp(0.9),
             )
         self.well.bind(pos=self._sync_well, size=self._sync_well)
 
@@ -275,7 +284,7 @@ class AdminCarouselSection(MDBoxLayout):
     def _sync_well(self, *args):
         self._well_rect.pos = self.well.pos
         self._well_rect.size = self.well.size
-        self._well_line.rounded_rectangle = (self.well.x, self.well.y, self.well.width, self.well.height, dp(12))
+        self._well_line.rounded_rectangle = (self.well.x, self.well.y, self.well.width, self.well.height, dp(10), 64)
 
     def _build_slides(self):
         self.carousel.clear_widgets()
