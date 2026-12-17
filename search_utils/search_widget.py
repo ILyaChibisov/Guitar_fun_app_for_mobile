@@ -6,7 +6,7 @@ from kivy.animation import Animation
 from kivy.clock import Clock
 from kivy.core.image import Image as CoreImage
 from kivy.core.text import Label as CoreLabel
-from kivy.graphics import Color, Line, PushMatrix, PopMatrix, Rectangle, Rotate, Scale
+from kivy.graphics import Color, InstructionGroup, PushMatrix, PopMatrix, Rectangle, Rotate, Scale
 from kivy.metrics import dp, sp
 from kivy.properties import BooleanProperty, ListProperty, NumericProperty, StringProperty
 from kivy.uix.behaviors import ButtonBehavior
@@ -23,7 +23,13 @@ from favorites_utils.pagination_widget import (
     StudioFavoritesCounterBar as SearchStudioCounterBar,
 )
 from songs_alfa_utils.card_widget import SongsCountLedBox, _BaseStudioRackCard
-from songs_alfa_utils.menu_widget import StudioFindButton, _HardwareTextures, _draw_crisp_hardware_key
+from songs_alfa_utils.menu_widget import (
+    StudioFindButton,
+    _HardwareTextures,
+    _draw_crisp_hardware_key,
+    draw_songs_bay_rim,
+    draw_songs_screws,
+)
 from state.settings_state import settings_state as settings_manager
 from localization.localization import get_text
 
@@ -53,7 +59,7 @@ class _SearchCategoryIcon(Widget):
 
         if not _SearchCategoryIcon._cache:
             def _load(b64_str):
-                return CoreImage(io.BytesIO(base64.b64decode(b64_str)), ext="png").texture
+                return CoreImage(io.BytesIO(base64.b64decode(b64_str)), ext="png", mipmap=True).texture
 
             _SearchCategoryIcon._cache = {
                 "song": (
@@ -92,7 +98,7 @@ class _SearchCategoryIcon(Widget):
         if self.width <= 2 or self.height <= 2:
             return
 
-        textures = self._cache.get(self.kind, self._cache.get("song"))
+        textures = _SearchCategoryIcon._cache.get(self.kind, _SearchCategoryIcon._cache.get("song"))
         if not textures:
             return
 
@@ -233,7 +239,7 @@ class StudioSearchTabKey(ButtonBehavior, Widget):
 
 
 class StudioSearchHeaderBlock(FloatLayout):
-    """Единый двухъярусный рэковый блок экрана поиска: верх — вкладки категорий, низ — строка поиска."""
+    """Единый двухъярусный рэковый блок экрана поиска с векторными рамками ниш и 4 винтами."""
 
     _bg_dark_tex = None
     _bg_green_tex = None
@@ -252,13 +258,13 @@ class StudioSearchHeaderBlock(FloatLayout):
 
         if StudioSearchHeaderBlock._bg_dark_tex is None:
             StudioSearchHeaderBlock._bg_dark_tex = CoreImage(
-                io.BytesIO(base64.b64decode(search_assets.HEADER_DARK_B64)), ext="png"
+                io.BytesIO(base64.b64decode(search_assets.HEADER_DARK_B64)), ext="png", mipmap=True
             ).texture
             StudioSearchHeaderBlock._bg_green_tex = CoreImage(
-                io.BytesIO(base64.b64decode(search_assets.HEADER_GREEN_B64)), ext="png"
+                io.BytesIO(base64.b64decode(search_assets.HEADER_GREEN_B64)), ext="png", mipmap=True
             ).texture
             StudioSearchHeaderBlock._bg_light_tex = CoreImage(
-                io.BytesIO(base64.b64decode(search_assets.HEADER_LIGHT_B64)), ext="png"
+                io.BytesIO(base64.b64decode(search_assets.HEADER_LIGHT_B64)), ext="png", mipmap=True
             ).texture
 
         with self.canvas.before:
@@ -268,6 +274,12 @@ class StudioSearchHeaderBlock(FloatLayout):
                 pos=self.pos,
                 size=self.size,
             )
+
+        self._rim_group = InstructionGroup()
+        self.canvas.after.add(self._rim_group)
+
+        self._screws_group = InstructionGroup()
+        self.canvas.after.add(self._screws_group)
 
         # Верхний ярус: 3 аппаратные вкладки (Песни / Аккорды / Термины)
         self.tabs_box = MDBoxLayout(
@@ -290,7 +302,6 @@ class StudioSearchHeaderBlock(FloatLayout):
             padding=[dp(10), dp(3.0), dp(4), dp(4.0)],
             spacing=dp(4),
         )
-
         self.search_field = TextInput(
             multiline=False,
             size_hint=(1, 1),
@@ -374,8 +385,9 @@ class StudioSearchHeaderBlock(FloatLayout):
         self._bg_rect.pos = self.pos
         self._bg_rect.size = self.size
 
-        bay_x = self.x + self.width * (42.0 / 960.0)
-        bay_w = self.width * (876.0 / 960.0)
+        # Единая геометрия 960x206: стойки по 54px (x = 54..906, ширина 852), высота ниши = 74/206
+        bay_x = self.x + self.width * (54.0 / 960.0)
+        bay_w = self.width * (852.0 / 960.0)
         bay_h = self.height * (74.0 / 206.0)
 
         top_y = self.y + self.height * (110.0 / 206.0)
@@ -386,6 +398,15 @@ class StudioSearchHeaderBlock(FloatLayout):
         self.search_box.pos = (bay_x, bot_y)
         self.search_box.size = (max(dp(40), bay_w), max(dp(20), bay_h))
 
+        draw_songs_bay_rim(
+            self._rim_group,
+            [
+                (bay_x, top_y, bay_w, bay_h, dp(8)),
+                (bay_x, bot_y, bay_w, bay_h, dp(8)),
+            ],
+            settings_manager.theme,
+        )
+        draw_songs_screws(self._screws_group, self.x, self.y, self.width, self.height, settings_manager.theme)
         self._center_text_vertically()
 
     def update_language(self):
@@ -413,10 +434,10 @@ class StudioSearchHeaderBlock(FloatLayout):
             self.search_field.hint_text_color = [0.60, 0.74, 0.66, 0.72]
             self.search_field.cursor_color = [0.18, 0.88, 0.28, 1]
             self.clear_btn.icon_color = [0.35, 0.88, 0.48, 0.9]
-
         for btn in self.tab_buttons.values():
             btn.update_theme_colors()
         self.search_btn.update_theme_colors()
+        self._sync_layout()
 
     def _on_text_change(self, instance, text):
         self.current_query = text
@@ -461,8 +482,6 @@ class StudioSearchResultCard(_BaseStudioRackCard):
     """Студийная металлическая карточка результата поиска (песня / аккорд / термин)."""
 
     CARD_HEIGHT = dp(54)
-
-
     _panel_dark_tex = None
     _panel_green_tex = None
     _panel_light_tex = None
@@ -491,13 +510,13 @@ class StudioSearchResultCard(_BaseStudioRackCard):
 
         if StudioSearchResultCard._panel_dark_tex is None:
             StudioSearchResultCard._panel_dark_tex = CoreImage(
-                io.BytesIO(base64.b64decode(search_assets.CARD_DARK_B64)), ext="png"
+                io.BytesIO(base64.b64decode(search_assets.CARD_DARK_B64)), ext="png", mipmap=True
             ).texture
             StudioSearchResultCard._panel_green_tex = CoreImage(
-                io.BytesIO(base64.b64decode(search_assets.CARD_GREEN_B64)), ext="png"
+                io.BytesIO(base64.b64decode(search_assets.CARD_GREEN_B64)), ext="png", mipmap=True
             ).texture
             StudioSearchResultCard._panel_light_tex = CoreImage(
-                io.BytesIO(base64.b64decode(search_assets.CARD_LIGHT_B64)), ext="png"
+                io.BytesIO(base64.b64decode(search_assets.CARD_LIGHT_B64)), ext="png", mipmap=True
             ).texture
 
         self.icon = _SearchCategoryIcon(kind=result_type)
@@ -513,7 +532,6 @@ class StudioSearchResultCard(_BaseStudioRackCard):
             shorten_from="right",
             size_hint=(None, None),
         )
-
         self.artist_label = MDLabel(
             font_size=sp(14.5),
             size_hint=(None, None),
@@ -533,10 +551,8 @@ class StudioSearchResultCard(_BaseStudioRackCard):
             shorten=True,
             shorten_from="right",
         )
-
         self.count_box = SongsCountLedBox(base_height_dp=28)
         self.count_box.pos_hint = {}
-
         self.arrow = MDLabel(
             text="›",
             font_size=sp(22),
@@ -558,6 +574,7 @@ class StudioSearchResultCard(_BaseStudioRackCard):
         self.bind(
             pos=self._redraw_frame,
             size=self._redraw_frame,
+            opacity=self._redraw_frame,
             press_glow=self._redraw_frame,
             card_scale=self._redraw_frame,
             accent_color=self._redraw_frame,
@@ -579,7 +596,7 @@ class StudioSearchResultCard(_BaseStudioRackCard):
         self.icon.opacity = 1
         self.arrow.opacity = 1
 
-        pad_x = dp(22)
+        pad_x = dp(24)
         pad_y = dp(4)
         gap = dp(6)
         inner_h = max(dp(10), self.height - pad_y * 2)
@@ -606,16 +623,13 @@ class StudioSearchResultCard(_BaseStudioRackCard):
             self.single_label.opacity = 0
             self.artist_label.opacity = 1
             self.title_label.opacity = 1
-
             art_h = dp(20)
             tit_h = dp(17)
             total_text_h = art_h + dp(1) + tit_h
             start_y = cy - total_text_h * 0.5
-
             self.title_label.size = (text_w, tit_h)
             self.title_label.text_size = (text_w, tit_h)
             self.title_label.pos = (text_x, start_y)
-
             self.artist_label.size = (text_w, art_h)
             self.artist_label.text_size = (text_w, art_h)
             self.artist_label.pos = (text_x, start_y + tit_h + dp(1))
@@ -623,7 +637,6 @@ class StudioSearchResultCard(_BaseStudioRackCard):
             self.single_label.opacity = 1
             self.artist_label.opacity = 0
             self.title_label.opacity = 0
-
             self.single_label.size = (text_w, inner_h)
             self.single_label.text_size = (text_w, inner_h)
             self.single_label.pos = (text_x, self.y + pad_y)
