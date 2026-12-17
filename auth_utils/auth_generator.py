@@ -42,18 +42,17 @@ def _draw_screw(draw, sx, sy, r=9, light_theme=False):
 
 
 def generate_auth_panel_png(theme="dark"):
-    """Генерирует студийную рэковую панель 960x1040 для окна входа и регистрации."""
+    """Генерирует студийную рэковую панель 960x1040 для окна входа и регистрации (стойка 54px, без вшитых винтов)."""
     W, H = 960, 1040
     light_theme = theme == "light"
     green_theme = theme == "green"
     canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
 
-    pad = 8
+    pad = 6
     x1, y1 = pad, pad
     x2, y2 = W - pad, H - pad
-    radius = 36
+    radius = 32
 
-    # 1. Шлифованная металлическая плита
     plate = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     p_draw = ImageDraw.Draw(plate)
     for y in range(y1, y2 + 1):
@@ -76,7 +75,6 @@ def generate_auth_panel_png(theme="dark"):
     ImageDraw.Draw(mask).rounded_rectangle([x1, y1, x2, y2], radius=radius, fill=255)
     canvas.paste(plate, (0, 0), mask)
 
-    # 2. Двойная внешняя фаска
     bevel = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     bv_draw = ImageDraw.Draw(bevel)
     bv_draw.rounded_rectangle(
@@ -93,30 +91,30 @@ def generate_auth_panel_png(theme="dark"):
     )
     canvas.paste(Image.alpha_composite(canvas, bevel), (0, 0), mask)
 
-    # 3. Утопленная центральная ниша
-    bay_x1, bay_y1 = x1 + 42, y1 + 22
-    bay_x2, bay_y2 = x2 - 42, y2 - 22
-    bay_r = 24
+    # Единая стойка 54px (x1 + 48 = 54)
+    bay_x1, bay_y1 = x1 + 48, y1 + 20
+    bay_x2, bay_y2 = x2 - 48, y2 - 20
+    bay_r = 22
 
     draw = ImageDraw.Draw(canvas)
     draw.rounded_rectangle(
-        [bay_x1 - 2, bay_y1 - 1, bay_x2 + 2, bay_y2 + 3],
+        [bay_x1 - 2, bay_y1 - 2, bay_x2 + 2, bay_y2 + 2],
         radius=bay_r + 2,
-        outline=(255, 255, 255, 165 if light_theme else 50),
+        outline=(255, 255, 255, 165 if light_theme else 48),
         width=2,
     )
 
     bay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     b_draw = ImageDraw.Draw(bay)
     if light_theme:
-        bay_fill = (232, 236, 238, 255)
-        shadow_alpha = 110
+        bay_fill = (228, 233, 237, 255)
+        shadow_alpha = 105
     elif green_theme:
-        bay_fill = (18, 24, 22, 248)
-        shadow_alpha = 225
+        bay_fill = (20, 25, 27, 255)
+        shadow_alpha = 220
     else:
-        bay_fill = (14, 16, 20, 255)
-        shadow_alpha = 240
+        bay_fill = (15, 18, 22, 255)
+        shadow_alpha = 235
 
     b_draw.rounded_rectangle([bay_x1, bay_y1, bay_x2, bay_y2], radius=bay_r, fill=bay_fill)
     bay_sh = Image.new("RGBA", (W, H), (0, 0, 0, shadow_alpha))
@@ -129,16 +127,6 @@ def generate_auth_panel_png(theme="dark"):
     ImageDraw.Draw(bay_mask).rounded_rectangle([bay_x1, bay_y1, bay_x2, bay_y2], radius=bay_r, fill=255)
     canvas.paste(bay, (0, 0), bay_mask)
 
-    # 4. Четыре винта по углам боковых стоек
-    screw_r = 10
-    for sx, sy in [
-        (x1 + 21, y1 + 30),
-        (x2 - 21, y1 + 30),
-        (x1 + 21, y2 - 30),
-        (x2 - 21, y2 - 30),
-    ]:
-        _draw_screw(draw, sx, sy, r=screw_r, light_theme=light_theme)
-
     meta = {
         "bay_box_norm": [
             round(bay_x1 / W, 4),
@@ -149,6 +137,7 @@ def generate_auth_panel_png(theme="dark"):
         "bay_radius_norm": round(bay_r / H, 4),
     }
     return canvas, meta
+
 
 
 def save_auth_assets():

@@ -288,7 +288,7 @@ def save_favorites_assets():
         f.write(f'GUITAR_LIGHT_B64 = "{to_b64(guitar_light)}"\n')
         f.write(f'GUITAR_MASK_B64 = "{to_b64(guitar_mask)}"\n')
 
-    init_path = os.path.join(OUTPUT_DIR, "init.py")
+    init_path = os.path.join(OUTPUT_DIR, "__init__.py")
     with open(init_path, "w", encoding="utf-8") as f:
         f.write("from . import card_assets, pagination_assets\n")
 

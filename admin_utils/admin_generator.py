@@ -369,7 +369,7 @@ def save_admin_assets():
             f.write(f'    "{aid}": "{to_b64(img)}",\n')
         f.write("}\n")
 
-    init_path = os.path.join(OUTPUT_DIR, "init.py")
+    init_path = os.path.join(OUTPUT_DIR, "__init__.py")
     with open(init_path, "w", encoding="utf-8") as f:
         f.write("from . import admin_assets\n")
 

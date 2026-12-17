@@ -5,7 +5,9 @@ import io
 from kivy.clock import Clock
 from kivy.core.image import Image as CoreImage
 from kivy.core.text import Label as CoreLabel
-from kivy.graphics import Color, Line, Rectangle, RoundedRectangle
+from kivy.graphics import Color, InstructionGroup, Line, Rectangle, RoundedRectangle
+
+
 from kivy.metrics import dp, sp
 from kivy.properties import BooleanProperty, ListProperty, StringProperty
 from kivy.uix.anchorlayout import AnchorLayout
@@ -18,13 +20,23 @@ from kivymd.uix.button import MDIconButton
 from kivymd.uix.label import MDIcon, MDLabel
 
 from settings_utils.flag_widget import WavingFlagImage
-from songs_alfa_utils.menu_widget import AlfaArrowPad, _draw_crisp_hardware_key
+from songs_alfa_utils.menu_widget import (
+    AlfaArrowPad,
+    _draw_crisp_hardware_key,
+    draw_songs_bay_rim,
+    draw_songs_screws,
+)
 from state.settings_state import settings_state as settings_manager
 
 try:
+    from data.auth import auth_assets
+except ImportError:
+    from auth_utils.auth_generator import save_auth_assets
+    save_auth_assets()
+    from data.auth import auth_assets
+
+try:
     from data.promo import promo_assets
-    if getattr(promo_assets, "PANEL_RATIO", "") != "960x520":
-        raise ImportError("Outdated promo_assets ratio")
 except ImportError:
     from promo_utils.promo_generator import save_promo_assets
     save_promo_assets()
@@ -65,42 +77,34 @@ def get_auth_theme_palette(theme_id):
 
 
 class StudioAuthPanel(MDBoxLayout):
-    """Компактная студийная рэковая карточка авторизации в едином стиле с экраном промокода."""
+    """Студийная рэковая карточка авторизации с векторными винтами и тонкой рамкой ниши."""
 
     _dark_tex = None
     _green_tex = None
     _light_tex = None
 
-    _rim_dark_tex = None
-    _rim_green_tex = None
-    _rim_light_tex = None
-
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.orientation = "vertical"
         self.size_hint = (1, None)
-        self.padding = [dp(26), dp(18), dp(26), dp(18)]
+        self.padding = [dp(28), dp(20), dp(28), dp(20)]
         self.spacing = dp(9)
+
+        self._rim_group = InstructionGroup()
+        self.canvas.after.add(self._rim_group)
+
+        self._screws_group = InstructionGroup()
+        self.canvas.after.add(self._screws_group)
 
         if StudioAuthPanel._dark_tex is None:
             StudioAuthPanel._dark_tex = CoreImage(
-                io.BytesIO(base64.b64decode(promo_assets.PANEL_DARK_B64)), ext="png"
+                io.BytesIO(base64.b64decode(auth_assets.PANEL_DARK_B64)), ext="png", mipmap=True
             ).texture
             StudioAuthPanel._green_tex = CoreImage(
-                io.BytesIO(base64.b64decode(promo_assets.PANEL_GREEN_B64)), ext="png"
+                io.BytesIO(base64.b64decode(auth_assets.PANEL_GREEN_B64)), ext="png", mipmap=True
             ).texture
             StudioAuthPanel._light_tex = CoreImage(
-                io.BytesIO(base64.b64decode(promo_assets.PANEL_LIGHT_B64)), ext="png"
-            ).texture
-
-            StudioAuthPanel._rim_dark_tex = CoreImage(
-                io.BytesIO(base64.b64decode(promo_assets.RIM_DARK_B64)), ext="png"
-            ).texture
-            StudioAuthPanel._rim_green_tex = CoreImage(
-                io.BytesIO(base64.b64decode(promo_assets.RIM_GREEN_B64)), ext="png"
-            ).texture
-            StudioAuthPanel._rim_light_tex = CoreImage(
-                io.BytesIO(base64.b64decode(promo_assets.RIM_LIGHT_B64)), ext="png"
+                io.BytesIO(base64.b64decode(auth_assets.PANEL_LIGHT_B64)), ext="png", mipmap=True
             ).texture
 
         self.bind(pos=self._redraw, size=self._redraw)
@@ -111,28 +115,32 @@ class StudioAuthPanel(MDBoxLayout):
 
     def _redraw(self, *args):
         self.canvas.before.clear()
-        self.canvas.after.clear()
+        self._rim_group.clear()
+        self._screws_group.clear()
         if self.width <= 10 or self.height <= 10:
             return
 
         theme_id = settings_manager.theme
         if theme_id == "light":
             tex = self._light_tex
-            rim_tex = self._rim_light_tex
         elif theme_id == "green":
             tex = self._green_tex
-            rim_tex = self._rim_green_tex
         else:
             tex = self._dark_tex
-            rim_tex = self._rim_dark_tex
+
+        bx_n, by_n, bw_n, bh_n = auth_assets.AUTH_PANEL_META["bay_box_norm"]
+        bx = self.x + bx_n * self.width
+        by = self.y + by_n * self.height
+        bw = bw_n * self.width
+        bh = bh_n * self.height
 
         with self.canvas.before:
             Color(1, 1, 1, 1)
             Rectangle(texture=tex, pos=self.pos, size=self.size)
 
-        with self.canvas.after:
-            Color(1, 1, 1, 1)
-            Rectangle(texture=rim_tex, pos=self.pos, size=self.size)
+        draw_songs_bay_rim(self._rim_group, [(bx, by, bw, bh, dp(9))], theme_id)
+        draw_songs_screws(self._screws_group, self.x, self.y, self.width, self.height, theme_id)
+
 
 
 class AuthLanguagePager(MDBoxLayout):

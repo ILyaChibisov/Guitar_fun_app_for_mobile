@@ -504,7 +504,7 @@ def save_parser_assets():
         f.write(f'BADGE_DUP_B64 = "{to_b64(badge_dup)}"\n')
         f.write(f'BADGE_ERR_B64 = "{to_b64(badge_err)}"\n')
 
-    init_path = os.path.join(OUTPUT_DIR, "init.py")
+    init_path = os.path.join(OUTPUT_DIR, "__init__.py")
     with open(init_path, "w", encoding="utf-8") as f:
         f.write("from . import parser_assets\n")
 

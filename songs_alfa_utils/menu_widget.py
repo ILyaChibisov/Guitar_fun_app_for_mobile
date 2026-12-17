@@ -33,7 +33,7 @@ except ImportError:
 
 
 def draw_songs_screws(canvas_group, x, y, w, h, theme_id="dark"):
-    """Рисует 4 идеально круглых студийных винта по углам панели (1-в-1 как в метрономе и тюнере)."""
+    """Рисует 4 круглых студийных винта по углам панели (оптимизировано для Android GPU)."""
     canvas_group.clear()
     if w <= dp(40) or h <= dp(18):
         return
@@ -43,49 +43,42 @@ def draw_songs_screws(canvas_group, x, y, w, h, theme_id="dark"):
     r = dp(3.3)
     is_light = (theme_id == "light")
 
-    positions = [
+    positions = (
         (x + dx, y + h - dy),
         (x + w - dx, y + h - dy),
         (x + dx, y + dy),
         (x + w - dx, y + dy),
-    ]
+    )
 
+    rim_r = r + dp(0.6)
+    arm = r * 0.55
     for sx, sy in positions:
         canvas_group.add(Color(0.45, 0.48, 0.50, 0.85) if is_light else Color(0.03, 0.04, 0.05, 0.96))
-        canvas_group.add(Ellipse(pos=(sx - r - dp(0.65), sy - r - dp(0.65)), size=((r + dp(0.65)) * 2, (r + dp(0.65)) * 2)))
+        canvas_group.add(Ellipse(pos=(sx - rim_r, sy - rim_r), size=(rim_r * 2, rim_r * 2), segments=18))
 
         canvas_group.add(Color(0.77, 0.80, 0.83, 1.0) if is_light else Color(0.36, 0.38, 0.41, 1.0))
-        canvas_group.add(Ellipse(pos=(sx - r, sy - r), size=(r * 2, r * 2)))
+        canvas_group.add(Ellipse(pos=(sx - r, sy - r), size=(r * 2, r * 2), segments=18))
 
-        canvas_group.add(Color(0.96, 0.97, 0.98, 0.78) if is_light else Color(0.60, 0.63, 0.67, 0.55))
-        canvas_group.add(Line(circle=(sx, sy, r), width=dp(0.45)))
-
-        arm = r * 0.55
         canvas_group.add(Color(0.34, 0.36, 0.39, 0.90) if is_light else Color(0.08, 0.09, 0.11, 0.94))
         canvas_group.add(Line(points=[sx - arm, sy, sx + arm, sy], width=dp(0.6), cap="none"))
         canvas_group.add(Line(points=[sx, sy - arm, sx, sy + arm], width=dp(0.6), cap="none"))
 
 
 def draw_songs_bay_rim(canvas_group, rects, theme_id="dark"):
-    """Рисует тонкую плавную векторную окантовку ниш с 64 сегментами (как в метрономе и тюнере)."""
+    """Рисует тонкую векторную окантовку ниш (оптимизировано для мобильного GPU)."""
     canvas_group.clear()
     if theme_id == "light":
-        col = (0.08, 0.58, 0.30, 0.58)
-        glow = (0.08, 0.58, 0.30, 0.10)
+        col = (0.08, 0.58, 0.30, 0.62)
     elif theme_id == "dark":
-        col = (1.0, 0.52, 0.05, 0.52)
-        glow = (1.0, 0.52, 0.05, 0.10)
+        col = (1.0, 0.52, 0.05, 0.58)
     else:
-        col = (0.18, 0.92, 0.40, 0.55)
-        glow = (0.18, 0.92, 0.40, 0.10)
+        col = (0.18, 0.92, 0.40, 0.60)
 
+    canvas_group.add(Color(*col))
     for rx, ry, rw, rh, rr in rects:
         if rw <= dp(8) or rh <= dp(8):
             continue
-        canvas_group.add(Color(*glow))
-        canvas_group.add(Line(rounded_rectangle=(rx, ry, rw, rh, rr, 64), width=dp(1.5)))
-        canvas_group.add(Color(*col))
-        canvas_group.add(Line(rounded_rectangle=(rx, ry, rw, rh, rr, 64), width=dp(0.8)))
+        canvas_group.add(Line(rounded_rectangle=(rx, ry, rw, rh, rr, 24), width=dp(0.95)))
 
 
 class _HardwareTextures:
@@ -99,7 +92,7 @@ class _HardwareTextures:
 
 
 def _draw_crisp_hardware_key(canvas, x, y, w, h, radius, is_light, pressed, r, g, b, lit_rim=True):
-    """Рисует идеально ровную симметричную аппаратную клавишу без чёрной внешней рамки (48 сегментов)."""
+    """Рисует ровную симметричную аппаратную клавишу без лишних вершин на GPU."""
     x, y, w, h = round(x), round(y), round(w), round(h)
     rad = min(radius, min(w, h) * 0.36)
 
@@ -116,7 +109,7 @@ def _draw_crisp_hardware_key(canvas, x, y, w, h, radius, is_light, pressed, r, g
         else:
             base_v = 0.16 if pressed else 0.22
             Color(base_v, base_v + 0.015, base_v + 0.025, 1.0)
-        RoundedRectangle(pos=(kx, ky), size=(kw, kh), radius=[kr], segments=48)
+        RoundedRectangle(pos=(kx, ky), size=(kw, kh), radius=[kr], segments=20)
 
         if not pressed:
             Color(1.0, 1.0, 1.0, 0.28 if is_light else 0.09)
@@ -124,20 +117,18 @@ def _draw_crisp_hardware_key(canvas, x, y, w, h, radius, is_light, pressed, r, g
                 pos=(kx + dp(1), ky + kh * 0.50),
                 size=(kw - dp(2), kh * 0.46),
                 radius=[kr, kr, dp(2), dp(2)],
-                segments=32,
+                segments=14,
             )
 
         if pressed:
-            Color(r, g, b, 0.34)
-            Line(rounded_rectangle=(kx, ky, kw, kh, kr, 48), width=dp(2.0))
             Color(min(1.0, r + 0.2), min(1.0, g + 0.2), min(1.0, b + 0.2), 0.98)
-            Line(rounded_rectangle=(kx, ky, kw, kh, kr, 48), width=dp(1.1))
+            Line(rounded_rectangle=(kx, ky, kw, kh, kr, 20), width=dp(1.2))
         elif lit_rim:
-            Color(r, g, b, 0.36 if is_light else 0.30)
-            Line(rounded_rectangle=(kx, ky, kw, kh, kr, 48), width=dp(1.0))
+            Color(r, g, b, 0.40 if is_light else 0.34)
+            Line(rounded_rectangle=(kx, ky, kw, kh, kr, 20), width=dp(1.0))
         else:
             Color(0.35, 0.40, 0.38, 0.45) if is_light else Color(0.55, 0.60, 0.65, 0.28)
-            Line(rounded_rectangle=(kx, ky, kw, kh, kr, 48), width=dp(1.0))
+            Line(rounded_rectangle=(kx, ky, kw, kh, kr, 20), width=dp(1.0))
 
     return kx, ky, kw, kh
 

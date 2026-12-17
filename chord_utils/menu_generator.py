@@ -399,7 +399,7 @@ def save_chords_menu_assets():
             f.write(f'    "{name}": "{to_b64(img)}",\n')
         f.write("}\n")
 
-    init_path = os.path.join(OUTPUT_DIR, "init.py")
+    init_path = os.path.join(OUTPUT_DIR, "__init__.py")
     if not os.path.exists(init_path):
         with open(init_path, "w", encoding="utf-8") as f:
             f.write("from . import menu_assets\n")
