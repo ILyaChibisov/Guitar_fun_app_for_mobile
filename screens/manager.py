@@ -53,7 +53,7 @@ SCREEN_SPECS = [
     ('chordie_parser', 'screens.parsers_screens.chordie_parser_screen', 'ChordieParserScreen'),
     ('fivelad_parser', 'screens.parsers_screens.fivelad_parser_screen', 'FiveLadParserScreen'),
     ('domhve_parser', 'screens.parsers_screens.domhve_parser_screen', 'DomhveParserScreen'),
-    ('rushsound_parser', 'screens.parsers_screens.akkordov_parser_screen', 'AkkordovParserScreen'),
+    ('akkordov_parser', 'screens.parsers_screens.akkordov_parser_screen', 'AkkordovParserScreen'),
     ('parser_song_detail', 'screens.parsers_screens.parser_song_detail_screen', 'ParserSongDetailScreen'),
 ]
 

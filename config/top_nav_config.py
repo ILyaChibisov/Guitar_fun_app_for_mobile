@@ -390,8 +390,8 @@ class TopNavConfig:
             'custom_title_widget': None,
         },
 
-        'rushsound_parser': {
-            'title': 'RushSound Парсер',
+        'akkordov_parser': {
+            'title': 'Akkordov.net Парсер',
             'title_type': TITLE_TYPE_STATIC,
             'left_button': LEFT_BUTTON_BACK,
             'right_button': RIGHT_BUTTON_HOME,

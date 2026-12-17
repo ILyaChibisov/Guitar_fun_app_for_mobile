@@ -55,7 +55,7 @@ BACK_ROUTES = {
     'fivelad_parser': 'admin',
     'akkordbard_parser': 'admin',
     'domhve_parser': 'admin',
-    'rushsound_parser': 'admin',
+    'akkordov_parser': 'admin',
 }
 
 
