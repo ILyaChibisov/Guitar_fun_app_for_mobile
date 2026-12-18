@@ -284,20 +284,19 @@ class StudioFeedbackEmailRack(FloatLayout):
 
 
 class StudioChatMessageBubble(MDBoxLayout):
-    """Пузырь сообщения в чате (справа — пользователь, слева — поддержка)."""
+    """Пузырь сообщения в чате (справа — пользователь, слева — администратор)."""
 
     def __init__(self, sender="admin", text="", timestamp="", **kwargs):
         super().__init__(**kwargs)
         self.sender = sender
         self.msg_text = text
         self.timestamp = timestamp
-
         self.orientation = "horizontal"
         self.size_hint = (1, None)
         self.adaptive_height = True
         self.padding = [dp(2), dp(2), dp(2), dp(2)]
-
         is_user = (sender == "user")
+
         if is_user:
             self.add_widget(Widget(size_hint_x=0.14))
 
@@ -331,7 +330,7 @@ class StudioChatMessageBubble(MDBoxLayout):
             theme_text_color="Custom",
         )
         self.sender_lbl = MDLabel(
-            text="Вы" if is_user else "Поддержка",
+            text="Вы" if is_user else "Администратор",
             font_size=sp(11.5),
             bold=True,
             valign="middle",
@@ -414,7 +413,6 @@ class _FeedbackSendKey(ButtonBehavior, Widget):
         self._on_release_cb = on_release
         self.size_hint = (None, None)
         self.size = (dp(44), dp(44))
-
         self._icon = MDIcon(
             icon="send",
             font_size=sp(19),
@@ -424,7 +422,6 @@ class _FeedbackSendKey(ButtonBehavior, Widget):
             theme_text_color="Custom",
         )
         self.add_widget(self._icon)
-
         self.bind(
             pos=self._redraw,
             size=self._redraw,
@@ -607,14 +604,15 @@ class _FeedbackInputWell(MDBoxLayout):
 
 
 class StudioFeedbackConsole(MDBoxLayout):
-    """Рэковая консоль переписки с поддержкой (4 винта + тонкая цветная рамка ниши)."""
+    """Основная рэковая консоль чата поддержки (4 винта + тонкая рамка ниши)."""
 
     _dark_tex = None
     _green_tex = None
     _light_tex = None
 
-    def __init__(self, **kwargs):
+    def __init__(self, on_send_message=None, **kwargs):
         super().__init__(**kwargs)
+        self.on_send_message = on_send_message
         self.orientation = "vertical"
         self.size_hint = (1, 1)
         self.padding = [dp(28), dp(16), dp(28), dp(16)]
@@ -637,7 +635,6 @@ class StudioFeedbackConsole(MDBoxLayout):
 
         self._rim_group = InstructionGroup()
         self.canvas.after.add(self._rim_group)
-
         self._screws_group = InstructionGroup()
         self.canvas.after.add(self._screws_group)
 
@@ -678,14 +675,26 @@ class StudioFeedbackConsole(MDBoxLayout):
         self.update_theme_colors()
 
     def _load_demo_messages(self):
-        """Начальное приветствие поддержки до подключения API."""
         self.messages_box.clear_widgets()
         self.add_message(
             sender="admin",
-            text="Здравствуйте! Напишите сюда ваш вопрос, идею или сообщение об ошибке — мы ответим в этом чате.",
+            text="Здравствуйте! Напишите сюда ваш вопрос, идею или сообщение об ошибке — администратор ответит в этом чате.",
             timestamp="Сейчас",
             scroll_to_bottom=False,
         )
+
+    def set_messages(self, messages: list):
+        self.messages_box.clear_widgets()
+        for msg in messages:
+            ts = msg.get("time") or msg.get("timestamp") or ""
+            self.messages_box.add_widget(
+                StudioChatMessageBubble(
+                    sender=msg.get("sender", "user"),
+                    text=msg.get("text", ""),
+                    timestamp=ts,
+                )
+            )
+        Clock.schedule_once(lambda dt: setattr(self.chat_scroll, "scroll_y", 0.0), 0.05)
 
     def add_message(self, sender="user", text="", timestamp=None, scroll_to_bottom=True):
         if not text:
@@ -702,8 +711,10 @@ class StudioFeedbackConsole(MDBoxLayout):
             notify.warning("Введите сообщение")
             return
         self.input_well.text = ""
-        self.add_message(sender="user", text=msg)
-        notify.info("Отправка на сервер будет подключена позже")
+        if callable(self.on_send_message):
+            self.on_send_message(msg)
+        else:
+            self.add_message(sender="user", text=msg)
 
     def _sync_layout(self, *args):
         self._bg_rect.pos = self.pos

@@ -800,7 +800,7 @@ class StudioAdminChatConsole(MDBoxLayout):
         if not dialog:
             pal = get_admin_feedback_palette(settings_manager.theme)
             lbl = MDLabel(
-                text="Выберите диалог сверху",
+                text="Нет обращений пользователей",
                 font_size=sp(13.5),
                 halign="center",
                 valign="middle",
@@ -816,15 +816,29 @@ class StudioAdminChatConsole(MDBoxLayout):
         self.send_btn.disabled = False
         user_name = dialog.get("username") or f"User #{dialog.get('user_id', '?')}"
         for msg in dialog.get("messages", []):
+            ts = msg.get("time") or msg.get("timestamp") or ""
             self.messages_box.add_widget(
                 StudioAdminChatBubble(
                     sender=msg.get("sender", "user"),
                     sender_name=user_name,
                     text=msg.get("text", ""),
-                    timestamp=msg.get("timestamp", ""),
+                    timestamp=ts,
                 )
             )
         Clock.schedule_once(lambda dt: setattr(self.chat_scroll, "scroll_y", 0.0), 0.05)
+
+    def _handle_send(self):
+        if not self._active_dialog:
+            return
+        msg = (self.input_well.text or "").strip()
+        if not msg:
+            notify.warning("Введите текст ответа")
+            return
+        self.input_well.text = ""
+        if self.on_send_reply:
+            self.on_send_reply(self._active_dialog, msg)
+        else:
+            self.append_reply(msg)
 
     def append_reply(self, text: str, timestamp=None):
         if not text or not self._active_dialog:
@@ -843,19 +857,6 @@ class StudioAdminChatConsole(MDBoxLayout):
         )
         Clock.schedule_once(lambda dt: setattr(self.chat_scroll, "scroll_y", 0.0), 0.05)
 
-    def _handle_send(self):
-        if not self._active_dialog:
-            return
-        msg = (self.input_well.text or "").strip()
-        if not msg:
-            notify.warning("Введите текст ответа")
-            return
-        self.input_well.text = ""
-        self.append_reply(msg)
-        if self.on_send_reply:
-            self.on_send_reply(self._active_dialog, msg)
-        else:
-            notify.info("Отправка ответа на сервер будет подключена позже")
 
     def _sync_layout(self, *args):
         self._bg_rect.pos = self.pos
