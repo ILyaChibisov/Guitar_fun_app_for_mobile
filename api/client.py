@@ -585,6 +585,25 @@ class APIClient:
             include_auth=True,
         )
 
+    def toggle_block_promo(self, promo_id: int, on_success=None, on_failure=None):
+        """Заблокировать / разблокировать промокод (только админ)."""
+        url = f"{self.config.API_BASE_URL}/promo/admin/{int(promo_id)}/toggle-block"
+        return self._request(
+            url=url, method='PATCH',
+            on_success=on_success, on_failure=on_failure,
+            include_auth=True,
+        )
+
+    def extend_promo(self, promo_id: int, extra_days: int, on_success=None, on_failure=None):
+        """Продлить срок действия промокода на extra_days дней (только админ)."""
+        url = f"{self.config.API_BASE_URL}/promo/admin/{int(promo_id)}/extend"
+        return self._request(
+            url=url, method='PATCH',
+            data={"extra_days": int(extra_days)},
+            on_success=on_success, on_failure=on_failure,
+            include_auth=True,
+        )
+
     def get_my_active_promos(self, on_success=None, on_failure=None):
         """
         Активные промокоды текущего пользователя.

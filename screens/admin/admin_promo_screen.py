@@ -120,7 +120,7 @@ class AdminPromoScreen(BaseScreen):
             size_hint=(1, 1),
         )
 
-        # 1. Верхняя рэковая панель счётчика
+        # 1. Верхняя рэковая панель сводной статистики
         self.header_bar = StudioAdminPromoHeaderRack(on_refresh=self.load_promocodes)
         content.add_widget(self.header_bar)
 
@@ -128,14 +128,114 @@ class AdminPromoScreen(BaseScreen):
         self.create_rack = StudioAdminPromoCreateRack(on_create=self._on_create_submit)
         content.add_widget(self.create_rack)
 
-        # Гибкая распорка
-        content.add_widget(Widget(size_hint_y=1))
+        content.add_widget(Widget(size_hint_y=None, height=dp(4)))
 
-        # 3. Нижний блок со списком промокодов и пагинацией < 1 / N >
-        self.list_section = StudioAdminPromoListSection(on_delete=self._confirm_delete)
+        # 3. Блок действующих промокодов сразу под формой создания
+        self.list_section = StudioAdminPromoListSection(
+            on_delete=self._confirm_delete,
+            on_toggle_block=self._toggle_block_promo,
+            on_extend=self._open_extend_modal,
+        )
         content.add_widget(self.list_section)
 
+        # Распорный блок снизу, чтобы всё содержимое группировалось сверху
+        content.add_widget(Widget(size_hint_y=1))
+
         self.build_ui(content_widget=content, use_scroll=False)
+
+    def _on_loaded(self, result: dict):
+        self._loading = False
+
+        if not isinstance(result, dict):
+            self.header_bar.set_text("Ошибка загрузки")
+            self.list_section.set_placeholder("Не удалось загрузить промокоды")
+            return
+
+        items = result.get("promocodes", []) or []
+        stats = result.get("stats") or {}
+        active_cnt = stats.get("active_codes",
+                               sum(1 for p in items if p.get("is_active", True) and not p.get("expired")))
+        total_act = stats.get("total_activations", sum(int(p.get("used_count", 0) or 0) for p in items))
+        blocked_cnt = stats.get("blocked_codes", sum(1 for p in items if not p.get("is_active", True)))
+
+        self._promos = items
+        self.header_bar.set_text(f"Активно: {active_cnt}  •  Активаций: {total_act}  •  Блок: {blocked_cnt}")
+        self.list_section.set_promos(items)
+
+    def _toggle_block_promo(self, promo: dict):
+        pid = promo.get("id")
+        code = promo.get("code", "—")
+        if not pid:
+            return
+
+        def _on_success(res):
+            msg = res.get("message") if isinstance(res, dict) else f"Статус {code} обновлён"
+            notify.success(msg)
+            self.load_promocodes()
+
+        def _on_failure(req, err):
+            notify.error(str(err))
+
+        api.toggle_block_promo(pid, on_success=_on_success, on_failure=_on_failure)
+
+    def _open_extend_modal(self, promo: dict):
+        self._close_modal()
+        code = promo.get("code", "—")
+        pid = promo.get("id")
+        pal = get_admin_promo_palette(settings_state.theme)
+
+        from admin_promo_utils.admin_promo_widget import _PromoInputWell
+
+        days_input = _PromoInputWell(
+            icon_name="clock-plus-outline",
+            hint_text="На сколько дней продлить (напр. 30)",
+            input_filter="int",
+        )
+        days_input.text = "30"
+
+        hint_lbl = MDLabel(
+            text=f"Продлить срок действия «{code}»:",
+            font_size=sp(13),
+            halign="center",
+            valign="middle",
+            size_hint=(1, None),
+            height=dp(26),
+            theme_text_color="Custom",
+            text_color=pal["text_secondary"],
+        )
+
+        def _do_extend(modal):
+            raw = (days_input.text or "").strip()
+            if not raw.isdigit() or int(raw) <= 0:
+                modal.show_status("Введите корректное число дней (> 0)", is_error=True)
+                return
+            extra = int(raw)
+            modal.confirm_btn.disabled = True
+            modal.confirm_btn.text = "Продление…"
+
+            def _on_success(res):
+                modal.dismiss()
+                self._active_modal = None
+                msg = res.get("message") if isinstance(res, dict) else f"Срок {code} продлён на +{extra} дн."
+                notify.success(msg)
+                self.load_promocodes()
+
+            def _on_failure(req, err):
+                modal.confirm_btn.disabled = False
+                modal.confirm_btn.text = "Продлить"
+                modal.show_status(str(err), is_error=True)
+
+            api.extend_promo(pid, extra_days=extra, on_success=_on_success, on_failure=_on_failure)
+
+        self._active_modal = StudioAdminPromoModal(
+            title_text="Продлить промокод",
+            icon_name="clock-plus-outline",
+            body_widgets=[hint_lbl, days_input],
+            confirm_text="Продлить",
+            is_danger=False,
+            on_confirm=_do_extend,
+        )
+        self._active_modal.open()
 
     # ============ ЗАГРУЗКА ============
 
@@ -152,20 +252,6 @@ class AdminPromoScreen(BaseScreen):
 
         threading.Thread(target=worker, daemon=True).start()
 
-    def _on_loaded(self, result: dict):
-        self._loading = False
-
-        if not isinstance(result, dict):
-            self.header_bar.set_text("Ошибка загрузки")
-            self.list_section.set_placeholder("Не удалось загрузить промокоды")
-            return
-
-        items = result.get("promocodes", []) or []
-        total = result.get("total", len(items))
-
-        self._promos = items
-        self.header_bar.set_text(f"Всего промокодов: {total}")
-        self.list_section.set_promos(items)
 
     # ============ СОЗДАНИЕ ПРОМОКОДА ============
 
