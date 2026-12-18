@@ -15,6 +15,7 @@ from kivy.animation import Animation
 from kivy.utils import platform
 from kivy.uix.anchorlayout import AnchorLayout
 from kivy.uix.image import Image as KivyImage
+from kivy.effects.scroll import ScrollEffect
 
 from kivymd.uix.label import MDLabel, MDIcon
 from kivymd.uix.boxlayout import MDBoxLayout
@@ -234,8 +235,12 @@ class TermFontPanel(MDCard):
     def toggle(self):
         if self.is_open:
             self.hide()
+            if self.parent_screen and hasattr(self.parent_screen, 'show_top_nav_status'):
+                self.parent_screen.show_top_nav_status(get_text('menu_closed', 'Меню закрыто'), duration=0.75)
         else:
             self.show()
+            if self.parent_screen and hasattr(self.parent_screen, 'show_top_nav_status'):
+                self.parent_screen.show_top_nav_status(get_text('font_size', 'Шрифт'), duration=0.75)
 
     def show(self):
         if self._hidden_x is None:
@@ -313,9 +318,12 @@ class TermFontPanel(MDCard):
                 self.font_slider.value = int_val
             new_size = self._font_sizes[int_val]
             mult = self._font_multipliers[int_val]
-            self.val_label.text = f"{int(mult)}x" if mult == int(mult) else f"{mult:.1f}x"
+            mult_str = f"{int(mult)}x" if mult == int(mult) else f"{mult:.1f}x"
+            self.val_label.text = mult_str
             if parent and getattr(parent, 'current_font_size', 0) != new_size:
                 parent.apply_font_size(new_size)
+                if hasattr(parent, 'show_top_nav_status'):
+                    parent.show_top_nav_status(f"{get_text('font_size', 'Шрифт')}: {mult_str}", duration=0.75)
 
         self.font_slider.bind(value=on_font_change)
         slider_wrap.add_widget(self.font_slider)
@@ -455,6 +463,7 @@ class BaseTermDetailScreen(BaseScreen):
         self.content_scroll = MDScrollView(
             size_hint=(1, 1),
             do_scroll_x=False,
+            effect_cls=ScrollEffect,
             bar_width=3,
             bar_color=[0.5, 0.5, 0.5, 0.3],
             bar_inactive_color=[0.5, 0.5, 0.5, 0.1]
@@ -631,6 +640,17 @@ class BaseTermDetailScreen(BaseScreen):
         app = MDApp.get_running_app()
         if app and hasattr(app, 'top_nav') and app.top_nav:
             app.top_nav.set_custom_title(get_text('dictionary', 'Словарь'))
+
+    def show_top_nav_status(self, text: str, duration: float = 0.75):
+        """Показывает краткое статусное сообщение в TopNav и возвращает заголовок 'Словарь'."""
+        app = MDApp.get_running_app()
+        if app and hasattr(app, 'top_nav') and hasattr(app.top_nav, 'show_status_banner'):
+            app.top_nav.show_status_banner(
+                text=text,
+                duration=duration,
+                accent_color=None,
+                on_restore=self._update_top_nav,
+            )
 
     def _save_current_term_state(self):
         if not self.term_id or not self.content_label.text:
