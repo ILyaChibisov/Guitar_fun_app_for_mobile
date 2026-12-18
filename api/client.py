@@ -616,6 +616,57 @@ class APIClient:
             include_auth=True,
         )
 
+    # ============ АДМИН: УПРАВЛЕНИЕ АДМИНАМИ ============
+
+    def list_admins(self, on_success=None, on_failure=None):
+        """GET /admin/roles/list — список администраторов."""
+        url = f"{self.config.API_BASE_URL}/admin/roles/list"
+        return self._request(
+            url=url, method='GET',
+            on_success=on_success, on_failure=on_failure,
+            include_auth=True,
+        )
+
+    def assign_admin(self, email: str, on_success=None, on_failure=None):
+        """POST /admin/roles/assign — назначить администратора по email."""
+        url = f"{self.config.API_BASE_URL}/admin/roles/assign"
+
+        def worker():
+            try:
+                response = self.session.post(
+                    url,
+                    json={"email": email.strip().lower()},
+                    headers=self._get_headers(include_auth=True),
+                    timeout=config.CONNECTION_TIMEOUT,
+                )
+                response.raise_for_status()
+                result = response.json()
+                if on_success:
+                    Clock.schedule_once(lambda dt, res=result: on_success(res), 0)
+            except requests.exceptions.HTTPError as e:
+                err = "Ошибка назначения администратора"
+                try:
+                    err = e.response.json().get("detail", err)
+                except Exception:
+                    pass
+                if on_failure:
+                    Clock.schedule_once(lambda dt, m=err: on_failure(None, m), 0)
+            except Exception as e:
+                err_msg = str(e)
+                if on_failure:
+                    Clock.schedule_once(lambda dt, m=err_msg: on_failure(None, m), 0)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def revoke_admin(self, email: str, on_success=None, on_failure=None):
+        """DELETE /admin/roles/revoke?email=... — снять права администратора."""
+        url = f"{self.config.API_BASE_URL}/admin/roles/revoke?email={urllib.parse.quote(email.strip().lower())}"
+        return self._request(
+            url=url, method='DELETE',
+            on_success=on_success, on_failure=on_failure,
+            include_auth=True,
+        )
+
     # ============ ПОДПИСКА (ТАРИФЫ) ============
 
     def get_subscription_plans(self, on_success=None, on_failure=None):

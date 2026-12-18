@@ -1,9 +1,7 @@
 # screens/admin/admin_roles_screen.py
 """
 Экран управления правами администраторов (только админ).
-Заготовка UI с локальным списком для последующей синхронизации с сервером.
 """
-from datetime import datetime
 from io import BytesIO
 
 from kivy.core.image import Image as CoreImage
@@ -118,60 +116,63 @@ class AdminRolesScreen(BaseScreen):
             size_hint=(1, 1),
         )
 
-        # 1. Верхняя рэковая панель сводки
         self.header_bar = StudioAdminRolesHeaderRack(on_refresh=self.load_admins)
         content.add_widget(self.header_bar)
 
-        # 2. Консоль назначения администратора по Email
         self.assign_rack = StudioAdminAssignRoleRack(on_assign=self._on_assign_submit)
         content.add_widget(self.assign_rack)
 
         content.add_widget(Widget(size_hint_y=None, height=dp(4)))
 
-        # 3. Блок действующих администраторов с каруселью и пагинацией
         self.list_section = StudioAdminUsersListSection(on_revoke=self._confirm_revoke)
         content.add_widget(self.list_section)
 
         content.add_widget(Widget(size_hint_y=1))
         self.build_ui(content_widget=content, use_scroll=False)
 
-    # ============ ЗАГРУЗКА (ЗАГОТОВКА ДО ПОДКЛЮЧЕНИЯ СЕРВЕРА) ============
+    # ============ ЗАГРУЗКА С СЕРВЕРА ============
 
     def load_admins(self):
-        if not self._admins:
-            cur_user = getattr(api, "user", None) or {}
-            if cur_user.get("email"):
-                self._admins = [
-                    {
-                        "id": cur_user.get("id", 1),
-                        "username": cur_user.get("username", "admin"),
-                        "email": cur_user.get("email"),
-                        "last_login": datetime.utcnow().isoformat(),
-                    }
-                ]
+        self.header_bar.set_text("Загрузка…")
+        api.list_admins(
+            on_success=self._on_admins_loaded,
+            on_failure=self._on_admins_failed,
+        )
+
+    def _on_admins_loaded(self, result):
+        admins = []
+        if isinstance(result, dict):
+            admins = result.get("admins", []) or []
+        self._admins = admins
         self._refresh_list_ui()
+
+    def _on_admins_failed(self, req, error):
+        logger.warning(f"Не удалось загрузить администраторов: {error}")
+        self.header_bar.set_text("Ошибка загрузки")
+        notify.error("Не удалось загрузить список администраторов")
 
     def _refresh_list_ui(self):
         self.header_bar.set_text(f"Действующих администраторов: {len(self._admins)}")
         self.list_section.set_admins(self._admins)
 
-    # ============ НАЗНАЧЕНИЕ / СНЯТИЕ ПРАВ (ЗАГОТОВКА) ============
+    # ============ НАЗНАЧЕНИЕ / СНЯТИЕ ПРАВ ============
 
     def _on_assign_submit(self, rack, email: str):
-        if any((a.get("email") or "").lower() == email for a in self._admins):
-            rack.show_status("Пользователь уже является администратором", is_error=True)
-            return
+        rack.show_status("Отправка…", is_error=False, auto_clear_after=0)
 
-        new_admin = {
-            "id": len(self._admins) + 100,
-            "username": email.split("@")[0],
-            "email": email,
-            "last_login": datetime.utcnow().isoformat(),
-        }
-        self._admins.append(new_admin)
-        rack.clear_fields()
-        rack.show_status(f"Права выданы: {email}", is_error=False, auto_clear_after=2.5)
-        self._refresh_list_ui()
+        def _ok(res):
+            rack.clear_fields()
+            rack.show_status(
+                res.get("message", f"Права выданы: {email}"),
+                is_error=False,
+                auto_clear_after=2.5,
+            )
+            self.load_admins()
+
+        def _fail(req, err):
+            rack.show_status(str(err), is_error=True, auto_clear_after=3.0)
+
+        api.assign_admin(email, on_success=_ok, on_failure=_fail)
 
     def _close_modal(self):
         if self._active_modal:
@@ -181,6 +182,9 @@ class AdminRolesScreen(BaseScreen):
     def _confirm_revoke(self, admin_user: dict):
         self._close_modal()
         email = admin_user.get("email", "—")
+        if admin_user.get("is_permanent"):
+            notify.error("Нельзя снять права с вечного администратора")
+            return
         cur_user = getattr(api, "user", None) or {}
         if cur_user.get("email") and cur_user.get("email").lower() == email.lower():
             notify.error("Нельзя снять права администратора с самого себя")
@@ -199,11 +203,17 @@ class AdminRolesScreen(BaseScreen):
         )
 
         def _do_revoke(modal):
-            self._admins = [a for a in self._admins if (a.get("email") or "").lower() != email.lower()]
             modal.dismiss()
             self._active_modal = None
-            notify.success(f"Права администратора сняты: {email}")
-            self._refresh_list_ui()
+
+            def _ok(res):
+                notify.success(res.get("message", f"Права сняты: {email}"))
+                self.load_admins()
+
+            def _fail(req, err):
+                notify.error(str(err))
+
+            api.revoke_admin(email, on_success=_ok, on_failure=_fail)
 
         self._active_modal = StudioAdminRoleModal(
             title_text="Снять права админа?",

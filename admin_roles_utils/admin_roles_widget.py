@@ -314,7 +314,7 @@ class StudioAdminAssignRoleRack(MDBoxLayout):
 
 
 class StudioAdminUserCard(FloatLayout):
-    """Рэковая карточка действующего администратора (Email, ник, дата, кнопка снятия прав)."""
+    """Рэковая карточка действующего администратора (Email, ник, дата назначения, кнопка снятия прав)."""
 
     CARD_HEIGHT = dp(96)
     press_glow = NumericProperty(0.0)
@@ -356,12 +356,12 @@ class StudioAdminUserCard(FloatLayout):
             spacing=dp(2),
         )
 
-        # 1. Верхняя строка: Имя пользователя + ID
-        uid = admin_user.get("id", "—")
-        uname = admin_user.get("username") or "Без имени"
+        # 1. Верхняя строка: ник (или «Не зарегистрирован») + бейдж
+        uname = admin_user.get("username") or "Не зарегистрирован"
+        registered = admin_user.get("registered", False)
         top_row = MDBoxLayout(orientation="horizontal", size_hint_y=None, height=dp(17), spacing=dp(4))
         self.meta_label = _make_single_line_label(
-            text=f"ID: {uid}  •  Ник: {uname}",
+            text=f"Ник: {uname}",
             font_size=sp(10.5),
             bold=True,
             valign="middle",
@@ -370,7 +370,7 @@ class StudioAdminUserCard(FloatLayout):
         )
         top_row.add_widget(self.meta_label)
 
-        # 2. Средняя строка: Email + Бейдж «Админ»
+        # 2. Средняя строка: Email + Бейдж «Админ» / «Вечный админ»
         mid_row = MDBoxLayout(orientation="horizontal", size_hint_y=None, height=dp(25), spacing=dp(8))
         self.email_label = _make_single_line_label(
             text=admin_user.get("email", "—"),
@@ -380,9 +380,11 @@ class StudioAdminUserCard(FloatLayout):
             valign="middle",
             size_hint_x=1,
         )
+        badge_txt = "Вечный админ" if admin_user.get("is_permanent") else "Админ"
+        badge_w = dp(92) if admin_user.get("is_permanent") else dp(76)
         self.badge_box = MDBoxLayout(
             size_hint=(None, None),
-            size=(dp(76), dp(20)),
+            size=(badge_w, dp(20)),
             pos_hint={"center_y": 0.5},
             padding=[dp(4), 0, dp(4), 0],
         )
@@ -406,7 +408,7 @@ class StudioAdminUserCard(FloatLayout):
             )
         self.badge_box.bind(pos=self._sync_badge, size=self._sync_badge)
         self.badge_label = _make_single_line_label(
-            text="Админ",
+            text=badge_txt,
             font_size=sp(10.0),
             bold=True,
             halign="center",
@@ -417,16 +419,18 @@ class StudioAdminUserCard(FloatLayout):
         mid_row.add_widget(self.email_label)
         mid_row.add_widget(self.badge_box)
 
-        # 3. Нижняя строка: Последний вход / дата + кнопка снятия прав
+        # 3. Нижняя строка: дата назначения + кнопка снятия прав
         bot_row = MDBoxLayout(orientation="horizontal", size_hint_y=None, height=dp(25), spacing=dp(6))
-        last_login = admin_user.get("last_login") or admin_user.get("created_at")
-        date_text = "Вход: недавно"
-        if last_login:
+        granted_at = admin_user.get("granted_at")
+        date_text = "Назначен: —"
+        if granted_at:
             try:
-                dt = datetime.fromisoformat(str(last_login).replace("Z", "+00:00"))
-                date_text = dt.strftime("Активность: %d.%m.%Y %H:%M")
+                dt = datetime.fromisoformat(str(granted_at).replace("Z", "+00:00"))
+                date_text = dt.strftime("Назначен: %d.%m.%Y %H:%M")
             except Exception:
-                date_text = f"Активность: {last_login}"
+                date_text = f"Назначен: {granted_at}"
+        if not registered:
+            date_text = f"{date_text} • не зарегистрирован"
         self.date_label = _make_single_line_label(
             text=date_text,
             font_size=sp(10.5),
@@ -434,11 +438,14 @@ class StudioAdminUserCard(FloatLayout):
             theme_text_color="Custom",
             size_hint_x=1,
         )
+        can_revoke = not admin_user.get("is_permanent")
         self.revoke_btn = _PromoActionIconBtn(
             icon_name="account-remove-outline",
             btn_kind="danger",
             on_release=self._trigger_revoke,
         )
+        self.revoke_btn.disabled = not can_revoke
+        self.revoke_btn.opacity = 1.0 if can_revoke else 0.35
         bot_row.add_widget(self.date_label)
         bot_row.add_widget(self.revoke_btn)
 
