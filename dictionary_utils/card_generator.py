@@ -1,6 +1,7 @@
 # dictionary_utils/card_generator.py
 import base64
 import io
+import math
 import os
 import random
 from PIL import Image, ImageDraw, ImageFilter
@@ -181,84 +182,163 @@ def _stylize_metallic_sprite(alpha_mask, light_theme=False):
     return Image.alpha_composite(out, out_with_rim)
 
 
+def _cubic_bezier(p0, p1, p2, p3, steps=90):
+    pts = []
+    for i in range(steps + 1):
+        t = i / steps
+        mt = 1.0 - t
+        x = (mt ** 3) * p0[0] + 3 * (mt ** 2) * t * p1[0] + 3 * mt * (t ** 2) * p2[0] + (t ** 3) * p3[0]
+        y = (mt ** 3) * p0[1] + 3 * (mt ** 2) * t * p1[1] + 3 * mt * (t ** 2) * p2[1] + (t ** 3) * p3[1]
+        pts.append((x, y))
+    return pts
+
+
+def _draw_variable_stroke(draw, pts, widths, fill):
+    """Рисует гладкую каллиграфическую кривую переменной толщины."""
+    n = len(pts)
+    for i in range(n - 1):
+        x0, y0 = pts[i]
+        x1, y1 = pts[i + 1]
+        w0 = widths[i]
+        w1 = widths[i + 1]
+        r0 = w0 * 0.5
+        r1 = w1 * 0.5
+
+        dx = x1 - x0
+        dy = y1 - y0
+        dist = math.hypot(dx, dy)
+        if dist < 1e-4:
+            draw.ellipse([x0 - r0, y0 - r0, x0 + r0, y0 + r0], fill=fill)
+            continue
+
+        nx = -dy / dist
+        ny = dx / dist
+        poly = [
+            (x0 + nx * r0, y0 + ny * r0),
+            (x1 + nx * r1, y1 + ny * r1),
+            (x1 - nx * r1, y1 - ny * r1),
+            (x0 - nx * r0, y0 - ny * r0),
+        ]
+        draw.polygon(poly, fill=fill)
+        draw.ellipse([x0 - r0, y0 - r0, x0 + r0, y0 + r0], fill=fill)
+
+    xe, ye = pts[-1]
+    re = widths[-1] * 0.5
+    draw.ellipse([xe - re, ye - re, xe + re, ye + re], fill=fill)
+
+
 def generate_books_stack_icon_png():
-    """Генерирует 4x SSAA металлическую иконку стопки из 3 книг с закладкой."""
+    """Генерирует 4x SSAA металлическую иконку скрипичного ключа (как на скриншоте 1)."""
     OUT = 192
     SS = 4
-    S = OUT * SS
+    S = OUT * SS  # 768x768
     W = (255, 255, 255, 255)
-    T = (0, 0, 0, 0)
 
     canvas = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     d = ImageDraw.Draw(canvas)
 
-    def draw_book(y_top, tilt_x=0, has_label=False, has_bookmark=False):
-        bh = 168
-        y_bot = y_top + bh
-        x_spine = 148 + tilt_x
-        x_right = 638 + tilt_x
-        r_spine = bh // 2
+    # 1. Внутренний завиток (спираль вокруг ноты соль)
+    spiral_pts = []
+    spiral_widths = []
+    steps_sp = 130
+    for i in range(steps_sp + 1):
+        t = i / steps_sp
+        # От кончика внутри спирали (внизу слева от центра) против часовой через верх вправо-вниз
+        theta = math.radians(118 - 295 * t)
+        rx = 66 + 68 * (t ** 0.92)
+        ry = 62 + 64 * (t ** 0.92)
+        cx = 408 + 8 * t
+        cy = 486 - 6 * t
+        x = cx + rx * math.cos(theta)
+        y = cy - ry * math.sin(theta)
+        spiral_pts.append((x, y))
+        w = 15 + 31 * math.sin(min(math.pi * 0.85, t * math.pi * 0.95))
+        spiral_widths.append(w)
+    _draw_variable_stroke(d, spiral_pts, spiral_widths, W)
 
-        d.ellipse([x_spine - r_spine, y_top, x_spine + r_spine, y_bot], fill=W)
-        d.rectangle([x_spine, y_top, x_right, y_bot], fill=W)
+    # 2. Внешняя дуга от низа спирали влево вверх к талии ключа
+    arc_left = _cubic_bezier(
+        (518, 540),
+        (435, 622),
+        (252, 608),
+        (246, 462),
+        steps=90,
+    ) + _cubic_bezier(
+        (246, 462),
+        (242, 355),
+        (338, 290),
+        (416, 224),
+        steps=80,
+    )
+    arc_w = []
+    for i in range(len(arc_left)):
+        t = i / max(1, len(arc_left) - 1)
+        # Утолщение на левой дуге и плавное сужение к талии
+        w = 34 + 20 * math.sin(t * math.pi)
+        arc_w.append(w)
+    _draw_variable_stroke(d, arc_left, arc_w, W)
 
-        cov_t = 24
-        pg_x1 = x_spine + 16
-        pg_y1 = y_top + cov_t
-        pg_y2 = y_bot - cov_t
-        pg_r = (pg_y2 - pg_y1) // 2
-        d.ellipse([pg_x1 - pg_r, pg_y1, pg_x1 + pg_r, pg_y2], fill=T)
-        d.rectangle([pg_x1, pg_y1, x_right + 10, pg_y2], fill=T)
+    # 3. Верхняя каплевидная петля (спуск слева + правая дуга)
+    top_right = _cubic_bezier(
+        (366, 206),
+        (348, 128),
+        (378, 56),
+        (424, 42),
+        steps=70,
+    ) + _cubic_bezier(
+        (424, 42),
+        (466, 62),
+        (472, 152),
+        (416, 224),
+        steps=70,
+    )
+    top_w = []
+    for i in range(len(top_right)):
+        t = i / max(1, len(top_right) - 1)
+        # Тоньше слева, мощная каллиграфическая дуга справа
+        if t < 0.48:
+            w = 22 + 12 * (t / 0.48)
+        else:
+            p = (t - 0.48) / 0.52
+            w = 34 + 18 * math.sin(p * math.pi)
+        top_w.append(w)
+    _draw_variable_stroke(d, top_right, top_w, W)
 
-        mid_y = (pg_y1 + pg_y2) // 2
-        for off in (-18, 0, 18):
-            ly = mid_y + off
-            d.line([(pg_x1 - 12, ly), (x_right - 14, ly)], fill=W, width=9)
+    # 4. Центральный длинный стержень от верхней петли вниз к нижнему крючку
+    stem = _cubic_bezier(
+        (366, 206),
+        (386, 330),
+        (422, 488),
+        (444, 628),
+        steps=100,
+    )
+    stem_w = [24 + 3 * (i / len(stem)) for i in range(len(stem))]
+    _draw_variable_stroke(d, stem, stem_w, W)
 
-        d.arc(
-            [x_spine - r_spine + 14, y_top + 10, x_spine + r_spine - 14, y_bot - 10],
-            start=110, end=250, fill=T, width=12,
-        )
+    # 5. Нижний крючок и круглая капля-завиток
+    hook = _cubic_bezier(
+        (444, 628),
+        (456, 694),
+        (410, 732),
+        (356, 728),
+        steps=65,
+    ) + _cubic_bezier(
+        (356, 728),
+        (312, 724),
+        (294, 692),
+        (312, 662),
+        steps=45,
+    )
+    hook_w = [27 + 6 * (i / len(hook)) for i in range(len(hook))]
+    _draw_variable_stroke(d, hook, hook_w, W)
 
-        if has_label:
-            d.rounded_rectangle(
-                [x_spine + 74, y_top - 48, x_right - 56, y_top - 10],
-                radius=8, fill=W,
-            )
-
-        if has_bookmark:
-            bx = x_spine + 82
-            by1 = mid_y - 4
-            by2 = y_bot + 36
-            d.rectangle([bx - 24, by1 - 8, bx + 24, by2 + 8], fill=T)
-            d.polygon([
-                (bx - 16, by1),
-                (bx + 16, by1),
-                (bx + 16, by2),
-                (bx, by2 - 14),
-                (bx - 16, by2),
-            ], fill=W)
-
-    draw_book(y_top=510, tilt_x=18, has_label=False, has_bookmark=False)
-    draw_book(y_top=332, tilt_x=0, has_label=False, has_bookmark=True)
-    draw_book(y_top=154, tilt_x=-14, has_label=True, has_bookmark=False)
-
-    d.polygon([
-        (134, 154),
-        (246, 86),
-        (696, 86),
-        (624, 154),
-    ], fill=W)
-    d.polygon([
-        (274, 102),
-        (628, 102),
-        (596, 134),
-        (242, 134),
-    ], fill=T)
+    # Круглая точка на конце нижнего завитка
+    dot_cx, dot_cy, dot_r = 328, 668, 34
+    d.ellipse([dot_cx - dot_r, dot_cy - dot_r, dot_cx + dot_r, dot_cy + dot_r], fill=W)
 
     mask_hi = canvas.split()[3]
-    metal_dark = _stylize_metallic_sprite(mask_hi, light_theme=False).resize((OUT, OUT), Image.LANCZOS)
-    metal_light = _stylize_metallic_sprite(mask_hi, light_theme=True).resize((OUT, OUT), Image.LANCZOS)
+    metal_dark = _stylize_metallic_sprite(mask_hi, light_theme=False).resize((OUT, OUT), Image.Resampling.LANCZOS)
+    metal_light = _stylize_metallic_sprite(mask_hi, light_theme=True).resize((OUT, OUT), Image.Resampling.LANCZOS)
     glow_mask = canvas.resize((OUT, OUT), Image.LANCZOS)
     return metal_dark, metal_light, glow_mask
 
@@ -278,7 +358,7 @@ def save_dictionary_card_assets():
 
     out_path = os.path.join(OUTPUT_DIR, "card_assets.py")
     with open(out_path, "w", encoding="utf-8") as f:
-        f.write('"""HD-текстуры карточек терминов словаря и металлической стопки книг."""\n\n')
+        f.write('"""HD-текстуры карточек терминов словаря и металлического скрипичного ключа."""\n\n')
         f.write(f"TERM_CARD_META = {repr(card_meta)}\n\n")
         f.write(f'TERM_CARD_DARK_B64 = "{to_b64(card_dark)}"\n')
         f.write(f'TERM_CARD_GREEN_B64 = "{to_b64(card_green)}"\n')
@@ -287,11 +367,11 @@ def save_dictionary_card_assets():
         f.write(f'BOOKS_LIGHT_B64 = "{to_b64(books_light)}"\n')
         f.write(f'BOOKS_MASK_B64 = "{to_b64(books_mask)}"\n')
 
-    init_path = os.path.join(OUTPUT_DIR, "__init__.py")
+    init_path = os.path.join(OUTPUT_DIR, "init.py")
     with open(init_path, "w", encoding="utf-8") as f:
         f.write("from . import card_assets\n")
 
-    print(f"[OK] Сгенерированы 4x SSAA карточки и иконка книг для словаря: {out_path}")
+    print(f"[OK] Сгенерированы 4x SSAA карточки и иконка скрипичного ключа для словаря: {out_path}")
 
 
 if __name__ == "__main__":
