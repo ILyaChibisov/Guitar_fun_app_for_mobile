@@ -845,26 +845,15 @@ class FloatingPanel(MDCard):
             )
 
         has_multiple_tabs = len(getattr(parent, 'tabs', [])) > 1
-        has_chords = bool(getattr(parent, '_song_chords', []))
-        is_ton_shifted = getattr(parent, 'current_tonality', 0) != 0
-        is_scrolling = getattr(parent, 'is_scrolling', False)
-        is_font_changed = getattr(parent, 'current_font_size', 0) != getattr(parent, 'STANDARD_FONT_SIZE', 0)
 
         for item in self._mode_items['menu']:
             item.set_theme(theme_id)
             if item.action_name in ('tabs', 'tabs_disabled'):
                 item.action_name = 'tabs' if has_multiple_tabs else 'tabs_disabled'
                 item.disabled = not has_multiple_tabs
-                item.set_led(DetailColors.get_icon_color(theme_id, item.action_name), active=has_multiple_tabs)
-            elif item.action_name == 'chords':
-                item.set_led(DetailColors.get_icon_color(theme_id, 'chords'), active=has_chords)
-            elif item.action_name == 'tonality':
-                item.set_led(DetailColors.get_icon_color(theme_id, 'tonality'), active=is_ton_shifted)
-            elif item.action_name == 'scroll':
-                item.set_led(DetailColors.get_icon_color(theme_id, 'scroll'), active=is_scrolling)
-            elif item.action_name == 'font':
-                item.set_led(DetailColors.get_icon_color(theme_id, 'font'), active=is_font_changed)
+            item.set_led(DetailColors.get_icon_color(theme_id, item.action_name), active=False)
 
+        is_scrolling = getattr(parent, 'is_scrolling', False)
         for m in ('chords', 'tonality', 'scroll', 'font'):
             if m == 'scroll' and hasattr(self, 'scroll_toggle_item'):
                 key = 'stop' if is_scrolling else 'play'
@@ -872,17 +861,7 @@ class FloatingPanel(MDCard):
                 self.scroll_toggle_item.set_icon_key(key)
             for item in self._mode_items[m]:
                 item.set_theme(theme_id)
-                active = False
-                if item.action_name == 'eye':
-                    active = True
-                elif item.action_name == 'mode_notes':
-                    active = True
-                elif item.action_name == 'stop':
-                    active = True
-                elif item.action_name == 'zoom':
-                    active = getattr(parent, 'griff_scale', 0.8) != 0.8
-                elif item.action_name == 'variant':
-                    active = len(getattr(parent, 'chord_variants', [])) > 1
+                active = (item.action_name == 'eye')
                 item.set_led(DetailColors.get_icon_color(theme_id, item.action_name), active=active)
 
         for lbl in self._slider_labels.values():
