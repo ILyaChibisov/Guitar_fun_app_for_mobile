@@ -330,8 +330,7 @@ class PanelIcon(AnchorLayout):
             if abs(touch.x - start_pos[0]) < dp(12) and abs(touch.y - start_pos[1]) < dp(12):
                 if self.on_click_callback:
                     self.on_click_callback()
-                return True
-        return False
+        return True
 
     def set_color(self, color):
         if self.is_image:
@@ -381,6 +380,8 @@ class FloatingPanel(MDCard):
         self._hidden_x = None
         self.is_open = False
         self._anim = None
+        self._swipe_start_pos = None
+        self._is_swiping = False
         self.mode = 'menu'
         self._mode_views = {}
         self._mode_items = {m: [] for m in ('menu', 'chords', 'tonality', 'scroll', 'font')}
@@ -457,6 +458,54 @@ class FloatingPanel(MDCard):
             self._anim.cancel(self)
         self._anim = Animation(x=self._hidden_x, duration=0.25, t='in_quad')
         self._anim.start(self)
+
+    def close_by_swipe(self):
+        if not self.is_open:
+            return
+        self.hide()
+        if self.parent_screen and hasattr(self.parent_screen, 'show_top_nav_status'):
+            self.parent_screen.show_top_nav_status(get_text('song_menu_closed', 'Меню закрыто'), duration=0.75)
+
+    def on_touch_down(self, touch):
+        if not self.is_open or not self.collide_point(*touch.pos):
+            return super().on_touch_down(touch)
+        self._swipe_start_pos = touch.pos
+        self._is_swiping = False
+        return super().on_touch_down(touch)
+
+    def on_touch_move(self, touch):
+        if self.is_open and self._swipe_start_pos is not None:
+            dx = touch.x - self._swipe_start_pos[0]
+            dy = abs(touch.y - self._swipe_start_pos[1])
+            if not self._is_swiping and dx > dp(14) and dx > dy * 1.2:
+                self._is_swiping = True
+                if self._anim:
+                    self._anim.cancel(self)
+                touch.grab(self)
+            if self._is_swiping:
+                target_x = max(self._visible_x, min(self._hidden_x, self._visible_x + dx))
+                self.x = target_x
+                return True
+        return super().on_touch_move(touch)
+
+    def on_touch_up(self, touch):
+        if self._is_swiping and touch.grab_current is self:
+            touch.ungrab(self)
+            dx = touch.x - self._swipe_start_pos[0] if self._swipe_start_pos else 0
+            self._swipe_start_pos = None
+            self._is_swiping = False
+            if dx > self.PANEL_WIDTH * 0.35:
+                self.close_by_swipe()
+            else:
+                if self._anim:
+                    self._anim.cancel(self)
+                self._anim = Animation(x=self._visible_x, duration=0.15, t='out_quad')
+                self._anim.start(self)
+            return True
+        self._swipe_start_pos = None
+        self._is_swiping = False
+        return super().on_touch_up(touch)
+
 
     def _build_all_modes(self):
         for m in ('menu', 'chords', 'tonality', 'scroll', 'font'):
@@ -930,6 +979,7 @@ class BaseSongDetailScreen(BaseScreen):
         self._batch_loaded = False
         self._batch_chords_data = {}
         self._pending_batch_event = None
+        self._screen_swipe_start = None
 
         self.load_background()
         self.init_ui()
@@ -2048,6 +2098,33 @@ class BaseSongDetailScreen(BaseScreen):
         container.add_widget(artist)
         app.top_nav.set_custom_title_widget(container)
 
+    def on_touch_down(self, touch):
+        if self._floating_panel and self._floating_panel.is_open:
+            in_griff = (
+                self.is_chords_mode
+                and self.griff_container is not None
+                and self.griff_container.collide_point(*touch.pos)
+            )
+            if not in_griff:
+                self._screen_swipe_start = touch.pos
+            else:
+                self._screen_swipe_start = None
+        else:
+            self._screen_swipe_start = None
+        return super().on_touch_down(touch)
+
+    def on_touch_up(self, touch):
+        start = getattr(self, '_screen_swipe_start', None)
+        self._screen_swipe_start = None
+        if start and self._floating_panel and self._floating_panel.is_open:
+            dx = touch.x - start[0]
+            dy = abs(touch.y - start[1])
+            if dx > dp(45) and dx > dy * 1.4:
+                self._floating_panel.close_by_swipe()
+                return True
+        return super().on_touch_up(touch)
+
+
     def _configure_top_nav_on_enter(self, top_nav):
         if hasattr(top_nav, 'set_song_favorite_state'):
             top_nav.set_song_favorite_state(self.song_id, self.is_favorite)
@@ -2077,3 +2154,4 @@ class BaseSongDetailScreen(BaseScreen):
             self._floating_panel._build_menu()
 
         Clock.schedule_once(_init_panel, 0.05)
+
