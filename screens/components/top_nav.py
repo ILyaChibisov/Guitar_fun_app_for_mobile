@@ -24,15 +24,15 @@ from kivymd.app import MDApp
 from kivymd.uix.card import MDCard
 from kivymd.uix.label import MDLabel
 
+from api.client import api
 from config.logger_config import screen_logger
 from config.navigation_config import ROOT_SCREENS, navigate_back
 from config.system_bars import get_status_bar_height
 from config.top_nav_config import top_nav_config
 from data.top_nav import top_nav_assets
+from localization.localization import get_text
 from state.settings_state import settings_state as settings_manager
 from top_nav_utils.top_nav_item_widget import StudioTopNavButton
-from localization.localization import get_text
-from api.client import api
 
 logger = screen_logger('TopNav')
 
@@ -60,7 +60,7 @@ class TopNavColors:
     def get_text_color(theme_id):
         """Цвет текста заголовка в тон металлизированным значкам для каждой темы."""
         if theme_id == 'light':
-            return [0.18, 0.22, 0.20, 1.0]  # Тёмный полированный титан (в тон значкам светлой темы)
+            return [0.18, 0.22, 0.20, 1.0]
         return [0.86, 0.90, 0.92, 1.0]
 
     @staticmethod
@@ -421,7 +421,7 @@ class TopNav(MDCard):
     def clear_custom_title_widget(self):
         self.restore_default_title()
 
-    def show_status_banner(self, text: str, duration: float = 1.2, accent_color=None, on_restore=None):
+    def show_status_banner(self, text: str, duration: float = 0.75, accent_color=None, on_restore=None):
         """Временно показывает статусное сообщение в центре TopNav и возвращает исходный заголовок."""
         self._cancel_status_timer()
         saved_custom_widget = self.custom_title_widget
@@ -630,13 +630,12 @@ class TopNav(MDCard):
     def _on_fav_toggled(self, new_state: bool):
         self.is_favorite = new_state
         self._update_favorite_icon()
-
         msg = (
             get_text('favorite_added', 'Добавлено в избранное')
             if new_state
             else get_text('favorite_removed', 'Удалено из избранного')
         )
-        self.show_status_banner(msg, duration=1.2, accent_color=None)
+        self.show_status_banner(msg, duration=0.75, accent_color=None)
 
         if self.sm and self.sm.has_screen('favorites'):
             fav_screen = self.sm.get_screen('favorites')

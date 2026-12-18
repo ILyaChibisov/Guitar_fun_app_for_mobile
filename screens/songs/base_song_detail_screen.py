@@ -6,47 +6,46 @@
   - SongDetailScreen (screens/songs/song_detail_screen.py)
   - SearchScreenDetail (screens/search/find_song_detail_screen.py)
 """
-from kivymd.app import MDApp
-from kivymd.uix.label import MDLabel, MDIcon
-from kivymd.uix.scrollview import MDScrollView
-from kivymd.uix.card import MDCard
-from kivymd.uix.boxlayout import MDBoxLayout
-from kivymd.uix.button import MDRaisedButton
-from kivymd.uix.dialog import MDDialog
-from songs_utils.fader_widget import SongsPanelFader
-from kivy.metrics import dp, sp
-from kivy.clock import Clock
-from kivy.graphics import Color, InstructionGroup, Rectangle
-from kivy.core.image import Image as CoreImage
+from io import BytesIO
+import re
+
 from kivy.animation import Animation
+from kivy.clock import Clock
+from kivy.core.image import Image as CoreImage
 from kivy.core.window import Window
+from kivy.graphics import Color, InstructionGroup, Rectangle
+from kivy.metrics import dp, sp
 from kivy.uix.anchorlayout import AnchorLayout
 from kivy.uix.image import Image as KivyImage
 from kivy.utils import platform
-from io import BytesIO
-import re
-from chord_utils.chord_parser import is_chord_line
-from config.logger_config import screen_logger
-from config.layout_config import layout_config
-from screens.base_screen import BaseScreen
-from chord_utils.renderer import ChordRenderer
-from api.client import api
+from kivymd.app import MDApp
+from kivymd.uix.boxlayout import MDBoxLayout
+from kivymd.uix.button import MDRaisedButton
+from kivymd.uix.card import MDCard
+from kivymd.uix.dialog import MDDialog
+from kivymd.uix.label import MDIcon, MDLabel
+from kivymd.uix.scrollview import MDScrollView
+
 from api.chords_client import get_chords_client
-from utils.notifications import notify
-from state.base import BaseStateManager
-from state.settings_state import settings_state as settings_manager
-from localization.localization import get_text
+from api.client import api
 from chord_utils.chord_highlighter import (
     ChordTextLabel,
-    highlight_chords_in_text,
     extract_chords_from_text_wrapper as extract_chords_from_text,
+    highlight_chords_in_text,
 )
+from chord_utils.chord_parser import is_chord_line
+from chord_utils.renderer import ChordRenderer
 from chord_utils.transposer import transpose_text
+from config.layout_config import layout_config
+from config.logger_config import screen_logger
+from localization.localization import get_text
+from screens.base_screen import BaseScreen
 from screens.components.loading_spinner import LoadingSpinner
 from songs_utils.button_widget import SongsPanelButton, draw_songs_panel_chassis_decor
-
-
-
+from songs_utils.fader_widget import SongsPanelFader
+from state.base import BaseStateManager
+from state.settings_state import settings_state as settings_manager
+from utils.notifications import notify
 
 logger = screen_logger('BaseSongDetail')
 
@@ -55,8 +54,10 @@ try:
     HAS_ASSETS = True
 except ImportError:
     HAS_ASSETS = False
+
     def load_asset_as_bytes(name):
         return None
+
 
 ASSET_CHORDS_2_PNG = "chords_2_png"
 ASSET_LOUPE_PNG = "loupe_png"
@@ -172,7 +173,6 @@ class DetailColors:
 
     @staticmethod
     def get_panel_bg(theme_id):
-        # Используется как запасной фон, основной фон панели — текстура шлифованного металла
         if theme_id == 'light':
             return [0.84, 0.86, 0.88, 1]
         elif theme_id == 'dark':
@@ -200,7 +200,6 @@ class DetailColors:
 
     @staticmethod
     def get_icon_color(theme_id, action_name):
-        # Цвета светодиодных индикаторов в пэдах
         colors = {
             'chords': [1.0, 0.72, 0.12, 1],
             'tonality': [0.75, 0.35, 0.95, 1],
@@ -208,20 +207,17 @@ class DetailColors:
             'tabs': [0.15, 0.82, 0.92, 1],
             'tabs_disabled': [0.45, 0.45, 0.45, 0.4],
             'font': [0.98, 0.48, 0.25, 1],
-
             'variant': [0.20, 0.68, 1.0, 1],
             'mode': [0.95, 0.62, 0.12, 1],
             'mode_notes': [0.95, 0.35, 0.35, 1],
             'eye': [0.22, 0.88, 0.48, 1],
             'eye_off': [0.50, 0.54, 0.58, 0.5],
             'zoom': [0.98, 0.48, 0.25, 1],
-
             'play': [0.22, 0.88, 0.48, 1],
             'stop': [0.95, 0.30, 0.30, 1],
             'back': [0.22, 0.88, 0.48, 1],
         }
         return colors.get(action_name, [0.46, 0.70, 0.71, 1])
-
 
 
 def clean_text(text):
@@ -334,7 +330,8 @@ class PanelIcon(AnchorLayout):
             if abs(touch.x - start_pos[0]) < dp(12) and abs(touch.y - start_pos[1]) < dp(12):
                 if self.on_click_callback:
                     self.on_click_callback()
-        return True
+                return True
+        return False
 
     def set_color(self, color):
         if self.is_image:
@@ -359,7 +356,6 @@ class FloatingPanel(MDCard):
         self.on_action_callback = on_action
 
         theme_id = settings_manager.theme
-
         self.size_hint = (None, None)
         self.width = self.PANEL_WIDTH
         self.height = self.FIXED_HEIGHT
@@ -390,7 +386,6 @@ class FloatingPanel(MDCard):
         self._mode_items = {m: [] for m in ('menu', 'chords', 'tonality', 'scroll', 'font')}
         self._slider_labels = {}
 
-        # Отступы dp(22) сверху и снизу соответствуют высоте металлических «ушей» с винтами
         self.content = MDBoxLayout(
             orientation='vertical',
             size_hint=(None, None),
@@ -435,8 +430,12 @@ class FloatingPanel(MDCard):
     def toggle(self):
         if self.is_open:
             self.hide()
+            if self.parent_screen and hasattr(self.parent_screen, 'show_top_nav_status'):
+                self.parent_screen.show_top_nav_status(get_text('song_menu_closed', 'Меню закрыто'), duration=0.75)
         else:
             self.show()
+            if self.parent_screen and hasattr(self.parent_screen, 'show_top_nav_status'):
+                self.parent_screen.show_top_nav_status(get_text('song_menu_opened', 'Меню песни'), duration=0.75)
 
     def show(self):
         if self.is_open:
@@ -473,7 +472,6 @@ class FloatingPanel(MDCard):
         self._populate_slider_panel(self._mode_views['scroll'], 'scroll')
         self._populate_slider_panel(self._mode_views['font'], 'font')
 
-    # В _switch_mode принудительно обновляем вёрстку сразу и на следующем кадре:
     def _switch_mode(self, mode_name):
         self.mode = mode_name
         self.content.clear_widgets()
@@ -485,7 +483,6 @@ class FloatingPanel(MDCard):
             self.content.do_layout()
             view.do_layout()
             Clock.schedule_once(lambda dt, v=view: self._force_relayout(v), 0)
-
         if mode_name == 'chords':
             if self.parent_screen and hasattr(self.parent_screen, 'show_chords_section'):
                 self.parent_screen.show_chords_section()
@@ -493,7 +490,6 @@ class FloatingPanel(MDCard):
             if self.parent_screen and not getattr(self.parent_screen, 'eye_active', False):
                 if hasattr(self.parent_screen, 'close_chords_section'):
                     self.parent_screen.close_chords_section()
-
         self._sync_mode_values(mode_name)
         self.update_theme_colors()
 
@@ -503,9 +499,9 @@ class FloatingPanel(MDCard):
             self.content.do_layout()
         if view and view.parent:
             view.do_layout()
-            for child in view.children:
-                if hasattr(child, 'update_canvas'):
-                    child.update_canvas()
+        for child in view.children:
+            if hasattr(child, 'update_canvas'):
+                child.update_canvas()
 
     def _build_menu(self):
         self._switch_mode('menu')
@@ -575,7 +571,6 @@ class FloatingPanel(MDCard):
         container.add_widget(back_btn)
 
     def _populate_slider_panel(self, container, type_str):
-        parent = self.parent_screen
         theme_id = settings_manager.theme
         accent = DetailColors.get_accent(theme_id)
         slot_height = (self.FIXED_HEIGHT - dp(44) - dp(4) * 4) / 5
@@ -633,11 +628,14 @@ class FloatingPanel(MDCard):
                 if self.ton_slider.value != int_val:
                     self.ton_slider.value = int_val
                 val_half = int_val / 2
-                val_label.text = "0" if val_half == 0 else f"{val_half:+g}"
+                val_str = "0" if val_half == 0 else f"{val_half:+g}"
+                val_label.text = val_str
                 if target and val_half != getattr(target, 'current_tonality', 0):
                     target.current_tonality = val_half
                     if hasattr(target, 'apply_tonality'):
                         target.apply_tonality(val_half)
+                    if hasattr(target, 'show_top_nav_status'):
+                        target.show_top_nav_status(f"{get_text('tonality', 'Тональность')}: {val_str}", duration=0.75)
 
             self.ton_slider.bind(value=on_ton_change)
             slider_wrap.add_widget(self.ton_slider)
@@ -660,13 +658,16 @@ class FloatingPanel(MDCard):
                     self.font_slider.value = int_val
                 new_size = self._font_sizes[int_val]
                 mult = self._font_multipliers[int_val]
-                val_label.text = f"{int(mult)}x" if mult == int(mult) else f"{mult:.1f}x"
+                mult_str = f"{int(mult)}x" if mult == int(mult) else f"{mult:.1f}x"
+                val_label.text = mult_str
                 if target and getattr(target, 'current_font_size', 0) != new_size:
                     target.current_font_size = new_size
                     if hasattr(target, 'content_label'):
                         target.content_label.font_size = new_size
                     if hasattr(target, '_update_content_height'):
                         target._update_content_height()
+                    if hasattr(target, 'show_top_nav_status'):
+                        target.show_top_nav_status(f"{get_text('font_size', 'Шрифт')}: {mult_str}", duration=0.75)
 
             self.font_slider.bind(value=on_font_change)
             slider_wrap.add_widget(self.font_slider)
@@ -687,9 +688,12 @@ class FloatingPanel(MDCard):
                 if self.scroll_slider.value != int_val:
                     self.scroll_slider.value = int_val
                 new_speed = slider_to_speed(int_val)
-                val_label.text = f"{new_speed:.1f}x"
-                if target:
+                speed_str = f"{new_speed:.1f}x"
+                val_label.text = speed_str
+                if target and abs(getattr(target, 'scroll_speed', 1.0) - new_speed) > 1e-4:
                     target.scroll_speed = new_speed
+                    if hasattr(target, 'show_top_nav_status'):
+                        target.show_top_nav_status(f"{get_text('scroll_speed', 'Скорость')}: {speed_str}", duration=0.75)
 
             self.scroll_slider.bind(value=on_scroll_change)
             slider_wrap.add_widget(self.scroll_slider)
@@ -713,7 +717,6 @@ class FloatingPanel(MDCard):
         parent = self.parent_screen
         if not parent:
             return
-
         if mode_name == 'chords':
             parent_mode = getattr(parent, 'display_mode', 'finger')
             is_notes = (parent_mode == 'notes')
@@ -723,19 +726,16 @@ class FloatingPanel(MDCard):
             self.eye_item.action_name = 'eye' if is_eye else 'eye_off'
             self.eye_item.set_icon_key('eye' if is_eye else 'eye_off')
             self.griff_zoom_item.set_icon_key('zoom')
-
         elif mode_name == 'tonality':
             cur_ton = getattr(parent, 'current_tonality', 0)
             self.ton_slider.value = int(round(cur_ton * 2))
             self._slider_labels['tonality'].text = "0" if cur_ton == 0 else f"{cur_ton:+g}"
-
         elif mode_name == 'font':
             curr_size = getattr(parent, 'current_font_size', self._font_sizes[3])
             idx = min(range(len(self._font_sizes)), key=lambda i: abs(self._font_sizes[i] - curr_size))
             self.font_slider.value = idx
             mult = self._font_multipliers[idx]
             self._slider_labels['font'].text = f"{int(mult)}x" if mult == int(mult) else f"{mult:.1f}x"
-
         elif mode_name == 'scroll':
             curr_speed = getattr(parent, 'scroll_speed', 1.0)
             idx = int(1 + (curr_speed - 0.2) / 0.03) if curr_speed <= 0.5 else int(10 + (curr_speed - 0.5) / 0.1)
@@ -743,33 +743,70 @@ class FloatingPanel(MDCard):
             self._slider_labels['scroll'].text = f"{curr_speed:.1f}x"
 
     def _on_menu_item(self, action):
+        parent = self.parent_screen
         if action == 'chords':
             self._switch_mode('chords')
+            if parent and hasattr(parent, 'show_top_nav_status') and getattr(parent, '_song_chords', []):
+                parent.show_top_nav_status(get_text('chords', 'Аккорды'), duration=0.75)
         elif action == 'variant':
-            if self.parent_screen and hasattr(self.parent_screen, '_next_chord_variant'):
-                self.parent_screen._next_chord_variant()
+            if parent and hasattr(parent, '_next_chord_variant'):
+                parent._next_chord_variant()
+            variants = getattr(parent, 'chord_variants', [])
+            idx = getattr(parent, 'chord_variant_index', 0)
+            if hasattr(parent, 'show_top_nav_status'):
+                if len(variants) > 1:
+                    parent.show_top_nav_status(
+                        f"{get_text('chord_variant', 'Аппликатура')}: {idx + 1} / {len(variants)}",
+                        duration=0.75,
+                    )
+                else:
+                    parent.show_top_nav_status(get_text('single_variant', '1 вариант аккорда'), duration=0.75)
         elif action == 'mode':
-            if self.parent_screen and hasattr(self.parent_screen, '_toggle_display_mode'):
-                self.parent_screen._toggle_display_mode()
+            if parent and hasattr(parent, '_toggle_display_mode'):
+                parent._toggle_display_mode()
+            mode_name = (
+                get_text('mode_notes', 'Ноты')
+                if getattr(parent, 'display_mode', 'finger') == 'notes'
+                else get_text('mode_fingers', 'Пальцы')
+            )
+            if hasattr(parent, 'show_top_nav_status'):
+                parent.show_top_nav_status(f"{get_text('display_mode', 'Режим')}: {mode_name}", duration=0.75)
             self._sync_mode_values('chords')
             self.update_theme_colors()
         elif action == 'eye':
-            if self.parent_screen and hasattr(self.parent_screen, '_toggle_eye'):
-                self.parent_screen._toggle_eye()
+            if parent and hasattr(parent, '_toggle_eye'):
+                parent._toggle_eye()
+            state_str = (
+                get_text('pinned_on', 'Закреплено')
+                if getattr(parent, 'eye_active', False)
+                else get_text('pinned_off', 'Откреплено')
+            )
+            if hasattr(parent, 'show_top_nav_status'):
+                parent.show_top_nav_status(f"{get_text('fretboard', 'Гриф')}: {state_str}", duration=0.75)
             self._sync_mode_values('chords')
             self.update_theme_colors()
-            if getattr(self.parent_screen, 'eye_active', False) and not getattr(self.parent_screen, 'is_chords_mode', False):
-                self.parent_screen.show_chords_section()
+            if getattr(parent, 'eye_active', False) and not getattr(parent, 'is_chords_mode', False):
+                parent.show_chords_section()
         elif action == 'zoom':
-            if self.parent_screen and hasattr(self.parent_screen, '_toggle_griff_zoom'):
-                self.parent_screen._toggle_griff_zoom()
+            if parent and hasattr(parent, '_toggle_griff_zoom'):
+                parent._toggle_griff_zoom()
+            scale_val = getattr(parent, 'griff_scale', 0.8)
+            if hasattr(parent, 'show_top_nav_status'):
+                parent.show_top_nav_status(f"{get_text('griff_zoom', 'Масштаб грифа')}: {scale_val:.1f}x", duration=0.75)
             self._sync_mode_values('chords')
             self.update_theme_colors()
         elif action in ('tonality', 'scroll', 'font'):
             self._switch_mode(action)
+            if parent and hasattr(parent, 'show_top_nav_status'):
+                labels = {
+                    'tonality': f"{get_text('tonality', 'Тональность')}: {self._slider_labels['tonality'].text}",
+                    'scroll': f"{get_text('autoscroll', 'Автоскролл')}: {self._slider_labels['scroll'].text}",
+                    'font': f"{get_text('font_size', 'Шрифт')}: {self._slider_labels['font'].text}",
+                }
+                parent.show_top_nav_status(labels[action], duration=0.75)
         elif action == 'tabs':
-            if self.parent_screen:
-                self.parent_screen._next_song_tab()
+            if parent:
+                parent._next_song_tab()
 
     def _on_scroll_toggle_click(self):
         parent = self.parent_screen
@@ -782,6 +819,8 @@ class FloatingPanel(MDCard):
             self.scroll_toggle_item.action_name = 'play'
             self.scroll_toggle_item.set_icon_key('play')
             self.scroll_toggle_item.set_led(DetailColors.get_icon_color(theme_id, 'play'), active=False)
+            if hasattr(parent, 'show_top_nav_status'):
+                parent.show_top_nav_status(get_text('autoscroll_stop', 'Автоскролл: Стоп'), duration=0.75)
         else:
             if hasattr(parent, 'toggle_scroll'):
                 parent.toggle_scroll()
@@ -790,6 +829,8 @@ class FloatingPanel(MDCard):
             self.scroll_toggle_item.action_name = 'stop'
             self.scroll_toggle_item.set_icon_key('stop')
             self.scroll_toggle_item.set_led(DetailColors.get_icon_color(theme_id, 'stop'), active=True)
+            if hasattr(parent, 'show_top_nav_status'):
+                parent.show_top_nav_status(get_text('autoscroll_start', 'Автоскролл: Старт'), duration=0.75)
 
     def update_theme_colors(self):
         theme_id = settings_manager.theme
@@ -850,6 +891,7 @@ class FloatingPanel(MDCard):
             if hasattr(self, sl_name):
                 self._style_slider(getattr(self, sl_name), accent)
 
+
 # ============================================================
 # БАЗОВЫЙ ЭКРАН ПРОСМОТРА ПЕСНИ
 # ============================================================
@@ -862,10 +904,7 @@ class BaseSongDetailScreen(BaseScreen):
         super().__init__(**kwargs)
         self.name = self.SCREEN_NAME
         self._manage_padding_manually = True
-
-        # Каждый наследник получает свой изолированный кэш состояний без лишних файлов
         self.state_manager = BaseSongDetailStateManager(name=self.__class__.__name__)
-
         self.song_id = None
         self.song_title = None
         self.song_artist = None
@@ -876,49 +915,38 @@ class BaseSongDetailScreen(BaseScreen):
         self.bg_color_inst = None
         self.bg_rect = None
         self.previous_screen = self.DEFAULT_PREVIOUS_SCREEN
-
         self.current_tonality = 0
         self.tabs = []
         self.current_tab_index = 0
-
         self.STANDARD_FONT_SIZE = 42 if platform == 'android' else 20
         self.current_font_size = self.STANDARD_FONT_SIZE
-
         self._song_chords = []
         self._current_chord_index = 0
         self.chord_renderers = []
         self.chord_slides = []
         self.chords_carousel = None
-
         self.display_mode = "finger"
         self.chord_variants = []
         self.chord_variant_index = 0
-
         self.is_chords_mode = False
         self.griff_scale = 0.8
         self.griff_container = None
         self._griff_added = False
         self.griff_divider = None
-
         self.eye_active = False
         self.eye_btn = None
         self.chord_name_section = None
         self.chord_name_label = None
-
         self.transposed_chords_cache = {}
         self.transposed_text_cache = {}
         self.original_cleaned_text = ""
-
         self.is_tonality_mode = False
         self.is_font_mode = False
         self.is_scroll_mode = False
-
         self.scroll_speed = 1.0
         self.scroll_animation = None
         self.is_scrolling = False
-
         self._floating_panel = None
-
         self._chords_client = get_chords_client()
         self._batch_loaded = False
         self._batch_chords_data = {}
@@ -948,7 +976,6 @@ class BaseSongDetailScreen(BaseScreen):
                         break
             except Exception as e:
                 logger.error(f'Ошибка загрузки фона: {e}')
-
         self.texture = _SHARED_BG_TEXTURE
         self.update_screen_background()
 
@@ -980,32 +1007,29 @@ class BaseSongDetailScreen(BaseScreen):
         theme_id = settings_manager.theme
         text_p = DetailColors.get_text_primary(theme_id)
         div_color = DetailColors.get_divider(theme_id)
-
         if hasattr(self, 'content_label'):
             self.content_label.text_color = text_p
-
-        for div in (getattr(self, 'top_divider', None), getattr(self, 'panel_divider', None),
-                    getattr(self, 'bottom_divider', None)):
+        for div in (
+            getattr(self, 'top_divider', None),
+            getattr(self, 'panel_divider', None),
+            getattr(self, 'bottom_divider', None),
+        ):
             if div:
                 div.md_bg_color = div_color
-
         if getattr(self, 'griff_divider', None):
             self.griff_divider.md_bg_color = div_color
-
         if self.chord_name_label:
             self.chord_name_label.text_color = text_p
-
         if self._floating_panel:
             self._floating_panel.update_theme_colors()
-
         if self.original_cleaned_text:
             self.precompute_transpositions(self.original_cleaned_text)
-            if isinstance(self.transposed_text_cache, dict):
-                new_text = self.transposed_text_cache.get(self.current_tonality)
-                if new_text:
-                    self.content_label.text = new_text
-                    self.content_label.markup = True
-                    self._update_content_height()
+        if isinstance(self.transposed_text_cache, dict):
+            new_text = self.transposed_text_cache.get(self.current_tonality)
+            if new_text:
+                self.content_label.text = new_text
+                self.content_label.markup = True
+                self._update_content_height()
 
     def prepare_clean_screen(self, song_id, artist="", title=""):
         """Мгновенно очищает старую песню до начала перехода на экран."""
@@ -1020,21 +1044,16 @@ class BaseSongDetailScreen(BaseScreen):
         self.transposed_text_cache = {}
         self.transposed_chords_cache = {}
         self._song_chords = []
-
         if self.content_label:
             self.content_label.text = ""
             self.content_label.height = dp(100)
-
         if self.content_scroll:
             self.content_scroll.scroll_y = 1.0
-
         if self.is_chords_mode:
             self.close_chords_section()
         self.eye_active = False
-
         if self._floating_panel:
             self._floating_panel._build_menu()
-
         self.update_top_nav_title()
         self.show_loading()
 
@@ -1087,17 +1106,15 @@ class BaseSongDetailScreen(BaseScreen):
             font_name='NotoSansSymbols2'
         )
         self.content_label.bind(texture_size=self._update_content_height)
-        self._text_container.add_widget(self.content_label)
 
+        self._text_container.add_widget(self.content_label)
         self.content_scroll.add_widget(self._text_container)
         self.song_card.add_widget(self.content_scroll)
-
         card_container.add_widget(self.song_card)
         main_container.add_widget(card_container)
         self.add_widget(main_container)
 
         self._floating_panel = get_shared_floating_panel(self)
-
         Clock.schedule_once(lambda dt: self.update_theme_colors(), 0.2)
         Clock.schedule_once(lambda dt: self._floating_panel._init_position(), 0.5)
 
@@ -1111,13 +1128,24 @@ class BaseSongDetailScreen(BaseScreen):
             self.content_label.parent.height = text_height + dp(16)
         self.content_scroll.scroll_y = 1.0
 
+    def show_top_nav_status(self, text: str, duration: float = 0.75):
+        """Показывает краткое статусное сообщение в шапке TopNav тем же шрифтом и цветом, что и заголовок."""
+        app = MDApp.get_running_app()
+        if app and hasattr(app, 'top_nav') and hasattr(app.top_nav, 'show_status_banner'):
+            app.top_nav.show_status_banner(
+                text=text,
+                duration=duration,
+                accent_color=None,
+                on_restore=self.update_top_nav_title,
+            )
+
     def toggle_settings_panel(self):
         self._floating_panel = get_shared_floating_panel(self)
         self._floating_panel.toggle()
 
     def show_chords_section(self):
         if not self._song_chords:
-            notify.info(get_text('no_chords'))
+            self.show_top_nav_status(get_text('no_chords', 'Нет аккордов'), duration=0.75)
             return
         if self.is_chords_mode:
             return
@@ -1129,6 +1157,7 @@ class BaseSongDetailScreen(BaseScreen):
             return
 
         from kivy.uix.carousel import Carousel
+
         theme_id = settings_manager.theme
         text_p = DetailColors.get_text_primary(theme_id)
 
@@ -1149,7 +1178,6 @@ class BaseSongDetailScreen(BaseScreen):
         )
 
         arrow_color = [1, 1, 1, 0.6]
-
         self.left_arrow = MDIcon(
             icon="chevron-left",
             size_hint=(None, 1),
@@ -1172,7 +1200,6 @@ class BaseSongDetailScreen(BaseScreen):
 
         self.chord_renderers = []
         self.chord_slides = []
-
         for i, chord_name in enumerate(self._song_chords):
             slide = MDBoxLayout(
                 orientation='vertical',
@@ -1183,12 +1210,10 @@ class BaseSongDetailScreen(BaseScreen):
             renderer.chord_name = chord_name
             renderer.index = i
             renderer.set_fret_color("black" if theme_id == "light" else "white")
-
             from chord_utils.assets import get_griff_texture
             texture = get_griff_texture()
             if texture:
                 renderer.set_background(texture)
-
             slide.add_widget(renderer)
             self.chords_carousel.add_widget(slide)
             self.chord_renderers.append(renderer)
@@ -1229,7 +1254,6 @@ class BaseSongDetailScreen(BaseScreen):
         content_scroll = self.content_scroll
         if content_scroll in self.song_card.children:
             self.song_card.remove_widget(content_scroll)
-
         self.song_card.add_widget(self.chord_name_section)
         self.song_card.add_widget(self.griff_container)
         self.song_card.add_widget(content_scroll)
@@ -1247,9 +1271,8 @@ class BaseSongDetailScreen(BaseScreen):
                 for renderer in self.chord_renderers:
                     renderer.clear_sprites()
                 self._load_missing_chords()
-
-        if self.chords_carousel and self.chord_slides:
-            self.chords_carousel.load_slide(self.chord_slides[0])
+            if self.chords_carousel and self.chord_slides:
+                self.chords_carousel.load_slide(self.chord_slides[0])
 
     def _on_carousel_slide(self, instance, slide):
         if not self.chord_slides or not self._song_chords:
@@ -1267,19 +1290,15 @@ class BaseSongDetailScreen(BaseScreen):
     def _hide_chords_layer(self):
         if not self._griff_added:
             return
-
         content_scroll = self.content_scroll
         for w in (self.chord_name_section, self.griff_container):
             if w and w in self.song_card.children:
                 self.song_card.remove_widget(w)
-
         self.chord_name_section = None
         self.griff_container = None
         self.chord_name_label = None
-
         if content_scroll not in self.song_card.children:
             self.song_card.add_widget(content_scroll)
-
         self.chords_carousel = None
         self.chord_renderers = []
         self.chord_slides = []
@@ -1293,7 +1312,6 @@ class BaseSongDetailScreen(BaseScreen):
     def _load_chords_batch(self):
         if not self._song_chords or self._batch_loaded:
             return
-
         chord_pairs = []
         for chord_name in self._song_chords:
             main_name, chord_type = self._chords_client.resolve_chord(chord_name)
@@ -1323,13 +1341,11 @@ class BaseSongDetailScreen(BaseScreen):
         self._pending_batch_event = None
         if not self._song_chords or not self._chords_client:
             return
-
         missing_pairs = []
         for chord_name in self._song_chords:
             main_name, chord_type = self._chords_client.resolve_chord(chord_name)
             if not self._find_chord_group(main_name, chord_type):
                 missing_pairs.append({"main_name": main_name, "chord_type": chord_type})
-
         if not missing_pairs:
             self._update_current_chord_from_batch()
             return
@@ -1339,7 +1355,6 @@ class BaseSongDetailScreen(BaseScreen):
             if new_chords:
                 self._batch_chords_data.update(new_chords)
                 self._update_current_chord_from_batch()
-
             not_found = result.get("not_found", [])
             for nf in not_found:
                 nf_name = nf.get("main_name") if isinstance(nf, dict) else str(nf)
@@ -1380,7 +1395,6 @@ class BaseSongDetailScreen(BaseScreen):
     def _find_chord_group(self, main_name: str, chord_type: str):
         if not self._batch_chords_data:
             return None
-
         enharmonic_map = {
             'H': 'B', 'B': 'H',
             'A#': 'Bb', 'Bb': 'A#',
@@ -1389,12 +1403,10 @@ class BaseSongDetailScreen(BaseScreen):
             'F#': 'Gb', 'Gb': 'F#',
             'G#': 'Ab', 'Ab': 'G#',
         }
-
         candidates = [main_name]
         for src, dst in enharmonic_map.items():
             if main_name.startswith(src) and (len(main_name) == len(src) or main_name[len(src)] not in ('#', 'b')):
                 candidates.append(dst + main_name[len(src):])
-
         norm_candidates = {c.replace('/', '\\').lower() for c in candidates}
         target_type = (chord_type or "").lower()
 
@@ -1432,7 +1444,6 @@ class BaseSongDetailScreen(BaseScreen):
             return
         if self._current_chord_index >= len(self._song_chords):
             self._current_chord_index = 0
-
         current_chord = self._song_chords[self._current_chord_index]
         main_name, chord_type = self._chords_client.resolve_chord(current_chord)
         group = self._find_chord_group(main_name, chord_type)
@@ -1458,13 +1469,11 @@ class BaseSongDetailScreen(BaseScreen):
                     "selected_note": v.get("selected_note", []),
                 }
             })
-
         if variants and self._current_chord_index < len(self.chord_renderers):
             renderer = self.chord_renderers[self._current_chord_index]
             module = self._dict_to_module(variants[0]["server_data"])
             renderer.load_chord(module)
             renderer.set_mode(self.display_mode)
-
         self.chord_variants = variants
         self.chord_variant_index = 0
 
@@ -1492,17 +1501,14 @@ class BaseSongDetailScreen(BaseScreen):
     def _load_chord_variants(self, chord_name):
         self.chord_variants = []
         self.chord_variant_index = 0
-
         if not self._batch_chords_data:
             if self._current_chord_index < len(self.chord_renderers):
                 self.chord_renderers[self._current_chord_index].clear_sprites()
             return
-
         if isinstance(chord_name, (list, tuple)) and chord_name:
             chord_name = chord_name[0]
         if not isinstance(chord_name, str):
             return
-
         main_name, chord_type = self._chords_client.resolve_chord(chord_name)
         group = self._find_chord_group(main_name, chord_type)
         if not group:
@@ -1527,7 +1533,6 @@ class BaseSongDetailScreen(BaseScreen):
                     "selected_note": v.get("selected_note", []),
                 }
             })
-
         self.chord_variants = variants
         if variants:
             self.load_current_variant()
@@ -1539,7 +1544,6 @@ class BaseSongDetailScreen(BaseScreen):
         chord_module = variant.get('module') or variant.get('module_1')
         if not chord_module and variant.get('server_data'):
             chord_module = self._dict_to_module(variant['server_data'])
-
         if chord_module and self._current_chord_index < len(self.chord_renderers):
             renderer = self.chord_renderers[self._current_chord_index]
             renderer.load_chord(chord_module)
@@ -1564,20 +1568,16 @@ class BaseSongDetailScreen(BaseScreen):
     def _toggle_griff_zoom(self):
         if not self.griff_container:
             return
-
         zoom_levels = [0.8, 1.0, 1.2]
         current = self.griff_scale
         new_scale = zoom_levels[(zoom_levels.index(current) + 1) % len(zoom_levels)] if current in zoom_levels else 0.8
-
         self.griff_scale = new_scale
         self.griff_container.height = int(dp(135) * new_scale)
-
         griff_width = dp(340) * new_scale
         max_griff_width = Window.width - dp(80)
         if griff_width > max_griff_width:
             griff_width = max_griff_width
         self.griff_container.width = griff_width + dp(60)
-
         if hasattr(self, 'chords_carousel') and self.chords_carousel:
             self.chords_carousel.width = griff_width
 
@@ -1586,11 +1586,9 @@ class BaseSongDetailScreen(BaseScreen):
             return
         if self._current_chord_index >= len(self._song_chords):
             self._current_chord_index = 0
-
         chord_name = self._song_chords[self._current_chord_index]
         if self.chord_name_label:
             self.chord_name_label.text = chord_name
-
         if not self._batch_chords_data:
             return
         self._load_chord_variants(chord_name)
@@ -1607,7 +1605,6 @@ class BaseSongDetailScreen(BaseScreen):
         theme_id = settings_manager.theme
         self.original_cleaned_text = cleaned_text
         self._extract_and_cache_chords()
-
         self.transposed_text_cache = {
             0: highlight_chords_in_text(cleaned_text, theme_id=theme_id)
         }
@@ -1621,12 +1618,9 @@ class BaseSongDetailScreen(BaseScreen):
         if transposed:
             self.content_label.text = transposed
             self.content_label.markup = True
-
         if isinstance(self.transposed_chords_cache, dict):
             self._song_chords = list(self.transposed_chords_cache.get(step, []))
-
         self._schedule_missing_chords_load()
-
         if (self.is_chords_mode or getattr(self, 'eye_active', False)) and self._song_chords:
             self.is_chords_mode = True
             if not self._griff_added:
@@ -1671,7 +1665,6 @@ class BaseSongDetailScreen(BaseScreen):
     def toggle_scroll(self):
         if not self.is_scrolling and self.content_scroll.scroll_y <= 0.01:
             self.reset_scroll_position()
-
         if not self.is_scrolling:
             self.start_scroll()
         else:
@@ -1689,13 +1682,17 @@ class BaseSongDetailScreen(BaseScreen):
             if new_y <= 0:
                 self.content_scroll.scroll_y = 0
                 self.stop_scroll()
-                if (self._floating_panel
-                        and hasattr(self._floating_panel, 'scroll_toggle_item')
-                        and self._floating_panel.scroll_toggle_item):
+                if (
+                    self._floating_panel
+                    and hasattr(self._floating_panel, 'scroll_toggle_item')
+                    and self._floating_panel.scroll_toggle_item
+                ):
                     theme_id = settings_manager.theme
                     self._floating_panel.scroll_toggle_item.action_name = 'play'
-                    self._floating_panel.scroll_toggle_item.set_icon("play")
-                    self._floating_panel.scroll_toggle_item.set_color(DetailColors.get_icon_color(theme_id, 'play'))
+                    self._floating_panel.scroll_toggle_item.set_icon_key('play')
+                    self._floating_panel.scroll_toggle_item.set_led(
+                        DetailColors.get_icon_color(theme_id, 'play'), active=False
+                    )
                 return False
             self.content_scroll.scroll_y = new_y
             return True
@@ -1715,7 +1712,7 @@ class BaseSongDetailScreen(BaseScreen):
 
     def show_tabs_picker(self):
         if not self.tabs or len(self.tabs) <= 1:
-            notify.info(get_text('no_variants'))
+            self.show_top_nav_status(get_text('no_tabs_variants', 'Других подборов нет'), duration=0.75)
             return
 
         theme_id = settings_manager.theme
@@ -1727,34 +1724,31 @@ class BaseSongDetailScreen(BaseScreen):
         )
         for i in range(len(self.tabs)):
             btn = MDRaisedButton(
-                text=f"{get_text('variant')} {i + 1}",
+                text=f"{get_text('tab_selection', 'Подбор')} {i + 1}",
                 size_hint=(1, None), height=dp(48),
-                md_bg_color=accent if i == self.current_tab_index else [0.2, 0.2, 0.2, 0.8],
+                md_bg_color=accent if i == self.current_tab_index else [0.3, 0.3, 0.3, 1],
                 text_color=[1, 1, 1, 1],
                 on_release=lambda x, idx=i: self._select_tab(idx)
             )
             content.add_widget(btn)
 
         dialog = MDDialog(
-            title=get_text('choose_chord'), type="custom", content_cls=content,
+            title=get_text('choose_tab', 'Выберите подбор'), type="custom", content_cls=content,
             buttons=[MDRaisedButton(text=get_text('close'), on_release=lambda x: dialog.dismiss())]
         )
         dialog.open()
         self.tabs_dialog = dialog
 
-    def _select_tab(self, index):
-        if hasattr(self, 'tabs_dialog'):
-            self.tabs_dialog.dismiss()
-        self.current_tab_index = index
-        self._load_current_tab()
-
     def _next_song_tab(self):
         if not self.tabs or len(self.tabs) <= 1:
-            notify.info(get_text('no_variants'))
+            self.show_top_nav_status(get_text('no_tabs_variants', 'Других подборов нет'), duration=0.75)
             return
         self.current_tab_index = (self.current_tab_index + 1) % len(self.tabs)
         self._load_current_tab()
-        notify.info(f"{get_text('variant')} {self.current_tab_index + 1} / {len(self.tabs)}")
+        self.show_top_nav_status(
+            f"{get_text('tab_selection', 'Подбор')} {self.current_tab_index + 1}",
+            duration=0.75,
+        )
 
     def _load_current_tab(self):
         if self.tabs and self.current_tab_index < len(self.tabs):
@@ -1769,7 +1763,6 @@ class BaseSongDetailScreen(BaseScreen):
                 self.content_label.markup = True
                 self._current_chord_index = 0
                 self._load_chords_batch()
-
                 if self.is_chords_mode or getattr(self, 'eye_active', False):
                     self._hide_chords_layer()
                     if self._song_chords:
@@ -1780,8 +1773,7 @@ class BaseSongDetailScreen(BaseScreen):
             else:
                 self.content_label.text = get_text('loading_error')
                 self.content_label.markup = False
-
-        self._update_content_height()
+                self._update_content_height()
         Clock.schedule_once(lambda dt: setattr(self.content_scroll, 'scroll_y', 1), 0.1)
 
     def set_song(self, song_id, artist="", title=""):
@@ -1797,7 +1789,6 @@ class BaseSongDetailScreen(BaseScreen):
         self.transposed_chords_cache = {}
         self.transposed_text_cache = {}
         self.original_cleaned_text = ""
-
         if self.is_chords_mode:
             self.close_chords_section()
         self.eye_active = False
@@ -1811,7 +1802,6 @@ class BaseSongDetailScreen(BaseScreen):
         self.griff_scale = 0.8
         self._batch_loaded = False
         self._batch_chords_data = {}
-
         if self._floating_panel:
             self._floating_panel.hide()
 
@@ -1834,12 +1824,10 @@ class BaseSongDetailScreen(BaseScreen):
                 self.content_label.text = text_to_show
                 self.content_label.markup = True
                 self._update_content_height()
-
             self.update_top_nav_title()
             self.hide_loading()
             if self._floating_panel:
                 self._floating_panel.update_theme_colors()
-
             self._load_chords_batch()
             saved_scroll = saved.get('scroll_y', 1.0)
             Clock.schedule_once(lambda dt: setattr(self.content_scroll, 'scroll_y', saved_scroll), 0.05)
@@ -1888,7 +1876,6 @@ class BaseSongDetailScreen(BaseScreen):
             'scroll_y': self.content_scroll.scroll_y if self.content_scroll else 1.0,
         })
 
-
     def on_song_loaded(self, data):
         self.song_artist = data.get('artist') or self.song_artist or get_text('unknown_artist')
         self.song_title = data.get('title') or self.song_title or get_text('untitled')
@@ -1909,7 +1896,6 @@ class BaseSongDetailScreen(BaseScreen):
         if not self.is_favorite:
             self.is_favorite = data.get('is_favorite', self.DEFAULT_IS_FAVORITE)
         self._on_favorite_status_changed()
-
         self.update_top_nav_title()
         self.hide_loading()
 
@@ -1917,7 +1903,6 @@ class BaseSongDetailScreen(BaseScreen):
             Clock.schedule_once(self._wait_for_ready_and_scroll, delay)
 
         self._load_chords_batch()
-
         if len(self.tabs) <= 1 and self.song_artist and self.song_title:
             self._fetch_other_variants()
         elif self._floating_panel:
@@ -1955,7 +1940,6 @@ class BaseSongDetailScreen(BaseScreen):
         new_tabs = tab_data.get('tabs', [])
         if not new_tabs and tab_data.get('content'):
             new_tabs = [{'id': tab_data.get('id'), 'content': tab_data.get('content', '')}]
-
         existing_texts = {clean_text(t.get('content', '')) for t in self.tabs}
         added = False
         for t in new_tabs:
@@ -1964,7 +1948,6 @@ class BaseSongDetailScreen(BaseScreen):
                 self.tabs.append(t)
                 existing_texts.add(cleaned)
                 added = True
-
         if added and self._floating_panel:
             self._floating_panel.update_theme_colors()
 
@@ -1987,7 +1970,6 @@ class BaseSongDetailScreen(BaseScreen):
             if app and hasattr(app, 'open_profile'):
                 app.open_profile()
             return
-
         if self.is_favorite:
             self._remove_from_favorites()
         else:
@@ -2003,24 +1985,12 @@ class BaseSongDetailScreen(BaseScreen):
                 fav_screen.load_favorites(force_refresh=True)
 
     def _show_top_nav_favorite_banner(self, added: bool):
-        app = MDApp.get_running_app()
-        if app and hasattr(app, 'top_nav') and hasattr(app.top_nav, 'show_status_banner'):
-            msg = (
-                get_text('favorite_added', 'Добавлено в избранное')
-                if added
-                else get_text('favorite_removed', 'Удалено из избранного')
-            )
-            app.top_nav.show_status_banner(
-                text=msg,
-                duration=1.2,
-                accent_color=None,
-                on_restore=self.update_top_nav_title,
-            )
-        else:
-            if added:
-                notify.success(get_text('favorite_added'))
-            else:
-                notify.info(get_text('favorite_removed', 'Удалено из избранного'))
+        msg = (
+            get_text('favorite_added', 'Добавлено в избранное')
+            if added
+            else get_text('favorite_removed', 'Удалено из избранного')
+        )
+        self.show_top_nav_status(msg, duration=0.75)
 
     def _add_to_favorites(self):
         def on_success(result):
@@ -2069,7 +2039,6 @@ class BaseSongDetailScreen(BaseScreen):
         app = MDApp.get_running_app()
         if not app or not hasattr(app, 'top_nav'):
             return
-
         theme_id = settings_manager.theme
         text_p = DetailColors.get_text_primary(theme_id)
         text_s = DetailColors.get_text_secondary(theme_id)
@@ -2092,7 +2061,6 @@ class BaseSongDetailScreen(BaseScreen):
         )
         container.add_widget(title)
         container.add_widget(artist)
-
         app.top_nav.set_custom_title_widget(container)
 
     def _configure_top_nav_on_enter(self, top_nav):
@@ -2111,14 +2079,11 @@ class BaseSongDetailScreen(BaseScreen):
     def on_enter(self):
         super().on_enter()
         self._floating_panel = get_shared_floating_panel(self)
-
         app = MDApp.get_running_app()
         if app and hasattr(app, 'top_nav'):
             self._configure_top_nav_on_enter(app.top_nav)
-
         if self.song_title:
             self.update_top_nav_title()
-
         self.update_theme_colors()
 
         def _init_panel(dt):
