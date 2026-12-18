@@ -43,8 +43,10 @@ def get_parser_palette(theme_id):
             "accent": [0.08, 0.58, 0.30, 1.0],
             "text_primary": [0.10, 0.16, 0.13, 1.0],
             "text_secondary": [0.36, 0.44, 0.40, 0.90],
-            "well_bg": [0.87, 0.90, 0.89, 1.0],
-            "well_line": [0.45, 0.55, 0.50, 0.55],
+            "well_outer": [0.72, 0.76, 0.78, 1.0],
+            "well_bg": [0.87, 0.90, 0.91, 1.0],
+            "well_shadow": [0.0, 0.0, 0.0, 0.12],
+            "well_line": [0.08, 0.58, 0.30, 0.45],
             "hint": [0.44, 0.50, 0.47, 0.88],
         }
     elif theme_id == "dark":
@@ -52,16 +54,20 @@ def get_parser_palette(theme_id):
             "accent": [1.0, 0.52, 0.04, 1.0],
             "text_primary": [0.96, 0.97, 0.98, 1.0],
             "text_secondary": [0.70, 0.74, 0.78, 0.88],
-            "well_bg": [0.06, 0.07, 0.09, 0.96],
-            "well_line": [0.32, 0.36, 0.40, 0.50],
+            "well_outer": [0.18, 0.20, 0.23, 1.0],
+            "well_bg": [0.045, 0.055, 0.07, 1.0],
+            "well_shadow": [0.0, 0.0, 0.0, 0.55],
+            "well_line": [1.0, 0.52, 0.04, 0.42],
             "hint": [0.56, 0.60, 0.64, 0.82],
         }
     return {
         "accent": [0.18, 0.92, 0.40, 1.0],
         "text_primary": [0.94, 0.99, 0.96, 1.0],
         "text_secondary": [0.68, 0.82, 0.74, 0.88],
-        "well_bg": [0.05, 0.08, 0.07, 0.96],
-        "well_line": [0.22, 0.46, 0.34, 0.55],
+        "well_outer": [0.16, 0.21, 0.19, 1.0],
+        "well_bg": [0.045, 0.070, 0.060, 1.0],
+        "well_shadow": [0.0, 0.0, 0.0, 0.55],
+        "well_line": [0.18, 0.92, 0.40, 0.42],
         "hint": [0.54, 0.68, 0.60, 0.82],
     }
 
@@ -113,7 +119,6 @@ class ParserTripleRackPanel(MDBoxLayout):
         dark_t, green_t, light_t, meta = self._textures
         tex = light_t if theme_id == "light" else (green_t if theme_id == "green" else dark_t)
 
-        # Синхронизируем боковой отступ контента с шириной стойки 54/960
         side_pad = self.width * (54.0 / 960.0) + dp(4)
         new_pad = [side_pad, dp(10), side_pad, dp(10)]
         if [round(v, 2) for v in self.padding] != [round(v, 2) for v in new_pad]:
@@ -197,24 +202,31 @@ class ParserRackPanel(MDBoxLayout):
 
 
 class StudioParserInput(MDBoxLayout):
-    """Утопленное поле ввода поддомена в стиле приложения."""
+    """Полностью векторное утопленное поле ввода поддомена без пустых зазоров в углах."""
 
     def __init__(self, hint_text="", text="", icon_name="web", **kwargs):
         super().__init__(**kwargs)
         self.orientation = "horizontal"
         self.size_hint = (1, None)
         self.height = dp(42)
-        self.padding = [dp(10), dp(4), dp(10), dp(4)]
+        self.padding = [dp(12), dp(2), dp(10), dp(2)]
         self.spacing = dp(8)
 
         with self.canvas.before:
-            self._bg_col = Color(0.05, 0.08, 0.07, 0.96)
-            self._bg_rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(10)], segments=48)
+            self._outer_col = Color(0.16, 0.21, 0.19, 1.0)
+            self._outer_rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(10)], segments=32)
+
+            self._bg_col = Color(0.045, 0.070, 0.060, 1.0)
+            self._bg_rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(8.5)], segments=32)
+
+            self._sh_col = Color(0.0, 0.0, 0.0, 0.55)
+            self._sh_rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(7)], segments=24)
+
         with self.canvas.after:
-            self._line_col = Color(0.25, 0.45, 0.34, 0.55)
+            self._line_col = Color(0.18, 0.92, 0.40, 0.45)
             self._line_rect = Line(
-                rounded_rectangle=(self.x, self.y, self.width, self.height, dp(10), 64),
-                width=dp(0.9),
+                rounded_rectangle=(self.x, self.y, self.width, self.height, dp(9.25), 32),
+                width=dp(0.95),
             )
         self.bind(pos=self._sync_canvas, size=self._sync_canvas)
 
@@ -239,6 +251,9 @@ class StudioParserInput(MDBoxLayout):
             background_normal="",
             background_active="",
             padding=[dp(2), dp(8), dp(2), dp(8)],
+            write_tab=False,
+            use_bubble=False,
+            use_handles=False,
         )
         self.text_input.bind(
             focus=self._on_focus,
@@ -261,26 +276,55 @@ class StudioParserInput(MDBoxLayout):
         self.text_input.padding = [dp(2), pad_y, dp(2), pad_y]
 
     def _sync_canvas(self, *args):
-        self._bg_rect.pos = self.pos
-        self._bg_rect.size = self.size
-        self._line_rect.rounded_rectangle = (self.x, self.y, self.width, self.height, dp(10), 64)
+        x, y, w, h = self.x, self.y, self.width, self.height
+        if w <= dp(6) or h <= dp(6):
+            return
+
+        r_out = dp(10)
+        pad = dp(1.5)
+        r_in = max(dp(4), r_out - pad)
+
+        self._outer_rect.pos = (x, y)
+        self._outer_rect.size = (w, h)
+        self._outer_rect.radius = [r_out]
+
+        self._bg_rect.pos = (x + pad, y + pad)
+        self._bg_rect.size = (w - pad * 2, h - pad * 2)
+        self._bg_rect.radius = [r_in]
+
+        sh_h = min(dp(4), (h - pad * 2) * 0.14)
+        self._sh_rect.pos = (x + pad + dp(1), y + h - pad - sh_h)
+        self._sh_rect.size = (max(dp(4), w - (pad + dp(1)) * 2), sh_h)
+        self._sh_rect.radius = [r_in, r_in, dp(2), dp(2)]
+
+        rim_off = pad * 0.5
+        self._line_rect.rounded_rectangle = (
+            x + rim_off,
+            y + rim_off,
+            w - rim_off * 2,
+            h - rim_off * 2,
+            r_out - rim_off,
+            32,
+        )
         self._center_text()
 
     def _on_focus(self, inst, focused):
         pal = get_parser_palette(settings_manager.theme)
         r, g, b, _ = pal["accent"]
         if focused:
-            self._line_col.rgba = (r, g, b, 0.90)
+            self._line_col.rgba = (r, g, b, 0.92)
             self._line_rect.width = dp(1.2)
             self.icon_w.text_color = pal["accent"]
         else:
             self._line_col.rgba = pal["well_line"]
-            self._line_rect.width = dp(0.9)
+            self._line_rect.width = dp(0.95)
             self.icon_w.text_color = pal["text_secondary"]
 
     def update_theme_colors(self):
         pal = get_parser_palette(settings_manager.theme)
+        self._outer_col.rgba = pal["well_outer"]
         self._bg_col.rgba = pal["well_bg"]
+        self._sh_col.rgba = pal["well_shadow"]
         self.text_input.foreground_color = pal["text_primary"]
         self.text_input.hint_text_color = pal["hint"]
         self.text_input.cursor_color = pal["accent"]
@@ -301,7 +345,6 @@ class _RangeLetterKey(ButtonBehavior, Widget):
         self.on_press_callback = on_press
         self.size_hint = (None, 1)
         self.width = max(dp(42), len(text) * dp(10.5) + dp(18))
-
         self.bind(
             pos=self.update_canvas,
             size=self.update_canvas,
@@ -333,11 +376,9 @@ class _RangeLetterKey(ButtonBehavior, Widget):
         self.canvas.clear()
         if self.width <= 4 or self.height <= 4:
             return
-
         is_light = settings_manager.theme == "light"
         c = list(self.accent_color)
         r, g, b = float(c[0]), float(c[1]), float(c[2])
-
         bx = round(self.x + dp(0.5))
         by = round(self.y + dp(1.0))
         bw = round(self.width - dp(1.0))
@@ -402,7 +443,6 @@ class ParserLetterRangeSelector(MDBoxLayout):
         self.start_idx = 0
         self.end_idx = 0
         self._awaiting_second = False
-
         self.orientation = "vertical"
         self.size_hint = (1, None)
         self.height = dp(74)
@@ -438,18 +478,17 @@ class ParserLetterRangeSelector(MDBoxLayout):
         )
         with self.strip.canvas.before:
             self._strip_bg = Color(0.05, 0.08, 0.07, 0.96)
-            self._strip_rect = RoundedRectangle(pos=self.strip.pos, size=self.strip.size, radius=[dp(10)], segments=48)
+            self._strip_rect = RoundedRectangle(pos=self.strip.pos, size=self.strip.size, radius=[dp(10)], segments=32)
         with self.strip.canvas.after:
             self._strip_line_col = Color(0.25, 0.45, 0.34, 0.55)
             self._strip_line = Line(
-                rounded_rectangle=(self.strip.x, self.strip.y, self.strip.width, self.strip.height, dp(10), 64),
-                width=dp(0.9),
+                rounded_rectangle=(self.strip.x, self.strip.y, self.strip.width, self.strip.height, dp(10), 32),
+                width=dp(0.95),
             )
         self.strip.bind(pos=self._sync_strip, size=self._sync_strip)
 
         self.left_arrow = AlfaArrowPad(direction="left", on_release=lambda: self.scroll_by(-1))
         self.right_arrow = AlfaArrowPad(direction="right", on_release=lambda: self.scroll_by(1))
-
         self.scroll = ScrollView(
             size_hint=(1, 1),
             do_scroll_x=True,
@@ -485,7 +524,7 @@ class ParserLetterRangeSelector(MDBoxLayout):
         self._strip_rect.pos = self.strip.pos
         self._strip_rect.size = self.strip.size
         self._strip_line.rounded_rectangle = (
-            self.strip.x, self.strip.y, self.strip.width, self.strip.height, dp(10), 64
+            self.strip.x, self.strip.y, self.strip.width, self.strip.height, dp(10), 32
         )
 
     def scroll_by(self, direction):
@@ -519,7 +558,6 @@ class ParserLetterRangeSelector(MDBoxLayout):
                 btn.state_mode = "inside"
             else:
                 btn.state_mode = "none"
-
         s_let = self.get_start_letter()
         e_let = self.get_end_letter()
         if self._awaiting_second:
@@ -548,7 +586,7 @@ class ParserLetterRangeSelector(MDBoxLayout):
 class StudioParserPad(ButtonBehavior, Widget):
     """Студийный триггер-пэд (MPC / Elektron стиль как в метрономе) для Play / Stop / Test / Reset парсера."""
 
-    role = StringProperty("start")  # 'start' | 'stop' | 'test' | 'reset'
+    role = StringProperty("start")
     is_pressed = BooleanProperty(False)
     accent_color = ListProperty([0.18, 0.88, 0.28, 1.0])
     label_text = StringProperty("")
@@ -567,7 +605,6 @@ class StudioParserPad(ButtonBehavior, Widget):
         self.role = role
         self._callback = on_release
         self.size_hint = (1, 1)
-
         if label_text:
             self.label_text = label_text
         elif role == "test":
@@ -582,16 +619,13 @@ class StudioParserPad(ButtonBehavior, Widget):
             StudioParserPad._well_dark = _load_b64(parser_assets.WELL_DARK_B64)
             StudioParserPad._up_dark = _load_b64(parser_assets.KEY_UP_DARK_B64)
             StudioParserPad._down_dark = _load_b64(parser_assets.KEY_DOWN_DARK_B64)
-
             StudioParserPad._well_light = _load_b64(parser_assets.WELL_LIGHT_B64)
             StudioParserPad._up_light = _load_b64(parser_assets.KEY_UP_LIGHT_B64)
             StudioParserPad._down_light = _load_b64(parser_assets.KEY_DOWN_LIGHT_B64)
-
             StudioParserPad._icon_textures = {
                 "start": _load_b64(parser_assets.PLAY_ICON_B64),
                 "stop": _load_b64(parser_assets.STOP_ICON_B64),
             }
-
             StudioParserPad._textures_loaded = True
 
         self.bind(
@@ -640,17 +674,14 @@ class StudioParserPad(ButtonBehavior, Widget):
         self.canvas.clear()
         if self.width <= 4 or self.height <= 4:
             return
-
         bw_src, bh_src = parser_assets.PAD_SIZE
         aspect = bw_src / bh_src
-
         btn_h = self.height * 0.96
         if self.width < btn_h * aspect * 0.9:
             btn_w = self.width * 0.98
         else:
             btn_w = min(self.width * 0.96, btn_h * aspect)
             btn_h = btn_w / aspect
-
         bx = round(self.center_x - btn_w * 0.5)
         by = round(self.center_y - btn_h * 0.5)
         btn_w = round(btn_w)
@@ -672,15 +703,11 @@ class StudioParserPad(ButtonBehavior, Widget):
         r, g, b = float(c[0]), float(c[1]), float(c[2])
 
         with self.canvas:
-            # 1. Гнездо пэда
             Color(1, 1, 1, 1 if active else 0.72)
             Rectangle(texture=well_tex, pos=(bx, by), size=(btn_w, btn_h))
-
-            # 2. Клавиша пэда
             Color(1, 1, 1, 1 if active else 0.55)
             Rectangle(texture=key_tex, pos=(bx, by), size=(btn_w, btn_h))
 
-            # 3. Неоновый контур-световод по периметру клавиши
             rx_n, ry_n, rw_n, rh_n = meta["rim_box_norm"]
             rim_x = bx + rx_n * btn_w
             rim_y = by + ry_n * btn_h
@@ -690,23 +717,22 @@ class StudioParserPad(ButtonBehavior, Widget):
 
             if pressed:
                 Color(r, g, b, 0.32)
-                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 48), width=dp(2.6))
+                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 32), width=dp(2.6))
                 Color(min(1.0, r + 0.18), min(1.0, g + 0.18), min(1.0, b + 0.18), 0.96)
-                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 48), width=dp(1.25))
+                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 32), width=dp(1.25))
             elif active:
                 Color(r, g, b, 0.55 if not is_light else 0.65)
-                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 48), width=dp(1.2))
+                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 32), width=dp(1.2))
             else:
                 Color(0.45, 0.48, 0.50, 0.16)
-                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 48), width=dp(1.0))
+                Line(rounded_rectangle=(rim_x, rim_y, rim_w, rim_h, rim_r, 32), width=dp(1.0))
 
-            # 4. Центральная гравировка иконки или текста (ТЕСТ / СБРОС)
             icx = bx + btn_w * 0.5
             icy = by + meta["center_y_norm"] * btn_h
+
             ico_tex = self._icon_textures.get(self.role)
             if ico_tex is not None:
                 ico_size = round(min(btn_w, btn_h) * 0.54)
-
                 if is_light:
                     Color(1, 1, 1, 0.70 if active else 0.30)
                 else:
@@ -716,7 +742,6 @@ class StudioParserPad(ButtonBehavior, Widget):
                     pos=(round(icx - ico_size * 0.5), round(icy - ico_size * 0.5 - dp(1.1))),
                     size=(ico_size, ico_size),
                 )
-
                 if active:
                     Color(r, g, b, 0.30 if pressed else 0.22)
                     glow_s = round(ico_size * 1.14)
@@ -738,7 +763,6 @@ class StudioParserPad(ButtonBehavior, Widget):
                     pos=(round(icx - ico_size * 0.5), round(icy - ico_size * 0.5)),
                     size=(ico_size, ico_size),
                 )
-
             elif self.label_text:
                 if active:
                     txt_col = (
@@ -750,7 +774,6 @@ class StudioParserPad(ButtonBehavior, Widget):
                     )
                 else:
                     txt_col = (0.32, 0.36, 0.34, 0.35) if is_light else (0.75, 0.78, 0.82, 0.28)
-
                 lbl = CoreLabel(text=self.label_text, font_size=sp(12.5), bold=True, color=txt_col)
                 lbl.refresh()
                 tex = lbl.texture
@@ -932,7 +955,6 @@ class StudioRecentSongCard(ButtonBehavior, ParserRackPanel):
         self.add_widget(smile_holder)
         self.add_widget(text_layout)
         self.add_widget(badge_holder)
-
         self.update_theme_colors()
 
     @staticmethod
@@ -958,32 +980,26 @@ class StudioRecentSongCard(ButtonBehavior, ParserRackPanel):
 
     def update_song(self, song_data):
         self.song_data = song_data or None
-
         if not song_data or not song_data.get("filename"):
             self.artist_label.text = "Нет загруженных песен"
             self.title_label.text = ""
             self.status_smile_img.texture = self._badge_textures["new"]
             return
-
         raw_name = song_data.get("filename", "").replace(".txt", "")
         clean_name = re.sub(r"\sподбор\d+\s$", "", raw_name, flags=re.IGNORECASE).strip()
-
         artist = song_data.get("artist", "").strip()
         title = song_data.get("title", "").strip()
-
         if not artist and not title:
             if " - " in clean_name:
                 artist, title = [p.strip() for p in clean_name.split(" - ", 1)]
             else:
                 artist, title = "", clean_name
-
         if artist:
             self.artist_label.text = artist
             self.title_label.text = title
         else:
             self.artist_label.text = title or clean_name
             self.title_label.text = ""
-
         status = song_data.get("status", "new")
         if status in self._badge_textures:
             self.status_smile_img.texture = self._badge_textures[status]
@@ -1008,13 +1024,12 @@ class TestSongResultCard(MDBoxLayout):
             padding=[dp(12), dp(10), dp(12), dp(10)],
             **kwargs,
         )
-
         with self.canvas.before:
             self._bg_col = Color(0.05, 0.08, 0.07, 0.96)
-            self._bg_rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(14)], segments=48)
+            self._bg_rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(14)], segments=32)
             self._bd_col = Color(0.18, 0.92, 0.40, 0.75)
             self._bd_line = Line(
-                rounded_rectangle=(self.x, self.y, self.width, self.height, dp(14), 64),
+                rounded_rectangle=(self.x, self.y, self.width, self.height, dp(14), 32),
                 width=dp(1.0),
             )
         self.bind(pos=self._sync_canvas, size=self._sync_canvas)
@@ -1039,7 +1054,7 @@ class TestSongResultCard(MDBoxLayout):
     def _sync_canvas(self, *args):
         self._bg_rect.pos = self.pos
         self._bg_rect.size = self.size
-        self._bd_line.rounded_rectangle = (self.x, self.y, self.width, self.height, dp(14), 64)
+        self._bd_line.rounded_rectangle = (self.x, self.y, self.width, self.height, dp(14), 32)
 
     def update_theme_colors(self):
         pal = get_parser_palette(settings_manager.theme)
@@ -1059,17 +1074,14 @@ class TestSongResultCard(MDBoxLayout):
         err_col = [0.95, 0.34, 0.36, 1.0]
         self._bg_col.rgba = pal["well_bg"]
         self._bd_col.rgba = err_col
-
         err_type = str(data.get("error_type", "error")).upper()
         page = data.get("page", "?")
         url = data.get("url", "—")
         details = data.get("error", "Неизвестная ошибка парсинга")
         text = f"Ошибка ({err_type}) • Стр. #{page}\nURL: {url}\n\n{details}"
-
         extra_content = data.get("content", "")
         if extra_content:
             text = f"{text}\n\n{extra_content}"
-
         self.body_label.text_color = (
             [0.98, 0.65, 0.65, 1.0] if settings_manager.theme != "light" else [0.68, 0.14, 0.16, 1.0]
         )
@@ -1092,7 +1104,6 @@ class ParserDoubleRackPanel(MDBoxLayout):
 
         self._rim_group = InstructionGroup()
         self.canvas.after.add(self._rim_group)
-
         self._screws_group = InstructionGroup()
         self.canvas.after.add(self._screws_group)
 

@@ -556,51 +556,28 @@ class SearchHardwareButton(ButtonBehavior, Widget):
         if self.width <= 4 or self.height <= 4:
             return
 
-        x, y, w, h = round(self.x), round(self.y), round(self.width), round(self.height)
         is_light = settings_manager.theme == "light"
-        pressed = self.is_pressed
         c = list(self.accent_color)
         r, g, b = float(c[0]), float(c[1]), float(c[2])
-        rad = min(dp(8), min(w, h) * 0.36)
+
+        kx, ky, kw, kh = _draw_crisp_hardware_key(
+            self.canvas,
+            self.x,
+            self.y,
+            self.width,
+            self.height,
+            radius=dp(8),
+            is_light=is_light,
+            pressed=self.is_pressed,
+            r=r,
+            g=g,
+            b=b,
+            lit_rim=True,
+        )
 
         with self.canvas:
-            Color(0.02, 0.03, 0.04, 0.96) if not is_light else Color(0.56, 0.60, 0.58, 0.92)
-            RoundedRectangle(pos=(x, y), size=(w, h), radius=[rad])
-
-            inset = dp(1.5)
-            kx = x + inset
-            ky = y + (dp(1.0) if pressed else inset)
-            kw = max(dp(4), w - inset * 2)
-            kh = max(dp(4), h - inset * 2)
-            kr = max(dp(3), rad - inset)
-
-            if is_light:
-                base_v = 0.78 if pressed else 0.88
-                Color(base_v, base_v + 0.01, base_v, 1.0)
-            else:
-                base_v = 0.16 if pressed else 0.22
-                Color(base_v, base_v + 0.015, base_v + 0.025, 1.0)
-            RoundedRectangle(pos=(kx, ky), size=(kw, kh), radius=[kr])
-
-            if not pressed:
-                Color(1.0, 1.0, 1.0, 0.28 if is_light else 0.09)
-                RoundedRectangle(
-                    pos=(kx + dp(1), ky + kh * 0.50),
-                    size=(kw - dp(2), kh * 0.46),
-                    radius=[kr, kr, dp(2), dp(2)],
-                )
-
-            if pressed:
-                Color(r, g, b, 0.34)
-                Line(rounded_rectangle=(kx, ky, kw, kh, kr, 48), width=dp(2.0))
-                Color(min(1.0, r + 0.2), min(1.0, g + 0.2), min(1.0, b + 0.2), 0.98)
-                Line(rounded_rectangle=(kx, ky, kw, kh, kr, 48), width=dp(1.1))
-            else:
-                Color(r, g, b, 0.36 if is_light else 0.30)
-                Line(rounded_rectangle=(kx, ky, kw, kh, kr, 48), width=dp(1.0))
-
             txt_col = (
-                (0.12, 0.22, 0.16, 0.96)
+                (0.06, 0.48, 0.24, 0.98)
                 if is_light
                 else (min(1.0, r + 0.28), min(1.0, g + 0.28), min(1.0, b + 0.28), 0.98)
             )
@@ -616,6 +593,7 @@ class SearchHardwareButton(ButtonBehavior, Widget):
                     pos=(round(tcx - tex.width * 0.5), round(tcy - tex.height * 0.5)),
                     size=tex.size,
                 )
+
 
 
 class StudioSearchBar(FloatLayout):
