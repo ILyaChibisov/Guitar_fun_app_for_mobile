@@ -2019,6 +2019,11 @@ class BaseSongDetailScreen(BaseScreen):
         app = MDApp.get_running_app()
         if not app or not hasattr(app, 'top_nav'):
             return
+
+        if not self.song_title:
+            app.top_nav.set_custom_title(get_text('loading', 'Загрузка...'))
+            return
+
         theme_id = settings_manager.theme
         text_p = DetailColors.get_text_primary(theme_id)
         text_s = DetailColors.get_text_secondary(theme_id)
@@ -2028,7 +2033,7 @@ class BaseSongDetailScreen(BaseScreen):
             spacing=dp(2), padding=[dp(8), dp(4), dp(8), dp(4)]
         )
         title = MDLabel(
-            text=self.song_title or get_text('artist_songs'),
+            text=self.song_title,
             font_size=sp(18), halign="center", valign="middle",
             theme_text_color="Custom", text_color=text_p,
             bold=True, shorten=True, shorten_from="right"
