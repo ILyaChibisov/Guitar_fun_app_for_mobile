@@ -25,7 +25,7 @@ from state.settings_state import settings_state as settings_manager
 
 try:
     from data.admin_promo import admin_promo_assets
-    if getattr(admin_promo_assets, "ASSETS_VERSION", "") != "v2_rack":
+    if getattr(admin_promo_assets, "ASSETS_VERSION", "") != "v3_rack":
         raise ImportError("Outdated admin_promo_assets")
 except ImportError:
     from admin_promo_utils.admin_promo_generator import save_admin_promo_assets
@@ -40,8 +40,9 @@ def get_admin_promo_palette(theme_id):
             "text_primary": [0.10, 0.16, 0.13, 1.0],
             "text_secondary": [0.34, 0.42, 0.38, 0.92],
             "hint": [0.42, 0.48, 0.45, 0.90],
-            "well_bg": [0.87, 0.90, 0.89, 1.0],
-            "well_line": [0.08, 0.58, 0.30, 0.38],
+            "well_outer": [0.72, 0.76, 0.78, 1.0],
+            "well_bg": [0.87, 0.90, 0.91, 1.0],
+            "well_shadow": [0.0, 0.0, 0.0, 0.12],
             "status_active": [0.08, 0.62, 0.32, 1.0],
             "status_expired": [0.46, 0.50, 0.48, 1.0],
             "status_exhausted": [0.86, 0.46, 0.08, 1.0],
@@ -54,8 +55,9 @@ def get_admin_promo_palette(theme_id):
             "text_primary": [0.96, 0.97, 0.98, 1.0],
             "text_secondary": [0.70, 0.74, 0.78, 0.88],
             "hint": [0.54, 0.58, 0.63, 0.85],
-            "well_bg": [0.06, 0.07, 0.09, 0.96],
-            "well_line": [1.0, 0.52, 0.04, 0.32],
+            "well_outer": [0.18, 0.20, 0.23, 1.0],
+            "well_bg": [0.045, 0.055, 0.07, 1.0],
+            "well_shadow": [0.0, 0.0, 0.0, 0.55],
             "status_active": [0.22, 0.86, 0.44, 1.0],
             "status_expired": [0.56, 0.60, 0.64, 1.0],
             "status_exhausted": [1.0, 0.56, 0.12, 1.0],
@@ -67,8 +69,9 @@ def get_admin_promo_palette(theme_id):
         "text_primary": [0.94, 0.99, 0.96, 1.0],
         "text_secondary": [0.68, 0.82, 0.74, 0.88],
         "hint": [0.50, 0.66, 0.58, 0.85],
-        "well_bg": [0.05, 0.08, 0.07, 0.96],
-        "well_line": [0.18, 0.95, 0.38, 0.32],
+        "well_outer": [0.16, 0.21, 0.19, 1.0],
+        "well_bg": [0.045, 0.070, 0.060, 1.0],
+        "well_shadow": [0.0, 0.0, 0.0, 0.55],
         "status_active": [0.18, 0.95, 0.38, 1.0],
         "status_expired": [0.54, 0.62, 0.58, 1.0],
         "status_exhausted": [1.0, 0.60, 0.14, 1.0],
@@ -78,11 +81,7 @@ def get_admin_promo_palette(theme_id):
 
 
 class _PromoInputWell(MDBoxLayout):
-    """Утопленный рэковый слот ввода внутри панели создания промокода."""
-
-    _in_dark_tex = None
-    _in_green_tex = None
-    _in_light_tex = None
+    """Полностью векторный утопленный рэковый слот ввода без пустых зазоров в углах."""
 
     def __init__(self, icon_name, hint_text="", input_filter=None, on_validate=None, **kwargs):
         super().__init__(**kwargs)
@@ -92,26 +91,21 @@ class _PromoInputWell(MDBoxLayout):
         self.padding = [dp(12), dp(2), dp(10), dp(2)]
         self.spacing = dp(8)
 
-        if _PromoInputWell._in_dark_tex is None:
-            _PromoInputWell._in_dark_tex = CoreImage(
-                io.BytesIO(base64.b64decode(admin_promo_assets.INPUT_DARK_B64)), ext="png", mipmap=True
-            ).texture
-            _PromoInputWell._in_green_tex = CoreImage(
-                io.BytesIO(base64.b64decode(admin_promo_assets.INPUT_GREEN_B64)), ext="png", mipmap=True
-            ).texture
-            _PromoInputWell._in_light_tex = CoreImage(
-                io.BytesIO(base64.b64decode(admin_promo_assets.INPUT_LIGHT_B64)), ext="png", mipmap=True
-            ).texture
-
         with self.canvas.before:
-            Color(1, 1, 1, 1)
-            self._well_rect = Rectangle(texture=self._in_dark_tex, pos=self.pos, size=self.size)
+            self._outer_col = Color(0.16, 0.21, 0.19, 1.0)
+            self._outer_rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(9.5)], segments=32)
+
+            self._bg_col = Color(0.045, 0.070, 0.060, 1.0)
+            self._bg_rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(8)], segments=32)
+
+            self._sh_col = Color(0.0, 0.0, 0.0, 0.55)
+            self._sh_rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(7)], segments=24)
 
         with self.canvas.after:
-            self._line_col = Color(0.18, 0.95, 0.38, 0.42)
+            self._line_col = Color(0.18, 0.95, 0.38, 0.45)
             self._line = Line(
-                rounded_rectangle=(self.x + dp(1.5), self.y + dp(1.5), self.width - dp(3), self.height - dp(3), dp(8), 24),
-                width=dp(0.85),
+                rounded_rectangle=(self.x, self.y, self.width, self.height, dp(8.75), 32),
+                width=dp(0.9),
             )
         self.bind(pos=self._sync_bg, size=self._sync_bg)
 
@@ -159,16 +153,35 @@ class _PromoInputWell(MDBoxLayout):
         self.text_input.padding = [0, v_pad, 0, v_pad]
 
     def _sync_bg(self, *args):
-        self._well_rect.pos = self.pos
-        self._well_rect.size = self.size
-        inset = dp(1.5)
+        x, y, w, h = self.x, self.y, self.width, self.height
+        if w <= dp(6) or h <= dp(6):
+            return
+
+        r_out = dp(9.5)
+        pad = dp(1.5)
+        r_in = max(dp(4), r_out - pad)
+
+        self._outer_rect.pos = (x, y)
+        self._outer_rect.size = (w, h)
+        self._outer_rect.radius = [r_out]
+
+        self._bg_rect.pos = (x + pad, y + pad)
+        self._bg_rect.size = (w - pad * 2, h - pad * 2)
+        self._bg_rect.radius = [r_in]
+
+        sh_h = min(dp(4), (h - pad * 2) * 0.14)
+        self._sh_rect.pos = (x + pad + dp(1), y + h - pad - sh_h)
+        self._sh_rect.size = (max(dp(4), w - (pad + dp(1)) * 2), sh_h)
+        self._sh_rect.radius = [r_in, r_in, dp(2), dp(2)]
+
+        rim_off = pad * 0.5
         self._line.rounded_rectangle = (
-            self.x + inset,
-            self.y + inset,
-            max(dp(4), self.width - inset * 2),
-            max(dp(4), self.height - inset * 2),
-            dp(8),
-            24,
+            x + rim_off,
+            y + rim_off,
+            w - rim_off * 2,
+            h - rim_off * 2,
+            r_out - rim_off,
+            32,
         )
         self._center_input_padding()
 
@@ -176,12 +189,12 @@ class _PromoInputWell(MDBoxLayout):
         pal = get_admin_promo_palette(settings_manager.theme)
         r, g, b, _ = pal["accent"]
         if focused:
-            self._line_col.rgba = (r, g, b, 0.88)
+            self._line_col.rgba = (r, g, b, 0.92)
             self._line.width = dp(1.15)
             self.icon_w.text_color = pal["accent"]
         else:
-            self._line_col.rgba = (r, g, b, 0.42)
-            self._line.width = dp(0.85)
+            self._line_col.rgba = (r, g, b, 0.45)
+            self._line.width = dp(0.9)
             self.icon_w.text_color = pal["text_secondary"]
 
     @property
@@ -193,15 +206,10 @@ class _PromoInputWell(MDBoxLayout):
         self.text_input.text = val
 
     def update_theme_colors(self):
-        theme_id = settings_manager.theme
-        pal = get_admin_promo_palette(theme_id)
-        if theme_id == "light":
-            self._well_rect.texture = self._in_light_tex
-        elif theme_id == "green":
-            self._well_rect.texture = self._in_green_tex
-        else:
-            self._well_rect.texture = self._in_dark_tex
-
+        pal = get_admin_promo_palette(settings_manager.theme)
+        self._outer_col.rgba = pal["well_outer"]
+        self._bg_col.rgba = pal["well_bg"]
+        self._sh_col.rgba = pal["well_shadow"]
         self.text_input.foreground_color = pal["text_primary"]
         self.text_input.hint_text_color = pal["hint"]
         self.text_input.cursor_color = pal["accent"]
@@ -274,7 +282,6 @@ class _PromoHardwareButton(ButtonBehavior, Widget):
             b=b,
             lit_rim=not self.disabled,
         )
-
         alpha = 0.45 if self.disabled else 1.0
         txt_col = (
             (0.06, 0.48, 0.24, alpha)
@@ -306,7 +313,6 @@ class StudioAdminPromoRefreshKey(ButtonBehavior, Widget):
         self.size_hint = (None, None)
         self.size = (dp(32), dp(32))
         self.pos_hint = {"center_y": 0.5}
-
         self._icon = MDIcon(
             icon="refresh",
             font_size=sp(18),
@@ -316,7 +322,6 @@ class StudioAdminPromoRefreshKey(ButtonBehavior, Widget):
             theme_text_color="Custom",
         )
         self.add_widget(self._icon)
-
         self.bind(
             pos=self._redraw,
             size=self._redraw,
@@ -401,7 +406,6 @@ class StudioAdminPromoHeaderRack(FloatLayout):
 
         self._rim_group = InstructionGroup()
         self.canvas.after.add(self._rim_group)
-
         self._screws_group = InstructionGroup()
         self.canvas.after.add(self._screws_group)
 
@@ -411,7 +415,6 @@ class StudioAdminPromoHeaderRack(FloatLayout):
             padding=[dp(10), dp(2), dp(6), dp(2)],
             spacing=dp(8),
         )
-
         self.icon_w = MDIcon(
             icon="ticket-percent-outline",
             font_size=sp(18),
@@ -491,7 +494,6 @@ class StudioAdminPromoCreateRack(MDBoxLayout):
         super().__init__(**kwargs)
         self._on_create_cb = on_create
         self._status_event = None
-
         self.orientation = "vertical"
         self.size_hint = (1, None)
         self.adaptive_height = True
@@ -515,7 +517,6 @@ class StudioAdminPromoCreateRack(MDBoxLayout):
 
         self._rim_group = InstructionGroup()
         self.canvas.after.add(self._rim_group)
-
         self._screws_group = InstructionGroup()
         self.canvas.after.add(self._screws_group)
 
@@ -526,7 +527,6 @@ class StudioAdminPromoCreateRack(MDBoxLayout):
             spacing=dp(6),
         )
         title_row.add_widget(Widget(size_hint_x=1))
-
         self.title_icon = MDIcon(
             icon="plus-circle-outline",
             font_size=sp(18),
@@ -573,7 +573,6 @@ class StudioAdminPromoCreateRack(MDBoxLayout):
             input_filter="int",
             on_validate=lambda inst: self._handle_submit(),
         )
-
         self.add_widget(self.code_well)
         self.add_widget(self.days_well)
         self.add_widget(self.max_uses_well)
@@ -590,7 +589,6 @@ class StudioAdminPromoCreateRack(MDBoxLayout):
             height=dp(18),
             theme_text_color="Custom",
         )
-
         self.create_btn = _PromoHardwareButton(
             text="Создать промокод",
             on_release=self._handle_submit,
@@ -659,7 +657,6 @@ class StudioAdminPromoCreateRack(MDBoxLayout):
         except ValueError:
             self.show_status("Введите числа во все поля", is_error=True)
             return
-
         if not re.fullmatch(r"[A-Z0-9_-]{3,50}", code):
             self.show_status("Код: 3–50 символов (A-Z, 0-9, _, -)", is_error=True)
             return
@@ -672,7 +669,6 @@ class StudioAdminPromoCreateRack(MDBoxLayout):
         if not (1 <= vdays <= 3650):
             self.show_status("Срок действия: от 1 до 3650 дней", is_error=True)
             return
-
         if self._on_create_cb:
             self._on_create_cb(self, code, days, maxu, vdays)
 
@@ -699,7 +695,6 @@ class StudioAdminPromoCard(FloatLayout):
 
     CARD_HEIGHT = dp(92)
     LONG_PRESS_TIME = 0.55
-
     press_glow = NumericProperty(0.0)
     card_scale = NumericProperty(1.0)
     accent_color = ListProperty([0.18, 0.95, 0.38, 1.0])
@@ -714,7 +709,6 @@ class StudioAdminPromoCard(FloatLayout):
         self.on_delete_callback = on_delete
         self._long_press_event = None
         self._touch_down_pos = None
-
         self.size_hint = (1, None)
         self.height = self.CARD_HEIGHT
 
@@ -731,7 +725,6 @@ class StudioAdminPromoCard(FloatLayout):
 
         self._rim_group = InstructionGroup()
         self.canvas.after.add(self._rim_group)
-
         self._screws_group = InstructionGroup()
         self.canvas.after.add(self._screws_group)
 
@@ -742,14 +735,12 @@ class StudioAdminPromoCard(FloatLayout):
             padding=[dp(26), dp(10), dp(26), dp(10)],
             spacing=dp(3),
         )
-
         top_row = MDBoxLayout(
             orientation="horizontal",
             size_hint_y=None,
             height=dp(26),
             spacing=dp(8),
         )
-
         self.code_label = MDLabel(
             text=promo.get("code", "—"),
             font_size=sp(15.5),
@@ -760,7 +751,6 @@ class StudioAdminPromoCard(FloatLayout):
             shorten=True,
             shorten_from="right",
         )
-
         self.badge_box = MDBoxLayout(
             size_hint=(None, None),
             size=(dp(82), dp(21)),
@@ -786,7 +776,6 @@ class StudioAdminPromoCard(FloatLayout):
                 width=dp(0.95),
             )
         self.badge_box.bind(pos=self._sync_badge, size=self._sync_badge)
-
         self.badge_label = MDLabel(
             text="",
             font_size=sp(10.5),
@@ -796,9 +785,7 @@ class StudioAdminPromoCard(FloatLayout):
             theme_text_color="Custom",
         )
         self.badge_box.add_widget(self.badge_label)
-
         self.del_btn = _PromoDeleteIconBtn(on_release=self._trigger_delete)
-
         top_row.add_widget(self.code_label)
         top_row.add_widget(self.badge_box)
         top_row.add_widget(self.del_btn)
@@ -878,7 +865,6 @@ class StudioAdminPromoCard(FloatLayout):
         promo = self.promo
         expired = promo.get("expired", False)
         exhausted = promo.get("exhausted", False)
-
         if "expired" not in promo:
             vu = promo.get("valid_until")
             if vu:
@@ -887,10 +873,8 @@ class StudioAdminPromoCard(FloatLayout):
                     expired = dt.replace(tzinfo=None) < datetime.utcnow()
                 except Exception:
                     pass
-
         if "exhausted" not in promo:
             exhausted = int(promo.get("used_count", 0) or 0) >= int(promo.get("max_uses", 0) or 0)
-
         if exhausted:
             return "Исчерпан", pal["status_exhausted"]
         if expired:
@@ -904,13 +888,11 @@ class StudioAdminPromoCard(FloatLayout):
         self.days_label.text_color = pal["accent"]
         self.uses_label.text_color = pal["text_secondary"]
         self.date_label.text_color = pal["text_secondary"]
-
         status_text, status_col = self._compute_status()
         self.badge_label.text = status_text
         self.badge_label.text_color = status_col
         self._badge_bg.rgba = status_col[:3] + [0.16]
         self._badge_line_col.rgba = status_col[:3] + [0.65]
-
         self.del_btn.update_theme_colors()
         self._redraw_frame()
 
@@ -918,7 +900,6 @@ class StudioAdminPromoCard(FloatLayout):
         self.canvas.before.clear()
         if self.width <= 4 or self.height <= 4:
             return
-
         theme_id = settings_manager.theme
         if theme_id == "light":
             panel_tex = self._panel_light_tex
@@ -947,14 +928,12 @@ class StudioAdminPromoCard(FloatLayout):
 
         r, g, b, _ = self.accent_color
         pg = float(self.press_glow)
-
         with self.canvas.before:
             Color(1, 1, 1, 1)
             Rectangle(texture=panel_tex, pos=(x, y), size=(w, h))
             if pg > 0.01:
                 Color(r, g, b, 0.14 * pg)
                 Rectangle(pos=(rim_x, rim_y), size=(rim_w, rim_h))
-
         draw_chords_bay_rim(self._rim_group, rim_x, rim_y, rim_w, rim_h, theme_id, radius_dp=9)
         draw_chords_screws(self._screws_group, x, y, w, h, theme_id)
 
@@ -1006,7 +985,6 @@ class StudioAdminPromoListSection(MDBoxLayout):
         self.on_delete_callback = on_delete
         self._promos = []
         self._page = 0
-
         self.orientation = "vertical"
         self.size_hint = (1, None)
         self.adaptive_height = True
@@ -1039,11 +1017,11 @@ class StudioAdminPromoListSection(MDBoxLayout):
         )
         self.next_btn = AlfaArrowPad(direction="right", on_release=lambda: self._step(1))
         self.next_btn.width = dp(38)
-
         self.nav_row.add_widget(self.prev_btn)
         self.nav_row.add_widget(self.page_lbl)
         self.nav_row.add_widget(self.next_btn)
         self.add_widget(self.nav_row)
+
         self.update_theme_colors()
 
     def set_placeholder(self, text):
@@ -1093,7 +1071,6 @@ class StudioAdminPromoListSection(MDBoxLayout):
         card = StudioAdminPromoCard(promo=promo, on_delete=self.on_delete_callback)
         self.card_holder.add_widget(card)
         self.page_lbl.text = f"{self._page + 1} / {total}"
-
         if total > 1:
             self.nav_row.opacity = 1
             self.nav_row.disabled = False
@@ -1126,7 +1103,6 @@ class _PromoDeleteIconBtn(ButtonBehavior, Widget):
         self.size_hint = (None, None)
         self.size = (dp(28), dp(25))
         self.pos_hint = {"center_y": 0.5}
-
         self._icon = MDIcon(
             icon="trash-can-outline",
             font_size=sp(16),
@@ -1136,7 +1112,6 @@ class _PromoDeleteIconBtn(ButtonBehavior, Widget):
             theme_text_color="Custom",
         )
         self.add_widget(self._icon)
-
         self.bind(pos=self._redraw, size=self._redraw, is_pressed=self._redraw)
         self.update_theme_colors()
 

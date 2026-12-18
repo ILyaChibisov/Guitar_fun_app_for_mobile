@@ -228,119 +228,63 @@ def _draw_variable_stroke(draw, pts, widths, fill):
 
 
 def generate_books_stack_icon_png():
-    """Генерирует 4x SSAA металлическую иконку скрипичного ключа (как на скриншоте 1)."""
+    """Генерирует 4x SSAA металлическую иконку статьи (лист с загнутым уголком и строками)."""
     OUT = 192
     SS = 4
     S = OUT * SS  # 768x768
-    W = (255, 255, 255, 255)
 
-    canvas = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    d = ImageDraw.Draw(canvas)
+    # Маска формы иконки (белое — металл, чёрное — вырезы)
+    mask_hi = Image.new("L", (S, S), 0)
+    d = ImageDraw.Draw(mask_hi)
 
-    # 1. Внутренний завиток (спираль вокруг ноты соль)
-    spiral_pts = []
-    spiral_widths = []
-    steps_sp = 130
-    for i in range(steps_sp + 1):
-        t = i / steps_sp
-        # От кончика внутри спирали (внизу слева от центра) против часовой через верх вправо-вниз
-        theta = math.radians(118 - 295 * t)
-        rx = 66 + 68 * (t ** 0.92)
-        ry = 62 + 64 * (t ** 0.92)
-        cx = 408 + 8 * t
-        cy = 486 - 6 * t
-        x = cx + rx * math.cos(theta)
-        y = cy - ry * math.sin(theta)
-        spiral_pts.append((x, y))
-        w = 15 + 31 * math.sin(min(math.pi * 0.85, t * math.pi * 0.95))
-        spiral_widths.append(w)
-    _draw_variable_stroke(d, spiral_pts, spiral_widths, W)
+    # Координаты листа (плотный квадратно-вертикальный силуэт ~68%x80%)
+    x1, y1 = 152, 84
+    x2, y2 = 616, 684
+    r = 44
+    fold = 148  # размер загнутого правого верхнего угла
 
-    # 2. Внешняя дуга от низа спирали влево вверх к талии ключа
-    arc_left = _cubic_bezier(
-        (518, 540),
-        (435, 622),
-        (252, 608),
-        (246, 462),
-        steps=90,
-    ) + _cubic_bezier(
-        (246, 462),
-        (242, 355),
-        (338, 290),
-        (416, 224),
-        steps=80,
-    )
-    arc_w = []
-    for i in range(len(arc_left)):
-        t = i / max(1, len(arc_left) - 1)
-        # Утолщение на левой дуге и плавное сужение к талии
-        w = 34 + 20 * math.sin(t * math.pi)
-        arc_w.append(w)
-    _draw_variable_stroke(d, arc_left, arc_w, W)
+    # 1. Основное тело страницы
+    d.rounded_rectangle([x1, y1, x2, y2], radius=r, fill=255)
 
-    # 3. Верхняя каплевидная петля (спуск слева + правая дуга)
-    top_right = _cubic_bezier(
-        (366, 206),
-        (348, 128),
-        (378, 56),
-        (424, 42),
-        steps=70,
-    ) + _cubic_bezier(
-        (424, 42),
-        (466, 62),
-        (472, 152),
-        (416, 224),
-        steps=70,
-    )
-    top_w = []
-    for i in range(len(top_right)):
-        t = i / max(1, len(top_right) - 1)
-        # Тоньше слева, мощная каллиграфическая дуга справа
-        if t < 0.48:
-            w = 22 + 12 * (t / 0.48)
-        else:
-            p = (t - 0.48) / 0.52
-            w = 34 + 18 * math.sin(p * math.pi)
-        top_w.append(w)
-    _draw_variable_stroke(d, top_right, top_w, W)
+    # 2. Срезаем правый верхний угол под загиб
+    cut_poly = [
+        (x2 - fold, y1 - 8),
+        (x2 + 8, y1 - 8),
+        (x2 + 8, y1 + fold),
+    ]
+    d.polygon(cut_poly, fill=0)
 
-    # 4. Центральный длинный стержень от верхней петли вниз к нижнему крючку
-    stem = _cubic_bezier(
-        (366, 206),
-        (386, 330),
-        (422, 488),
-        (444, 628),
-        steps=100,
-    )
-    stem_w = [24 + 3 * (i / len(stem)) for i in range(len(stem))]
-    _draw_variable_stroke(d, stem, stem_w, W)
+    # 3. Рисуем сам загнутый уголок с небольшим зазором (20px) от основного листа
+    gap = 20
+    fold_poly = [
+        (x2 - fold + gap, y1 + gap * 0.4),
+        (x2 - fold + gap, y1 + fold - gap),
+        (x2 - gap * 0.4, y1 + fold - gap),
+    ]
+    d.polygon(fold_poly, fill=255)
 
-    # 5. Нижний крючок и круглая капля-завиток
-    hook = _cubic_bezier(
-        (444, 628),
-        (456, 694),
-        (410, 732),
-        (356, 728),
-        steps=65,
-    ) + _cubic_bezier(
-        (356, 728),
-        (312, 724),
-        (294, 692),
-        (312, 662),
-        steps=45,
-    )
-    hook_w = [27 + 6 * (i / len(hook)) for i in range(len(hook))]
-    _draw_variable_stroke(d, hook, hook_w, W)
+    # 4. Прорезаем 4 аккуратные строки текста внутри листа (чтобы сквозь них был виден фон карточки)
+    line_x1 = x1 + 78
+    line_h = 34
+    line_r = 17
+    lines = [
+        (y1 + 215, x2 - 140),  # верхняя строка короче из-за уголка
+        (y1 + 305, x2 - 78),   # полная строка
+        (y1 + 395, x2 - 78),   # полная строка
+        (y1 + 485, x2 - 175),  # нижняя короткая строка
+    ]
+    for ly, lx2 in lines:
+        d.rounded_rectangle([line_x1, ly, lx2, ly + line_h], radius=line_r, fill=0)
 
-    # Круглая точка на конце нижнего завитка
-    dot_cx, dot_cy, dot_r = 328, 668, 34
-    d.ellipse([dot_cx - dot_r, dot_cy - dot_r, dot_cx + dot_r, dot_cy + dot_r], fill=W)
-
-    mask_hi = canvas.split()[3]
     metal_dark = _stylize_metallic_sprite(mask_hi, light_theme=False).resize((OUT, OUT), Image.Resampling.LANCZOS)
     metal_light = _stylize_metallic_sprite(mask_hi, light_theme=True).resize((OUT, OUT), Image.Resampling.LANCZOS)
-    glow_mask = canvas.resize((OUT, OUT), Image.LANCZOS)
+
+    glow_mask = Image.new("RGBA", (S, S), (255, 255, 255, 0))
+    glow_mask.putalpha(mask_hi)
+    glow_mask = glow_mask.resize((OUT, OUT), Image.Resampling.LANCZOS)
+
     return metal_dark, metal_light, glow_mask
+
 
 
 def save_dictionary_card_assets():
