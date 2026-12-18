@@ -319,9 +319,19 @@ class StudioHomeGridCard(ButtonBehavior, FloatLayout):
             Rectangle(texture=frame_tex, pos=(x, y), size=(w, h))
 
         with self.canvas.after:
+            if theme_id == "light":
+                rim_col = (0.08, 0.58, 0.30, 0.45)
+            elif theme_id == "dark":
+                rim_col = (1.0, 0.52, 0.05, 0.42)
+            else:
+                rim_col = (0.18, 0.92, 0.40, 0.48)
+            Color(*rim_col)
+            Line(rounded_rectangle=(bay_x, bay_y, bay_w, bay_h, bay_r, 64), width=dp(0.85))
+
             if pg > 0.01:
                 Color(gr, gg, gb, 0.36 * pg)
                 Line(rounded_rectangle=(bay_x, bay_y, bay_w, bay_h, bay_r, 64), width=dp(2.6))
                 Color(min(1.0, gr + 0.2), min(1.0, gg + 0.2), min(1.0, gb + 0.2), 0.96 * pg)
                 Line(rounded_rectangle=(bay_x, bay_y, bay_w, bay_h, bay_r, 64), width=dp(1.3))
+
             _draw_home_screws(self.canvas.after, x, y, w, h, theme_id)

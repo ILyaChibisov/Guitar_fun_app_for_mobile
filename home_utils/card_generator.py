@@ -28,7 +28,7 @@ def generate_home_rack_frame_png(theme_mode="dark", ss=4):
     Генерирует HD-текстуру студийной рэковой рамки со сглаживанием 4x SSAA (без вшитых винтов):
     - theme_mode='dark': тёмный графитовый металл
     - theme_mode='light': светлый матовый алюминий
-    - theme_mode='green': благородный тёмно-стальной шлифованный металлик
+    - theme_mode='green': тёмно-графитовый металлик в тон панелям ChordsScreen
     """
     W0, H0 = 360, 440
     W, H = W0 * ss, H0 * ss
@@ -52,19 +52,17 @@ def generate_home_rack_frame_png(theme_mode="dark", ss=4):
             v = int(230 - 34 * t)
             col = (v, v + 2, v + 4, 255)
         elif is_green:
+            # Тёмный студийный графит 1-в-1 как в ChordsScreen
             if t < 0.08:
                 p = t / 0.08
-                v = int(134 - 22 * p)
-            elif t < 0.52:
-                p = (t - 0.08) / 0.44
-                v = int(112 - 28 * p)
+                v = int(82 - 26 * p)
             elif t < 0.92:
-                p = (t - 0.52) / 0.40
-                v = int(84 - 22 * p)
+                p = (t - 0.08) / 0.84
+                v = int(56 - 24 * p)
             else:
                 p = (t - 0.92) / 0.08
-                v = int(62 + 12 * p)
-            col = (v, v + 4, v + 8, 255)
+                v = int(32 - 10 * p)
+            col = (v, v + 4, v + 3, 255)
         else:
             if t < 0.08:
                 p = t / 0.08
@@ -90,13 +88,13 @@ def generate_home_rack_frame_png(theme_mode="dark", ss=4):
     bv_draw.rounded_rectangle(
         [x1, y1, x2, y2],
         radius=radius,
-        outline=(255, 255, 255, 215 if is_light else (140 if is_green else 90)),
+        outline=(255, 255, 255, 215 if is_light else (95 if is_green else 90)),
         width=max(2, int(2 * k)),
     )
     bv_draw.rounded_rectangle(
         [x1 + 2 * k, y1 + 2 * k, x2 - 2 * k, y2 - 2 * k],
         radius=radius - 2 * k,
-        outline=(0, 0, 0, 60 if is_light else (145 if is_green else 175)),
+        outline=(0, 0, 0, 60 if is_light else 175),
         width=max(2, int(2 * k)),
     )
     canvas = Image.alpha_composite(canvas, bevel)
@@ -114,13 +112,13 @@ def generate_home_rack_frame_png(theme_mode="dark", ss=4):
     draw.rounded_rectangle(
         [bay_x1 - 3 * k, bay_y1 - 2 * k, bay_x2 + 3 * k, bay_y2 + 3 * k],
         radius=bay_r + 3 * k,
-        outline=(255, 255, 255, 195 if is_light else (95 if is_green else 52)),
+        outline=(255, 255, 255, 195 if is_light else (58 if is_green else 52)),
         width=max(2, int(2 * k)),
     )
     draw.rounded_rectangle(
         [bay_x1 - 2 * k, bay_y1 - 2 * k, bay_x2 + 2 * k, bay_y2 + 2 * k],
         radius=bay_r + 2 * k,
-        outline=(115, 122, 128, 220) if is_light else ((18, 22, 26, 240) if is_green else (8, 10, 13, 245)),
+        outline=(115, 122, 128, 220) if is_light else ((8, 11, 10, 245) if is_green else (8, 10, 13, 245)),
         width=max(3, int(2.6 * k)),
     )
 
@@ -130,7 +128,7 @@ def generate_home_rack_frame_png(theme_mode="dark", ss=4):
     a_ch = ImageChops.multiply(a_ch, cut_mask)
     canvas = Image.merge("RGBA", (r_ch, g_ch, b_ch, a_ch))
 
-    inner_sh = Image.new("RGBA", (W, H), (0, 0, 0, 105 if is_light else (155 if is_green else 185)))
+    inner_sh = Image.new("RGBA", (W, H), (0, 0, 0, 105 if is_light else 185))
     ImageDraw.Draw(inner_sh).rounded_rectangle(
         [bay_x1 + 4 * k, bay_y1 + 7 * k, bay_x2 - 3 * k, bay_y2 - 2 * k],
         radius=bay_r,
@@ -188,3 +186,4 @@ def save_home_assets():
 
 if __name__ == "__main__":
     save_home_assets()
+
