@@ -107,10 +107,10 @@ class AdminPaywallScreen(BaseScreen):
         root_box = MDBoxLayout(
             orientation="vertical",
             size_hint=(1, 1),
-            padding=[side_pad, top_offset + dp(10), side_pad, bot_offset + dp(10)],
+            spacing=0,
+            padding=[side_pad, top_offset + dp(8), side_pad, bot_offset + dp(10)],
         )
 
-        root_box.add_widget(Widget(size_hint_y=1))
         self.console = StudioAdminPaywallConsole(on_apply=self._on_apply_tariffs)
         root_box.add_widget(self.console)
         root_box.add_widget(Widget(size_hint_y=1))
@@ -140,10 +140,34 @@ class AdminPaywallScreen(BaseScreen):
             self.console.set_initial_plans(DEFAULT_PLANS)
 
     def _on_apply_tariffs(self, payload: dict):
-        """Заготовка отправки новых тарифов на сервер (логику API добавим позже)."""
-        plans = payload.get("plans", [])
-        logger.info(f"Подготовлены новые тарифы для отправки: {plans}")
-        notify.info("Новые тарифы сформированы (отправка на сервер будет подключена позже)")
+        """Отправляет новые тарифы на сервер (только админ) и обновляет PaywallScreen."""
+        if self._loading:
+            return
+        self._loading = True
+
+        def on_success(res):
+            self._loading = False
+            msg = res.get("message", "Новые тарифы сохранены")
+            notify.success(msg)
+            logger.info(f"✅ Тарифы обновлены на сервере: {msg}")
+
+            plans = res.get("plans") or payload.get("plans")
+            if plans:
+                self.console.set_initial_plans(plans)
+                if self.manager and self.manager.has_screen("paywall"):
+                    pw = self.manager.get_screen("paywall")
+                    if hasattr(pw, "apply_server_plans"):
+                        pw.apply_server_plans(plans)
+
+        def on_failure(req, err):
+            self._loading = False
+            notify.error(str(err))
+
+        api.update_subscription_plans(
+            payload=payload,
+            on_success=on_success,
+            on_failure=on_failure,
+        )
 
     def on_enter(self):
         super().on_enter()

@@ -619,6 +619,38 @@ class APIClient:
             Logger.error(f"❌ get_subscription_plans_sync: {e}")
             return {"plans": [], "currency": "RUB"}
 
+    def update_subscription_plans(self, payload: dict, on_success=None, on_failure=None):
+        """POST /subscription/admin/update — сохранение новых тарифов подписки (только админ)."""
+        url = f"{self.config.API_BASE_URL}/subscription/admin/update"
+
+        def worker():
+            try:
+                response = self.session.post(
+                    url,
+                    json=payload,
+                    headers=self._get_headers(include_auth=True),
+                    timeout=config.CONNECTION_TIMEOUT,
+                )
+                response.raise_for_status()
+                result = response.json()
+                if on_success:
+                    Clock.schedule_once(lambda dt, res=result: on_success(res), 0)
+            except requests.exceptions.HTTPError as e:
+                err = "Ошибка сохранения тарифов"
+                try:
+                    err = e.response.json().get("detail", err)
+                except Exception:
+                    pass
+                if on_failure:
+                    Clock.schedule_once(lambda dt, m=err: on_failure(None, m), 0)
+            except Exception as e:
+                err_msg = str(e)
+                if on_failure:
+                    Clock.schedule_once(lambda dt, m=err_msg: on_failure(None, m), 0)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+
     def purchase_subscription(self, plan_id: str, on_success=None, on_failure=None):
         """POST /subscription/purchase — покупка тарифа."""
         url = f"{self.config.API_BASE_URL}/subscription/purchase"

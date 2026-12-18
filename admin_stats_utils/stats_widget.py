@@ -1224,7 +1224,7 @@ class StatsChartCanvas(Widget):
 
         is_light = settings_manager.theme == "light"
         r, g, b, _ = self.accent_color
-        pad_l = dp(34)
+        pad_l = dp(38)
         pad_r = dp(10)
         pad_b = dp(20)
         pad_t = dp(10)
@@ -1265,21 +1265,6 @@ class StatsChartCanvas(Widget):
                     seen_vals.add(tv)
                     y_ticks.append((frac, tv))
 
-        with self.canvas:
-            for frac, tick_v in y_ticks:
-                ly = gy + gh * frac
-                Color(*grid_col)
-                Line(points=[gx, ly, gx + gw, ly], width=dp(1.0))
-                tl = CoreLabel(text=str(tick_v), font_size=sp(9.5), bold=True, color=axis_lbl_col)
-                tl.refresh()
-                if tl.texture:
-                    Color(1, 1, 1, 1)
-                    Rectangle(
-                        texture=tl.texture,
-                        pos=(round(gx - tl.texture.width - dp(5)), round(ly - tl.texture.height * 0.5)),
-                        size=tl.texture.size,
-                    )
-
         n = len(self.points)
         coords = []
         for i, val in enumerate(vals):
@@ -1294,61 +1279,86 @@ class StatsChartCanvas(Widget):
             coords.append((px, py))
         self._point_coords = coords
 
-        if self.chart_mode == "bar":
-            slot_w = gw / max(1, n)
-            bar_w = max(dp(3), min(dp(22), slot_w * 0.68))
-            for i, (px, py) in enumerate(coords):
-                is_sel = (i == self.selected_index)
-                bh = max(dp(2) if vals[i] > 0 else dp(1), py - gy)
-                bx = px - bar_w * 0.5
-                Color(r, g, b, 0.95 if is_sel else 0.52)
-                RoundedRectangle(pos=(bx, gy), size=(bar_w, bh), radius=[dp(3), dp(3), 0, 0])
-                if is_sel:
-                    Color(1, 1, 1, 0.75)
-                    Line(rounded_rectangle=(bx, gy, bar_w, bh, dp(3), dp(3), 0, 0), width=dp(1.1))
-        else:
-            if n >= 2:
-                verts = []
-                indices = []
+        with self.canvas:
+            # 1. Горизонтальная сетка и подписи оси Y
+            for frac, tick_v in y_ticks:
+                ly = gy + gh * frac
+                Color(*grid_col)
+                Line(points=[gx, ly, gx + gw, ly], width=dp(1.0))
+                tl = CoreLabel(text=str(tick_v), font_size=sp(9.5), bold=True, color=axis_lbl_col)
+                tl.refresh()
+                if tl.texture:
+                    Color(1, 1, 1, 1)
+                    Rectangle(
+                        texture=tl.texture,
+                        pos=(round(gx - tl.texture.width - dp(5)), round(ly - tl.texture.height * 0.5)),
+                        size=tl.texture.size,
+                    )
+
+            # 2. Гистограмма или линейный график
+            if self.chart_mode == "bar":
+                slot_w = gw / max(1, n)
+                bar_w = max(dp(3.5), min(dp(22), slot_w * 0.68))
                 for i, (px, py) in enumerate(coords):
-                    verts.extend([px, py, 0, 0, px, gy, 0, 0])
-                    if i < n - 1:
-                        b_idx = i * 2
-                        indices.extend([b_idx, b_idx + 1, b_idx + 2, b_idx + 1, b_idx + 3, b_idx + 2])
-                Color(r, g, b, 0.18 if is_light else 0.22)
-                Mesh(vertices=verts, indices=indices, mode="triangles")
+                    is_sel = (i == self.selected_index)
+                    if vals[i] > 0:
+                        bh = max(dp(5), py - gy)
+                        bx = px - bar_w * 0.5
+                        rad_top = min(dp(3), bh * 0.45)
+                        Color(r, g, b, 0.95 if is_sel else 0.58)
+                        RoundedRectangle(pos=(bx, gy), size=(bar_w, bh), radius=[rad_top, rad_top, 0, 0])
+                        if is_sel:
+                            Color(1, 1, 1, 0.80)
+                            Line(rounded_rectangle=(bx, gy, bar_w, bh, rad_top, rad_top, 0, 0), width=dp(1.1))
+                    elif is_sel:
+                        bx = px - bar_w * 0.5
+                        Color(1, 1, 1, 0.45)
+                        Rectangle(pos=(bx, gy), size=(bar_w, dp(2)))
+            else:
+                if n >= 2:
+                    verts = []
+                    indices = []
+                    for i, (px, py) in enumerate(coords):
+                        verts.extend([px, py, 0, 0, px, gy, 0, 0])
+                        if i < n - 1:
+                            b_idx = i * 2
+                            indices.extend([b_idx, b_idx + 1, b_idx + 2, b_idx + 1, b_idx + 3, b_idx + 2])
+                    Color(r, g, b, 0.18 if is_light else 0.22)
+                    Mesh(vertices=verts, indices=indices, mode="triangles")
 
-            flat_pts = []
-            for px, py in coords:
-                flat_pts.extend([px, py])
-            Color(r, g, b, 0.95)
-            Line(points=flat_pts, width=dp(1.8))
+                flat_pts = []
+                for px, py in coords:
+                    flat_pts.extend([px, py])
+                Color(r, g, b, 0.95)
+                Line(points=flat_pts, width=dp(1.8))
 
-            dot_step = 1 if n <= 14 else 3
-            for i, (px, py) in enumerate(coords):
-                is_sel = (i == self.selected_index)
-                if is_sel or (i % dot_step == 0) or (i == n - 1):
-                    rad = dp(4.5) if is_sel else dp(2.6)
-                    Color(1, 1, 1, 1) if is_sel else Color(r, g, b, 1)
-                    Ellipse(pos=(px - rad, py - rad), size=(rad * 2, rad * 2))
-                    if is_sel:
-                        Color(r, g, b, 0.5)
-                        Ellipse(pos=(px - rad * 1.6, py - rad * 1.6), size=(rad * 3.2, rad * 3.2))
+                dot_step = 1 if n <= 14 else 3
+                for i, (px, py) in enumerate(coords):
+                    is_sel = (i == self.selected_index)
+                    has_val = vals[i] > 0
+                    if is_sel or has_val or (i % dot_step == 0) or (i == n - 1):
+                        rad = dp(4.5) if is_sel else (dp(3.2) if has_val else dp(2.4))
+                        Color(1, 1, 1, 1) if is_sel else Color(r, g, b, 1)
+                        Ellipse(pos=(px - rad, py - rad), size=(rad * 2, rad * 2))
+                        if is_sel:
+                            Color(r, g, b, 0.5)
+                            Ellipse(pos=(px - rad * 1.6, py - rad * 1.6), size=(rad * 3.2, rad * 3.2))
 
-        if n <= 6:
-            label_indices = list(range(n))
-        else:
-            label_indices = sorted({0, n // 4, n // 2, (3 * n) // 4, n - 1})
+            # 3. Подписи оси X
+            if n <= 6:
+                label_indices = list(range(n))
+            else:
+                label_indices = sorted({0, n // 4, n // 2, (3 * n) // 4, n - 1})
 
-        for idx in label_indices:
-            px, _ = coords[idx]
-            txt = str(self.points[idx].get("label", ""))
-            xl = CoreLabel(text=txt, font_size=sp(9.5), bold=(idx == self.selected_index), color=axis_lbl_col)
-            xl.refresh()
-            if xl.texture:
-                Color(1, 1, 1, 1)
-                lx = max(gx, min(gx + gw - xl.texture.width, px - xl.texture.width * 0.5))
-                Rectangle(texture=xl.texture, pos=(round(lx), round(self.y + dp(3))), size=xl.texture.size)
+            for idx in label_indices:
+                px, _ = coords[idx]
+                txt = str(self.points[idx].get("label", ""))
+                xl = CoreLabel(text=txt, font_size=sp(9.5), bold=(idx == self.selected_index), color=axis_lbl_col)
+                xl.refresh()
+                if xl.texture:
+                    Color(1, 1, 1, 1)
+                    lx = max(gx, min(gx + gw - xl.texture.width, px - xl.texture.width * 0.5))
+                    Rectangle(texture=xl.texture, pos=(round(lx), round(self.y + dp(3))), size=xl.texture.size)
 
 
 class StatsUsersAnalyticsPanel(MDBoxLayout):
@@ -1421,14 +1431,14 @@ class StatsUsersAnalyticsPanel(MDBoxLayout):
             )
         self.well.bind(pos=self._sync_well, size=self._sync_well)
 
-        info_row = MDBoxLayout(orientation="horizontal", size_hint=(1, None), height=dp(18), spacing=dp(4))
+        info_row = MDBoxLayout(orientation="horizontal", size_hint=(1, None), height=dp(20), spacing=dp(4))
         self.report_lbl = _make_single_line_label(
             text="Новые: 0",
             font_size=sp(11.5),
             bold=True,
             halign="left",
             valign="middle",
-            size_hint=(0.55, 1),
+            size_hint=(0.62, 1),
         )
         self.point_lbl = _make_single_line_label(
             text="",
@@ -1436,7 +1446,7 @@ class StatsUsersAnalyticsPanel(MDBoxLayout):
             bold=True,
             halign="right",
             valign="middle",
-            size_hint=(0.45, 1),
+            size_hint=(0.38, 1),
         )
         info_row.add_widget(self.report_lbl)
         info_row.add_widget(self.point_lbl)
@@ -1448,10 +1458,27 @@ class StatsUsersAnalyticsPanel(MDBoxLayout):
 
         self.update_theme_colors()
 
+    def _fit_header_labels(self):
+        total_w = max(dp(60), self.well.width - dp(20))
+        left_max = total_w * 0.61
+        right_max = total_w * 0.37
+
+        for lbl, max_w in ((self.report_lbl, left_max), (self.point_lbl, right_max)):
+            txt = lbl.text or ""
+            fs = sp(11.5)
+            cl = CoreLabel(text=txt, font_size=fs, bold=True)
+            cl.refresh()
+            while cl.texture and cl.texture.width > max_w and fs > sp(8.0):
+                fs -= sp(0.5)
+                cl = CoreLabel(text=txt, font_size=fs, bold=True)
+                cl.refresh()
+            lbl.font_size = fs
+
     def _sync_well(self, *args):
         self._well_rect.pos = self.well.pos
         self._well_rect.size = self.well.size
         self._well_line.rounded_rectangle = (self.well.x, self.well.y, self.well.width, self.well.height, dp(12), 64)
+        self._fit_header_labels()
 
     def set_report(self, title, series_bundle, is_currency=False):
         self._report_title = title
@@ -1476,6 +1503,7 @@ class StatsUsersAnalyticsPanel(MDBoxLayout):
         period_sum = sum(int(p.get("value", 0) or 0) for p in pts)
         suffix = " ₽" if self._is_currency else ""
         self.report_lbl.text = f"{self._report_title}: {_format_int(period_sum)}{suffix}"
+        self._fit_header_labels()
         self.chart.chart_mode = self.active_mode
         self.chart.set_series(pts)
 
@@ -1487,6 +1515,7 @@ class StatsUsersAnalyticsPanel(MDBoxLayout):
         val = _format_int(pt.get("value", 0))
         suffix = " ₽" if self._is_currency else ""
         self.point_lbl.text = f"{lbl}: {val}{suffix}"
+        self._fit_header_labels()
 
     def update_theme_colors(self):
         pal = get_settings_palette(settings_manager.theme)

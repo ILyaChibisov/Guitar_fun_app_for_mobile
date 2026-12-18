@@ -13,15 +13,9 @@ from kivy.uix.widget import Widget
 from kivymd.uix.boxlayout import MDBoxLayout
 from kivymd.uix.label import MDLabel
 
+from data.paywall import paywall_assets
 from songs_alfa_utils.menu_widget import draw_songs_bay_rim, draw_songs_screws
 from state.settings_state import settings_state as settings_manager
-
-try:
-    from data.paywall import paywall_assets
-except ImportError:
-    from paywall_utils.paywall_generator import save_paywall_assets
-    save_paywall_assets()
-    from data.paywall import paywall_assets
 
 
 def get_paywall_palette(theme_id):
@@ -71,98 +65,87 @@ class StudioPlanCard(FloatLayout):
     _panel_green_tex = None
     _panel_light_tex = None
 
+    @classmethod
+    def _ensure_textures(cls):
+        if cls._panel_dark_tex is None:
+            cls._panel_dark_tex = CoreImage(
+                io.BytesIO(base64.b64decode(paywall_assets.PLAN_DARK_B64)), ext="png"
+            ).texture
+        if cls._panel_green_tex is None:
+            cls._panel_green_tex = CoreImage(
+                io.BytesIO(base64.b64decode(paywall_assets.PLAN_GREEN_B64)), ext="png"
+            ).texture
+        if cls._panel_light_tex is None:
+            cls._panel_light_tex = CoreImage(
+                io.BytesIO(base64.b64decode(paywall_assets.PLAN_LIGHT_B64)), ext="png"
+            ).texture
+
     def __init__(self, plan: dict, on_click=None, **kwargs):
         super().__init__(**kwargs)
-        self.plan = plan
+        self.plan = plan or {}
         self.on_click_callback = on_click
-        self.is_highlighted = bool(plan.get("popular") or plan.get("discount_percent", 0) >= 20)
-        self._touch_down_pos = None
-
         self.size_hint = (1, None)
         self.height = self.CARD_HEIGHT
+        self._touch_down_pos = None
 
-        if StudioPlanCard._panel_dark_tex is None:
-            StudioPlanCard._panel_dark_tex = CoreImage(
-                io.BytesIO(base64.b64decode(paywall_assets.PLAN_DARK_B64)), ext="png", mipmap=True
-            ).texture
-            StudioPlanCard._panel_green_tex = CoreImage(
-                io.BytesIO(base64.b64decode(paywall_assets.PLAN_GREEN_B64)), ext="png", mipmap=True
-            ).texture
-            StudioPlanCard._panel_light_tex = CoreImage(
-                io.BytesIO(base64.b64decode(paywall_assets.PLAN_LIGHT_B64)), ext="png", mipmap=True
-            ).texture
+        self._ensure_textures()
 
         self._rim_group = InstructionGroup()
-        self.canvas.after.add(self._rim_group)
-
         self._screws_group = InstructionGroup()
+        self.canvas.after.add(self._rim_group)
         self.canvas.after.add(self._screws_group)
 
-        # Внутренний контент: отступы синхронизируются с геометрией внутренней ниши
+        self.accent_color = get_paywall_palette(settings_manager.theme)["accent"]
+
+        # Контент внутри внутренней ниши
         self.content = MDBoxLayout(
             orientation="horizontal",
             size_hint=(1, 1),
-            pos_hint={"x": 0, "y": 0},
-            padding=[dp(28), dp(12), dp(24), dp(12)],
-            spacing=dp(6),
-            md_bg_color=[0, 0, 0, 0],
-        )
-
-        # Левая колонка: Название тарифа + бейдж скидки + подзаголовок
-        left_col = MDBoxLayout(
-            orientation="vertical",
-            size_hint=(1, 1),
-            spacing=dp(4),
-            md_bg_color=[0, 0, 0, 0],
-        )
-
-        title_row = MDBoxLayout(
-            orientation="horizontal",
-            size_hint=(1, None),
-            height=dp(26),
+            padding=[dp(24), dp(12), dp(22), dp(12)],
             spacing=dp(8),
-            md_bg_color=[0, 0, 0, 0],
+            pos_hint={"center_x": 0.5, "center_y": 0.5},
         )
 
+        # Левая колонка: название срока + бейдж скидки + цена за месяц
+        left_col = MDBoxLayout(orientation="vertical", size_hint=(1, 1), spacing=dp(3))
+
+        title_row = MDBoxLayout(orientation="horizontal", size_hint=(1, None), height=dp(26), spacing=dp(8))
         self.title_label = MDLabel(
-            text=plan.get("title", "—"),
-            font_size=sp(16),
+            text=self.plan.get("title", ""),
+            font_size=sp(17),
             bold=True,
-            max_lines=1,
+            halign="left",
             valign="middle",
-            size_hint=(None, 1),
             adaptive_width=True,
+            size_hint_y=1,
             theme_text_color="Custom",
         )
+
+        self.title_label.bind(texture_size=lambda inst, sz: setattr(inst, "width", sz[0] + dp(2)))
         title_row.add_widget(self.title_label)
 
-        discount = int(plan.get("discount_percent", 0) or 0)
+        discount = int(self.plan.get("discount_percent") or 0)
         self.badge_box = None
         self.badge_label = None
         if discount > 0:
             self.badge_box = MDBoxLayout(
+                orientation="horizontal",
                 size_hint=(None, None),
                 size=(dp(48), dp(20)),
                 pos_hint={"center_y": 0.5},
                 padding=[dp(4), 0, dp(4), 0],
             )
             with self.badge_box.canvas.before:
-                self._badge_bg_col = Color(0.18, 0.85, 0.34, 1.0)
-                self._badge_rect = RoundedRectangle(
-                    pos=self.badge_box.pos,
-                    size=self.badge_box.size,
-                    radius=[dp(6)],
-                    segments=32,
+                self._badge_bg_col = Color(1, 0.55, 0.08, 1)
+                self._badge_bg_rect = RoundedRectangle(
+                    pos=self.badge_box.pos, size=self.badge_box.size, radius=[dp(5)]
                 )
-            self.badge_box.bind(
-                pos=lambda inst, val: setattr(self._badge_rect, "pos", val),
-                size=lambda inst, val: setattr(self._badge_rect, "size", val),
-            )
+            self.badge_box.bind(pos=self._sync_badge, size=self._sync_badge)
+
             self.badge_label = MDLabel(
-                text=f"−{discount}%",
-                font_size=sp(11),
+                text=f"-{discount}%",
+                font_size=sp(11.5),
                 bold=True,
-                max_lines=1,
                 halign="center",
                 valign="middle",
                 theme_text_color="Custom",
@@ -170,41 +153,37 @@ class StudioPlanCard(FloatLayout):
             self.badge_box.add_widget(self.badge_label)
             title_row.add_widget(self.badge_box)
 
-        title_row.add_widget(Widget(size_hint_x=1))
+        title_row.add_widget(Widget())
         left_col.add_widget(title_row)
 
-        per_month = plan.get("price_per_month")
-        days = plan.get("days", 30)
-        sub_text = plan.get("description") or (
-            f"{per_month} ₽/мес • {days} дн." if per_month else f"{days} дней доступа"
-        )
         self.sub_label = MDLabel(
-            text=sub_text,
-            font_size=sp(12),
-            max_lines=1,
+            text=self.plan.get("description", ""),
+            font_size=sp(12.5),
+            halign="left",
+            valign="middle",
+            size_hint=(1, None),
+            height=dp(22),
+            theme_text_color="Custom",
             shorten=True,
             shorten_from="right",
-            valign="middle",
-            size_hint=(1, 1),
-            theme_text_color="Custom",
         )
         left_col.add_widget(self.sub_label)
+        self.content.add_widget(left_col)
 
-        # Правая колонка: Итоговая цена + старая цена
+        # Правая колонка: итоговая цена + зачёркнутая старая цена
         right_col = MDBoxLayout(
             orientation="vertical",
             size_hint=(None, 1),
-            width=dp(76),
-            spacing=dp(4),
-            md_bg_color=[0, 0, 0, 0],
+            width=dp(96),
+            spacing=dp(2),
         )
+        price = int(self.plan.get("price_rub") or 0)
+        old_price = int(self.plan.get("old_price_rub") or 0)
 
-        price_rub = plan.get("price_rub", 0)
         self.price_label = MDLabel(
-            text=f"{price_rub} ₽",
-            font_size=sp(16.5),
+            text=f"{price} ₽",
+            font_size=sp(18),
             bold=True,
-            max_lines=1,
             halign="right",
             valign="middle",
             size_hint=(1, None),
@@ -213,54 +192,51 @@ class StudioPlanCard(FloatLayout):
         )
         right_col.add_widget(self.price_label)
 
-        old_price = plan.get("old_price_rub")
-        if old_price and int(old_price) > int(price_rub):
-            self.old_price_label = MDLabel(
-                text=f"[s]{old_price} ₽[/s]",
-                markup=True,
-                font_size=sp(11.5),
-                max_lines=1,
-                halign="right",
-                valign="middle",
-                size_hint=(1, 1),
-                theme_text_color="Custom",
-            )
-        else:
-            self.old_price_label = MDLabel(
-                text="Стандарт",
-                font_size=sp(11),
-                max_lines=1,
-                halign="right",
-                valign="middle",
-                size_hint=(1, 1),
-                theme_text_color="Custom",
-            )
-        right_col.add_widget(self.old_price_label)
-
-        self.arrow_label = MDLabel(
-            text="›",
-            font_size=sp(20),
-            max_lines=1,
-            size_hint=(None, 1),
-            width=dp(12),
-            halign="center",
+        old_txt = f"[s]{old_price} ₽[/s]" if old_price > price else "Стандарт"
+        self.old_price_label = MDLabel(
+            text=old_txt,
+            markup=True,
+            font_size=sp(12),
+            halign="right",
             valign="middle",
+            size_hint=(1, None),
+            height=dp(20),
             theme_text_color="Custom",
         )
-
-        self.content.add_widget(left_col)
+        right_col.add_widget(self.old_price_label)
         self.content.add_widget(right_col)
+
+        # Стрелка перехода справа
+        self.arrow_label = MDLabel(
+            text="›",
+            font_size=sp(24),
+            bold=True,
+            halign="center",
+            valign="middle",
+            size_hint=(None, 1),
+            width=dp(18),
+            theme_text_color="Custom",
+        )
         self.content.add_widget(self.arrow_label)
+
         self.add_widget(self.content)
 
+        self._redraw_trigger = Clock.create_trigger(self._redraw_frame, 0)
+
         self.bind(
-            pos=self._redraw_frame,
-            size=self._redraw_frame,
-            press_glow=self._redraw_frame,
-            card_scale=self._redraw_frame,
-            accent_color=self._redraw_frame,
+            pos=self._redraw_trigger,
+            size=self._redraw_trigger,
+            press_glow=self._redraw_trigger,
+            card_scale=self._redraw_trigger,
+            accent_color=self._redraw_trigger,
+            is_highlighted=self._redraw_trigger,
         )
         self.update_theme_colors()
+
+    def _sync_badge(self, *args):
+        if self.badge_box and hasattr(self, "_badge_bg_rect"):
+            self._badge_bg_rect.pos = self.badge_box.pos
+            self._badge_bg_rect.size = self.badge_box.size
 
     def update_theme_colors(self):
         theme_id = settings_manager.theme
@@ -276,7 +252,7 @@ class StudioPlanCard(FloatLayout):
             self._badge_bg_col.rgba = pal["badge_bg"]
             self.badge_label.text_color = pal["badge_text"]
 
-        self._redraw_frame()
+        self._redraw_trigger()
 
     def _redraw_frame(self, *args):
         self.canvas.before.clear()
@@ -313,10 +289,13 @@ class StudioPlanCard(FloatLayout):
         rim_h = rh_n * h
         rim_r = dp(9)
 
-        # Синхронизируем внутренние отступы контента строго внутри обводки ниши
-        pad_side = self.width * rx_n + dp(12)
-        pad_vert = self.height * ry_n + dp(8)
-        self.content.padding = [pad_side, pad_vert, pad_side - dp(4), pad_vert]
+
+        # Синхронизируем внутренние отступы контента только при реальном изменении размеров
+        pad_side = round(self.width * rx_n + dp(12), 1)
+        pad_vert = round(self.height * ry_n + dp(8), 1)
+        new_pad = [pad_side, pad_vert, pad_side - dp(4), pad_vert]
+        if [round(v, 1) for v in self.content.padding] != new_pad:
+            self.content.padding = new_pad
 
         with self.canvas.before:
             Color(1, 1, 1, 1)
@@ -361,7 +340,6 @@ class StudioPlanCard(FloatLayout):
             return False
         if not self.collide_point(*touch.pos):
             return super().on_touch_down(touch)
-
         self._touch_down_pos = touch.pos
         self._animate_press_down()
         touch.grab(self)
@@ -379,6 +357,7 @@ class StudioPlanCard(FloatLayout):
             self._animate_press_release(trigger_callback=False)
             touch.ungrab(self)
             return False
+        return False
 
     def on_touch_up(self, touch):
         if touch.grab_current is not self:

@@ -179,7 +179,7 @@ class PaywallScreen(BaseScreen):
         )
 
         self.header_label = MDLabel(
-            text="Выберите тариф подписки",
+            text="Выбор тарифного плана",
             font_size=sp(17),
             bold=True,
             max_lines=1,
@@ -214,6 +214,14 @@ class PaywallScreen(BaseScreen):
             card = StudioPlanCard(plan=plan, on_click=self._on_plan_selected)
             self.plans_box.add_widget(card)
             self._plan_cards.append(card)
+
+        def _sync_cards_layout(dt):
+            self.plans_box.do_layout()
+            for c in self._plan_cards:
+                c.do_layout()
+                c._redraw_frame()
+
+        Clock.schedule_once(_sync_cards_layout, 0)
 
     def load_plans(self):
         if self._loading:
@@ -325,9 +333,16 @@ class PaywallScreen(BaseScreen):
         if self.manager and self.manager.has_screen("home"):
             self.manager.current = "home"
 
+    def apply_server_plans(self, plans: list):
+        """Мгновенно обновляет карточки тарифов из переданного списка."""
+        if isinstance(plans, list) and len(plans) >= 4:
+            self._plans = list(plans)
+            self._render_plans(self._plans)
+
     def on_pre_enter(self):
-        if hasattr(self, "top_nav") and self.top_nav:
-            self.top_nav.set_title("Подписка")
+        app = MDApp.get_running_app()
+        if app and hasattr(app, "top_nav") and app.top_nav:
+            app.top_nav.set_custom_title("Подписка")
 
     def on_enter(self):
         super().on_enter()
@@ -336,6 +351,7 @@ class PaywallScreen(BaseScreen):
 
         app = MDApp.get_running_app()
         if app and hasattr(app, 'top_nav') and app.top_nav:
+            app.top_nav.set_custom_title("Подписка")
             app.top_nav.set_custom_back_callback(self.go_back)
 
     def go_back(self, instance=None):

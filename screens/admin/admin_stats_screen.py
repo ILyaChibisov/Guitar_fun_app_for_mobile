@@ -480,6 +480,7 @@ class AdminStatsScreen(MDScreen):
             self.tabs_well.set_tabs("Типы аккордов", tab_items, active_tab=cur_sub)
             self._render_bottom_cards("chords")
 
+
         elif cat_id == "users":
             self.left_counter.set_data("ВСЕГО ПОЛЬЗОВАТЕЛЕЙ", data.get("total_users", 0))
             self.right_counter.set_data("С ПОДПИСКОЙ", data.get("active_subscriptions", 0))
@@ -491,6 +492,7 @@ class AdminStatsScreen(MDScreen):
                 ("revenue", "Выручка", ""),
                 ("song_views", "Просмотры", ""),
                 ("promos", "Промокоды", ""),
+                ("new_songs", "Новые песни", ""),
             ]
             cur_sub = self.active_subtab.get("users") or "registrations"
             self.tabs_well.set_tabs("Отчёты", report_tabs, active_tab=cur_sub)
@@ -540,6 +542,7 @@ class AdminStatsScreen(MDScreen):
             ]
             self.paginated_well.set_cards(cur_sub or "Аккорды", cards)
 
+
         elif cat_id == "users":
             report_titles = {
                 "registrations": "Новые",
@@ -549,6 +552,7 @@ class AdminStatsScreen(MDScreen):
                 "revenue": "Выручка",
                 "song_views": "Просмотры",
                 "promos": "Промокоды",
+                "new_songs": "Новые песни",
             }
             bundle = data.get(cur_sub, {}) or {}
             self.users_chart_panel.set_report(
@@ -556,7 +560,6 @@ class AdminStatsScreen(MDScreen):
                 bundle,
                 is_currency=(cur_sub == "revenue"),
             )
-
     # ============ ЖИЗНЕННЫЙ ЦИКЛ И ТЕМЫ ============
 
     def _on_theme_changed(self, theme_id):
