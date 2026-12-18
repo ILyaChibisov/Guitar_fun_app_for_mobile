@@ -32,6 +32,7 @@ from data.top_nav import top_nav_assets
 from state.settings_state import settings_state as settings_manager
 from top_nav_utils.top_nav_item_widget import StudioTopNavButton
 from localization.localization import get_text
+from api.client import api
 
 logger = screen_logger('TopNav')
 
@@ -52,7 +53,6 @@ SONG_DETAIL_SCREENS = (
     'search_screen_detail',
     'parser_song_detail',
 )
-
 
 
 class TopNavColors:
@@ -132,7 +132,6 @@ class TopNav(MDCard):
                 size=(self.width, self.bar_height),
             )
 
-
         self.bind(pos=self._update_bottom_line, size=self._update_bottom_line)
 
         self.logo_texture = None
@@ -142,6 +141,7 @@ class TopNav(MDCard):
         self.is_favorite = False
         self.custom_title_widget = None
         self._custom_back_callback = None
+        self._status_timer = None
 
         self.build_ui()
         self.update_theme_colors()
@@ -157,6 +157,11 @@ class TopNav(MDCard):
 
         Window.bind(on_resize=self._on_window_resize)
         logger.info("✅ TopNav создан (в едином студийном стиле с BottomNav)")
+
+    def _cancel_status_timer(self):
+        if getattr(self, '_status_timer', None):
+            self._status_timer.cancel()
+            self._status_timer = None
 
     def _update_bottom_line(self, *args):
         if hasattr(self, 'bg_rect'):
@@ -193,6 +198,7 @@ class TopNav(MDCard):
             self._adjust_title_width()
 
     def force_update_title(self, title_text: str, show_back: bool = False):
+        self._cancel_status_timer()
         if self.logo_widget in self.container.children:
             self.container.remove_widget(self.logo_widget)
         self.restore_default_title()
@@ -294,27 +300,26 @@ class TopNav(MDCard):
             icon="magnify",
             on_release=self._on_search_click,
         )
-
         self.home_btn = StudioTopNavButton(
             icon="home",
             on_release=self._on_home_click,
         )
-
         self.favorite_btn = StudioTopNavButton(
             icon="star-outline",
             on_release=self._on_favorite_click,
         )
-
         self.actions_btn = StudioTopNavButton(
             icon="cog",
             on_release=self._on_actions_click,
         )
 
         self.container.add_widget(self.right_container)
+
         self.container.bind(
             pos=self._reposition_container_children,
             size=self._reposition_container_children,
         )
+
         self.add_widget(self.container)
 
     def _reposition_container_children(self, *args):
@@ -334,7 +339,6 @@ class TopNav(MDCard):
                 title_w.center_x = self.container.center_x
                 title_w.center_y = cy
 
-
     def _update_title_text_size(self, instance, value):
         instance.text_size = (instance.width, None)
 
@@ -351,7 +355,6 @@ class TopNav(MDCard):
         text = self.screen_title.text
         if not text:
             return
-
         window_width = Window.width
         left_width = dp(48)
         right_width = dp(48)
@@ -371,6 +374,7 @@ class TopNav(MDCard):
         self.screen_title.width = text_width
 
     def set_custom_title_widget(self, widget):
+        self._cancel_status_timer()
         if hasattr(self, 'custom_title_widget') and self.custom_title_widget:
             if self.custom_title_widget in self.container.children:
                 self.container.remove_widget(self.custom_title_widget)
@@ -378,12 +382,10 @@ class TopNav(MDCard):
 
         if self.screen_title in self.container.children:
             self.container.remove_widget(self.screen_title)
-
         if self.logo_widget in self.container.children:
             self.container.remove_widget(self.logo_widget)
 
         widget.size_hint = (None, None)
-
         window_width = Window.width
         left_width = dp(48)
         right_width = dp(48)
@@ -397,7 +399,6 @@ class TopNav(MDCard):
         widget.width = max_width
         widget.height = dp(48)
         widget.pos_hint = {'center_x': 0.5, 'center_y': 0.52}
-
         if hasattr(widget, 'padding'):
             widget.padding = [dp(8), dp(4), dp(8), dp(4)]
 
@@ -412,13 +413,56 @@ class TopNav(MDCard):
 
         if self.logo_widget in self.container.children:
             self.container.remove_widget(self.logo_widget)
-
         if self.screen_title not in self.container.children:
             self.container.add_widget(self.screen_title)
+        self.screen_title.text_color = TopNavColors.get_text_color(settings_manager.theme)
         self._adjust_title_width()
 
     def clear_custom_title_widget(self):
         self.restore_default_title()
+
+    def show_status_banner(self, text: str, duration: float = 1.2, accent_color=None, on_restore=None):
+        """Временно показывает статусное сообщение в центре TopNav и возвращает исходный заголовок."""
+        self._cancel_status_timer()
+        saved_custom_widget = self.custom_title_widget
+        saved_screen_text = self.screen_title.text if self.screen_title else ""
+        was_showing_logo = self.logo_widget in self.container.children
+
+        if saved_custom_widget and saved_custom_widget in self.container.children:
+            self.container.remove_widget(saved_custom_widget)
+        if was_showing_logo:
+            self.container.remove_widget(self.logo_widget)
+        if self.screen_title not in self.container.children:
+            self.container.add_widget(self.screen_title)
+
+        theme_id = settings_manager.theme
+        self.screen_title.text = text
+        self.screen_title.text_color = accent_color or TopNavColors.get_text_color(theme_id)
+        self._adjust_title_width()
+        self._reposition_container_children()
+
+        def _restore(dt):
+            self._status_timer = None
+            if self.screen_title:
+                self.screen_title.text_color = TopNavColors.get_text_color(settings_manager.theme)
+            if callable(on_restore):
+                on_restore()
+                return
+            if saved_custom_widget is not None:
+                self.set_custom_title_widget(saved_custom_widget)
+                self._reposition_container_children()
+            elif was_showing_logo:
+                if self.screen_title in self.container.children:
+                    self.container.remove_widget(self.screen_title)
+                if self.logo_widget not in self.container.children:
+                    self.container.add_widget(self.logo_widget)
+                self._reposition_container_children()
+            else:
+                self.screen_title.text = saved_screen_text
+                self._adjust_title_width()
+                self._reposition_container_children()
+
+        self._status_timer = Clock.schedule_once(_restore, duration)
 
     def _on_screen_changed(self, instance, screen_name):
         self.current_screen_name = screen_name
@@ -429,7 +473,6 @@ class TopNav(MDCard):
             self.container.remove_widget(self.back_btn)
         if self.settings_btn in self.container.children:
             self.container.remove_widget(self.settings_btn)
-
         self._custom_back_callback = None
 
         if screen_name in ROOT_SCREENS:
@@ -440,6 +483,7 @@ class TopNav(MDCard):
 
     def set_screen(self, screen_name: str):
         logger.debug(f"🔄 TopNav переключён на экран: {screen_name}")
+        self._cancel_status_timer()
 
         if hasattr(self, 'custom_title_widget') and self.custom_title_widget:
             if self.custom_title_widget in self.container.children:
@@ -514,6 +558,7 @@ class TopNav(MDCard):
             self._update_favorite_icon()
 
     def set_custom_title(self, title_text: str):
+        self._cancel_status_timer()
         if self.logo_widget in self.container.children:
             self.container.remove_widget(self.logo_widget)
         self.restore_default_title()
@@ -535,6 +580,7 @@ class TopNav(MDCard):
         if now - getattr(self, '_last_back_click_time', 0.0) < 0.35:
             return
         self._last_back_click_time = now
+
         if not self.sm:
             return
         current = self.sm.current
@@ -545,6 +591,7 @@ class TopNav(MDCard):
         if current_screen and hasattr(current_screen, 'go_back') and callable(current_screen.go_back):
             current_screen.go_back()
             return
+
         navigate_back(self.sm, current)
 
     def _on_search_click(self, instance):
@@ -567,14 +614,15 @@ class TopNav(MDCard):
 
         if self.current_song_id:
             if self.is_favorite:
-                api.remove_favorite(
-                    self.current_song_id,
+                api.remove_from_favorites(
+                    song_id=self.current_song_id,
                     on_success=lambda r: self._on_fav_toggled(False),
                     on_failure=lambda req, err: logger.error(f"Ошибка удаления из избранного: {err}"),
                 )
             else:
-                api.add_favorite(
-                    self.current_song_id,
+                api.add_to_favorites(
+                    song_id=self.current_song_id,
+                    song_data={},
                     on_success=lambda r: self._on_fav_toggled(True),
                     on_failure=lambda req, err: logger.error(f"Ошибка добавления в избранное: {err}"),
                 )
@@ -582,6 +630,13 @@ class TopNav(MDCard):
     def _on_fav_toggled(self, new_state: bool):
         self.is_favorite = new_state
         self._update_favorite_icon()
+
+        msg = (
+            get_text('favorite_added', 'Добавлено в избранное')
+            if new_state
+            else get_text('favorite_removed', 'Удалено из избранного')
+        )
+        self.show_status_banner(msg, duration=1.2, accent_color=None)
 
         if self.sm and self.sm.has_screen('favorites'):
             fav_screen = self.sm.get_screen('favorites')
@@ -609,7 +664,6 @@ class TopNav(MDCard):
         self.bg_color_inst.rgba = (1, 1, 1, 1)
         if hasattr(self, 'bg_rect') and panel_tex is not None:
             self.bg_rect.texture = panel_tex
-
         if hasattr(self, 'bot_bar_rect') and bar_tex is not None:
             self.bot_bar_rect.texture = bar_tex
 
@@ -620,12 +674,12 @@ class TopNav(MDCard):
             self.logo_widget.text_color = text_color
 
         for btn in (
-                self.settings_btn,
-                self.back_btn,
-                self.search_btn,
-                self.home_btn,
-                self.favorite_btn,
-                self.actions_btn,
+            self.settings_btn,
+            self.back_btn,
+            self.search_btn,
+            self.home_btn,
+            self.favorite_btn,
+            self.actions_btn,
         ):
             if btn:
                 btn.update_theme_colors()

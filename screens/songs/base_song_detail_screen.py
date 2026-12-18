@@ -2002,12 +2002,32 @@ class BaseSongDetailScreen(BaseScreen):
             if hasattr(fav_screen, 'load_favorites'):
                 fav_screen.load_favorites(force_refresh=True)
 
+    def _show_top_nav_favorite_banner(self, added: bool):
+        app = MDApp.get_running_app()
+        if app and hasattr(app, 'top_nav') and hasattr(app.top_nav, 'show_status_banner'):
+            msg = (
+                get_text('favorite_added', 'Добавлено в избранное')
+                if added
+                else get_text('favorite_removed', 'Удалено из избранного')
+            )
+            app.top_nav.show_status_banner(
+                text=msg,
+                duration=1.2,
+                accent_color=None,
+                on_restore=self.update_top_nav_title,
+            )
+        else:
+            if added:
+                notify.success(get_text('favorite_added'))
+            else:
+                notify.info(get_text('favorite_removed', 'Удалено из избранного'))
+
     def _add_to_favorites(self):
         def on_success(result):
             self.is_favorite = True
             self._on_favorite_status_changed()
             self._notify_favorites_screen_updated()
-            notify.success(get_text('favorite_added'))
+            self._show_top_nav_favorite_banner(added=True)
 
         def on_failure(req, error):
             notify.error(get_text('favorite_error'))
@@ -2024,7 +2044,7 @@ class BaseSongDetailScreen(BaseScreen):
             self.is_favorite = False
             self._on_favorite_status_changed()
             self._notify_favorites_screen_updated()
-            notify.info(get_text('favorite_removed', 'Удалено из избранного'))
+            self._show_top_nav_favorite_banner(added=False)
 
         def on_failure(req, error):
             self.is_favorite = True
