@@ -196,6 +196,8 @@ class TermFontPanel(MDCard):
         self._hidden_x = None
         self.is_open = False
         self._anim = None
+        self._swipe_start_pos = None
+        self._is_swiping = False
 
         self.content = MDBoxLayout(
             orientation='vertical',
@@ -262,6 +264,54 @@ class TermFontPanel(MDCard):
             self._anim.cancel(self)
         self._anim = Animation(x=self._hidden_x, duration=0.25, t='in_quad')
         self._anim.start(self)
+
+    def close_by_swipe(self):
+        if not self.is_open:
+            return
+        self.hide()
+        if self.parent_screen and hasattr(self.parent_screen, 'show_top_nav_status'):
+            self.parent_screen.show_top_nav_status(get_text('menu_closed', 'Меню закрыто'), duration=0.75)
+
+    def on_touch_down(self, touch):
+        if not self.is_open or not self.collide_point(*touch.pos):
+            return super().on_touch_down(touch)
+        self._swipe_start_pos = touch.pos
+        self._is_swiping = False
+        return super().on_touch_down(touch)
+
+    def on_touch_move(self, touch):
+        if self.is_open and self._swipe_start_pos is not None:
+            dx = touch.x - self._swipe_start_pos[0]
+            dy = abs(touch.y - self._swipe_start_pos[1])
+            if not self._is_swiping and dx > dp(14) and dx > dy * 1.2:
+                self._is_swiping = True
+                if self._anim:
+                    self._anim.cancel(self)
+                touch.grab(self)
+            if self._is_swiping:
+                target_x = max(self._visible_x, min(self._hidden_x, self._visible_x + dx))
+                self.x = target_x
+                return True
+        return super().on_touch_move(touch)
+
+    def on_touch_up(self, touch):
+        if self._is_swiping and touch.grab_current is self:
+            touch.ungrab(self)
+            dx = touch.x - self._swipe_start_pos[0] if self._swipe_start_pos else 0
+            self._swipe_start_pos = None
+            self._is_swiping = False
+            if dx > self.PANEL_WIDTH * 0.35:
+                self.close_by_swipe()
+            else:
+                if self._anim:
+                    self._anim.cancel(self)
+                self._anim = Animation(x=self._visible_x, duration=0.15, t='out_quad')
+                self._anim.start(self)
+            return True
+        self._swipe_start_pos = None
+        self._is_swiping = False
+        return super().on_touch_up(touch)
+
 
     def _build_ui(self):
         parent = self.parent_screen
@@ -661,6 +711,25 @@ class BaseTermDetailScreen(BaseScreen):
             'font_size': self.current_font_size,
             'scroll_y': self.content_scroll.scroll_y if self.content_scroll else 1.0,
         })
+
+    def on_touch_down(self, touch):
+        if self._floating_panel and self._floating_panel.is_open:
+            self._screen_swipe_start = touch.pos
+        else:
+            self._screen_swipe_start = None
+        return super().on_touch_down(touch)
+
+    def on_touch_up(self, touch):
+        start = getattr(self, '_screen_swipe_start', None)
+        self._screen_swipe_start = None
+        if start and self._floating_panel and self._floating_panel.is_open:
+            dx = touch.x - start[0]
+            dy = abs(touch.y - start[1])
+            if dx > dp(45) and dx > dy * 1.4:
+                self._floating_panel.close_by_swipe()
+                return True
+        return super().on_touch_up(touch)
+
 
     def go_back(self, instance=None):
         navigate_back(self.manager, self.SCREEN_NAME)
