@@ -477,35 +477,24 @@ class FloatingPanel(MDCard):
         if self.is_open and self._swipe_start_pos is not None:
             dx = touch.x - self._swipe_start_pos[0]
             dy = abs(touch.y - self._swipe_start_pos[1])
-            if not self._is_swiping and dx > dp(14) and dx > dy * 1.2:
-                self._is_swiping = True
-                if self._anim:
-                    self._anim.cancel(self)
-                touch.grab(self)
-            if self._is_swiping:
-                target_x = max(self._visible_x, min(self._hidden_x, self._visible_x + dx))
-                self.x = target_x
+            if dx > dp(12) and dx > dy * 1.1:
+                self._swipe_start_pos = None
+                self._is_swiping = False
+                if touch.grab_current is self:
+                    touch.ungrab(self)
+                self.close_by_swipe()
                 return True
         return super().on_touch_move(touch)
 
     def on_touch_up(self, touch):
-        if self._is_swiping and touch.grab_current is self:
+        if touch.grab_current is self:
             touch.ungrab(self)
-            dx = touch.x - self._swipe_start_pos[0] if self._swipe_start_pos else 0
-            self._swipe_start_pos = None
-            self._is_swiping = False
-            if dx > self.PANEL_WIDTH * 0.35:
-                self.close_by_swipe()
-            else:
-                if self._anim:
-                    self._anim.cancel(self)
-                self._anim = Animation(x=self._visible_x, duration=0.15, t='out_quad')
-                self._anim.start(self)
-            return True
         self._swipe_start_pos = None
         self._is_swiping = False
+        if self.is_open and self._visible_x is not None and self.x > self._visible_x + dp(2):
+            self.close_by_swipe()
+            return True
         return super().on_touch_up(touch)
-
 
     def _build_all_modes(self):
         for m in ('menu', 'chords', 'tonality', 'scroll', 'font'):
