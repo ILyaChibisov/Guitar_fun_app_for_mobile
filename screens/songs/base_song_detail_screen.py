@@ -8,7 +8,7 @@
 """
 from io import BytesIO
 import re
-
+from kivy.effects.scroll import ScrollEffect
 from kivy.animation import Animation
 from kivy.clock import Clock
 from kivy.core.image import Image as CoreImage
@@ -1060,6 +1060,7 @@ class BaseSongDetailScreen(BaseScreen):
         self.content_scroll = MDScrollView(
             size_hint=(1, 1),
             do_scroll_x=False,
+            effect_cls=ScrollEffect,
             bar_width=3,
             bar_color=[0.5, 0.5, 0.5, 0.3],
             bar_inactive_color=[0.5, 0.5, 0.5, 0.1]
