@@ -22,7 +22,7 @@ from utils.notifications import notify
 
 try:
     from data.admin_paywall import admin_paywall_assets
-    if getattr(admin_paywall_assets, "ASSETS_VERSION", "") != "v1_rack":
+    if getattr(admin_paywall_assets, "ASSETS_VERSION", "") != "v2_rack":
         raise ImportError("Outdated admin_paywall_assets")
 except ImportError:
     from admin_paywall_utils.admin_paywall_generator import save_admin_paywall_assets
@@ -37,6 +37,9 @@ def get_admin_paywall_palette(theme_id):
             "text_primary": [0.10, 0.16, 0.13, 1.0],
             "text_secondary": [0.34, 0.42, 0.38, 0.92],
             "hint": [0.42, 0.48, 0.45, 0.90],
+            "well_outer": [0.72, 0.76, 0.78, 1.0],
+            "well_bg": [0.87, 0.90, 0.91, 1.0],
+            "well_shadow": [0.0, 0.0, 0.0, 0.12],
             "card_bg": [0.94, 0.96, 0.95, 1.0],
             "card_line": [0.08, 0.58, 0.30, 0.42],
             "card_pop_line": [0.08, 0.58, 0.30, 0.85],
@@ -50,6 +53,9 @@ def get_admin_paywall_palette(theme_id):
             "text_primary": [0.96, 0.97, 0.98, 1.0],
             "text_secondary": [0.70, 0.74, 0.78, 0.88],
             "hint": [0.54, 0.58, 0.63, 0.85],
+            "well_outer": [0.18, 0.20, 0.23, 1.0],
+            "well_bg": [0.045, 0.055, 0.07, 1.0],
+            "well_shadow": [0.0, 0.0, 0.0, 0.55],
             "card_bg": [0.09, 0.10, 0.13, 0.98],
             "card_line": [1.0, 0.52, 0.04, 0.38],
             "card_pop_line": [1.0, 0.52, 0.04, 0.85],
@@ -62,6 +68,9 @@ def get_admin_paywall_palette(theme_id):
         "text_primary": [0.94, 0.99, 0.96, 1.0],
         "text_secondary": [0.68, 0.82, 0.74, 0.88],
         "hint": [0.50, 0.66, 0.58, 0.85],
+        "well_outer": [0.16, 0.21, 0.19, 1.0],
+        "well_bg": [0.045, 0.070, 0.060, 1.0],
+        "well_shadow": [0.0, 0.0, 0.0, 0.55],
         "card_bg": [0.07, 0.11, 0.09, 0.98],
         "card_line": [0.18, 0.95, 0.38, 0.38],
         "card_pop_line": [0.18, 0.95, 0.38, 0.85],
@@ -115,11 +124,7 @@ def calculate_plans_from_params(base_price_1m: int, disc_3m: int, disc_6m: int, 
 
 
 class _ParamNumberField(MDBoxLayout):
-    """Компактный блок с подписью сверху и утопленным числовым полем ввода."""
-
-    _in_dark_tex = None
-    _in_green_tex = None
-    _in_light_tex = None
+    """Компактный блок с подписью сверху и полностью векторным утопленным числовым полем ввода."""
 
     def __init__(self, caption, initial_val, suffix="₽", on_value_changed=None, **kwargs):
         super().__init__(**kwargs)
@@ -128,17 +133,6 @@ class _ParamNumberField(MDBoxLayout):
         self.size_hint = (1, None)
         self.height = dp(56)
         self.spacing = dp(3)
-
-        if _ParamNumberField._in_dark_tex is None:
-            _ParamNumberField._in_dark_tex = CoreImage(
-                io.BytesIO(base64.b64decode(admin_paywall_assets.INPUT_DARK_B64)), ext="png", mipmap=True
-            ).texture
-            _ParamNumberField._in_green_tex = CoreImage(
-                io.BytesIO(base64.b64decode(admin_paywall_assets.INPUT_GREEN_B64)), ext="png", mipmap=True
-            ).texture
-            _ParamNumberField._in_light_tex = CoreImage(
-                io.BytesIO(base64.b64decode(admin_paywall_assets.INPUT_LIGHT_B64)), ext="png", mipmap=True
-            ).texture
 
         self.cap_lbl = MDLabel(
             text=caption,
@@ -162,20 +156,20 @@ class _ParamNumberField(MDBoxLayout):
             spacing=dp(4),
         )
         with self.well.canvas.before:
-            Color(1, 1, 1, 1)
-            self._well_rect = Rectangle(texture=self._in_dark_tex, pos=self.well.pos, size=self.well.size)
+            self._outer_col = Color(0.16, 0.21, 0.19, 1.0)
+            self._outer_rect = RoundedRectangle(pos=self.well.pos, size=self.well.size, radius=[dp(9.5)], segments=32)
+
+            self._bg_col = Color(0.045, 0.070, 0.060, 1.0)
+            self._bg_rect = RoundedRectangle(pos=self.well.pos, size=self.well.size, radius=[dp(8)], segments=32)
+
+            self._sh_col = Color(0.0, 0.0, 0.0, 0.55)
+            self._sh_rect = RoundedRectangle(pos=self.well.pos, size=self.well.size, radius=[dp(7)], segments=24)
+
         with self.well.canvas.after:
-            self._line_col = Color(0.18, 0.95, 0.38, 0.42)
+            self._line_col = Color(0.18, 0.95, 0.38, 0.45)
             self._line = Line(
-                rounded_rectangle=(
-                    self.well.x + dp(1.5),
-                    self.well.y + dp(1.5),
-                    self.well.width - dp(3),
-                    self.well.height - dp(3),
-                    dp(8),
-                    24,
-                ),
-                width=dp(0.85),
+                rounded_rectangle=(self.well.x, self.well.y, self.well.width, self.well.height, dp(8.75), 32),
+                width=dp(0.9),
             )
         self.well.bind(pos=self._sync_well, size=self._sync_well)
 
@@ -222,16 +216,35 @@ class _ParamNumberField(MDBoxLayout):
         self.text_input.padding = [0, v_pad, 0, v_pad]
 
     def _sync_well(self, *args):
-        self._well_rect.pos = self.well.pos
-        self._well_rect.size = self.well.size
-        inset = dp(1.5)
+        x, y, w, h = self.well.x, self.well.y, self.well.width, self.well.height
+        if w <= dp(6) or h <= dp(6):
+            return
+
+        r_out = dp(9.5)
+        pad = dp(1.5)
+        r_in = max(dp(4), r_out - pad)
+
+        self._outer_rect.pos = (x, y)
+        self._outer_rect.size = (w, h)
+        self._outer_rect.radius = [r_out]
+
+        self._bg_rect.pos = (x + pad, y + pad)
+        self._bg_rect.size = (w - pad * 2, h - pad * 2)
+        self._bg_rect.radius = [r_in]
+
+        sh_h = min(dp(4), (h - pad * 2) * 0.14)
+        self._sh_rect.pos = (x + pad + dp(1), y + h - pad - sh_h)
+        self._sh_rect.size = (max(dp(4), w - (pad + dp(1)) * 2), sh_h)
+        self._sh_rect.radius = [r_in, r_in, dp(2), dp(2)]
+
+        rim_off = pad * 0.5
         self._line.rounded_rectangle = (
-            self.well.x + inset,
-            self.well.y + inset,
-            max(dp(4), self.well.width - inset * 2),
-            max(dp(4), self.well.height - inset * 2),
-            dp(8),
-            24,
+            x + rim_off,
+            y + rim_off,
+            w - rim_off * 2,
+            h - rim_off * 2,
+            r_out - rim_off,
+            32,
         )
         self._center_pad()
 
@@ -239,11 +252,11 @@ class _ParamNumberField(MDBoxLayout):
         pal = get_admin_paywall_palette(settings_manager.theme)
         r, g, b, _ = pal["accent"]
         if focused:
-            self._line_col.rgba = (r, g, b, 0.88)
+            self._line_col.rgba = (r, g, b, 0.92)
             self._line.width = dp(1.15)
         else:
-            self._line_col.rgba = (r, g, b, 0.42)
-            self._line.width = dp(0.85)
+            self._line_col.rgba = (r, g, b, 0.45)
+            self._line.width = dp(0.9)
 
     def _on_text(self, inst, val):
         if len(val) > 6:
@@ -263,15 +276,10 @@ class _ParamNumberField(MDBoxLayout):
         self.text_input.text = str(int(val))
 
     def update_theme_colors(self):
-        theme_id = settings_manager.theme
-        pal = get_admin_paywall_palette(theme_id)
-        if theme_id == "light":
-            self._well_rect.texture = self._in_light_tex
-        elif theme_id == "green":
-            self._well_rect.texture = self._in_green_tex
-        else:
-            self._well_rect.texture = self._in_dark_tex
-
+        pal = get_admin_paywall_palette(settings_manager.theme)
+        self._outer_col.rgba = pal["well_outer"]
+        self._bg_col.rgba = pal["well_bg"]
+        self._sh_col.rgba = pal["well_shadow"]
         self.cap_lbl.text_color = pal["text_secondary"]
         self.suffix_lbl.text_color = pal["accent"]
         self.text_input.foreground_color = pal["text_primary"]
@@ -294,11 +302,11 @@ class _PlanPreviewTile(MDBoxLayout):
 
         with self.canvas.before:
             self._bg_col = Color(0.08, 0.10, 0.12, 0.98)
-            self._bg_rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(10)], segments=20)
+            self._bg_rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(10)], segments=24)
         with self.canvas.after:
             self._line_col = Color(0.18, 0.95, 0.38, 0.45)
             self._line = Line(
-                rounded_rectangle=(self.x, self.y, self.width, self.height, dp(10), 20),
+                rounded_rectangle=(self.x, self.y, self.width, self.height, dp(10), 24),
                 width=dp(1.1) if is_popular else dp(0.85),
             )
         self.bind(pos=self._sync_bg, size=self._sync_bg)
@@ -322,7 +330,7 @@ class _PlanPreviewTile(MDBoxLayout):
         with self.disc_box.canvas.before:
             self._badge_col = Color(0.18, 0.95, 0.38, 0.18)
             self._badge_rect = RoundedRectangle(
-                pos=self.disc_box.pos, size=self.disc_box.size, radius=[dp(5)], segments=12
+                pos=self.disc_box.pos, size=self.disc_box.size, radius=[dp(5)], segments=16
             )
         self.disc_box.bind(
             pos=lambda inst, val: setattr(self._badge_rect, "pos", val),
@@ -386,7 +394,7 @@ class _PlanPreviewTile(MDBoxLayout):
     def _sync_bg(self, *args):
         self._bg_rect.pos = self.pos
         self._bg_rect.size = self.size
-        self._line.rounded_rectangle = (self.x, self.y, self.width, self.height, dp(10), 20)
+        self._line.rounded_rectangle = (self.x, self.y, self.width, self.height, dp(10), 24)
 
     def set_plan(self, plan: dict):
         self.title_lbl.text = plan.get("title", "")
