@@ -303,6 +303,8 @@ def generate_action_icon_png(action_id):
         img = _draw_square_tile_base(S, (22, 112, 196), (72, 182, 248))
     elif action_id == "paywall":
         img = _draw_square_tile_base(S, (206, 118, 16), (255, 196, 54))
+    elif action_id == "roles":
+        img = _draw_square_tile_base(S, (44, 68, 188), (104, 146, 255))
     else:
         img = _draw_square_tile_base(S, (128, 42, 186), (214, 98, 255))
 
@@ -340,6 +342,19 @@ def generate_action_icon_png(action_id):
         d.polygon(crown, fill=WHITE)
         d.rounded_rectangle([cx - 178, cy + 114, cx + 178, cy + 154], radius=16, fill=ACC)
 
+    elif action_id == "roles":
+        shield = [
+            (cx, cy - 190),
+            (cx + 162, cy - 132),
+            (cx + 148, cy + 36),
+            (cx, cy + 195),
+            (cx - 148, cy + 36),
+            (cx - 162, cy - 132),
+        ]
+        d.polygon(shield, fill=WHITE)
+        # Силуэт администратора внутри щита
+        d.ellipse([cx - 44, cy - 92, cx + 44, cy - 4], fill=(44, 68, 188, 255))
+        d.pieslice([cx - 82, cy + 10, cx + 82, cy + 146], start=180, end=360, fill=(44, 68, 188, 255))
 
 
     else:
@@ -372,7 +387,10 @@ def save_admin_assets():
         "chordie", "fivelad", "domhve", "akkordov",
     ]
     parsers_b64 = {pid: generate_parser_icon_png(pid) for pid in parser_ids}
-    actions_b64 = {aid: generate_action_icon_png(aid) for aid in ("statistics", "promocodes", "feedback", "paywall")}
+    actions_b64 = {
+        aid: generate_action_icon_png(aid)
+        for aid in ("statistics", "promocodes", "feedback", "paywall", "roles")
+    }
 
     def to_b64(img):
         buf = io.BytesIO()

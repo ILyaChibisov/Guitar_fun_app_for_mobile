@@ -50,6 +50,7 @@ class AdminScreen(MDScreen):
         ("promocodes", "Промокоды"),
         ("feedback", "Обращения"),
         ("paywall", "Тарифы"),
+        ("roles", "Админы"),
     ]
 
     def __init__(self, **kwargs):
@@ -209,6 +210,14 @@ class AdminScreen(MDScreen):
             else:
                 logger.error("Экран admin_paywall не найден")
                 notify.error("Ошибка навигации")
+
+        elif action_id == "roles":
+            if self.manager and self.manager.has_screen("admin_roles"):
+                self.manager.current = "admin_roles"
+            else:
+                logger.error("Экран admin_roles не найден")
+                notify.error("Ошибка навигации")
+
 
 
 
