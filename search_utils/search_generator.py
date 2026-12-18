@@ -1,8 +1,9 @@
 # search_utils/search_generator.py
 import base64
 import io
+import math
 import os
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 from songs_alfa_utils.card_generator import (
     _add_brushed_metal_grain,
@@ -17,90 +18,118 @@ OUTPUT_DIR = os.path.join(BASE_DIR, "data", "search")
 
 
 def generate_chord_fret_icon_png():
-    """Генерирует 4x SSAA металлическую иконку грифа с зажатым аккордом (для результатов аккордов)."""
+    """Генерирует 4x SSAA металлическую иконку аккорда (медиатор с вырезанной нотой)."""
     OUT = 192
     SS = 4
-    S = OUT * SS
-    cx, cy = S // 2, S // 2
-    W = (255, 255, 255, 255)
-    T = (0, 0, 0, 0)
+    S = OUT * SS  # 768x768
 
-    canvas = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    d = ImageDraw.Draw(canvas)
+    mask_hi = Image.new("L", (S, S), 0)
+    d = ImageDraw.Draw(mask_hi)
 
-    x1, y1 = cx - 175, cy - 210
-    x2, y2 = cx + 175, cy + 210
-    # Внешняя рамка грифа и верхний порожек
-    d.rounded_rectangle([x1, y1, x2, y2], radius=28, outline=W, width=26)
-    d.rectangle([x1 + 10, y1 + 12, x2 - 10, y1 + 52], fill=W)
+    # 1. Плавный треугольно-каплевидный контур гитарного медиатора
+    pts = []
+    steps = 360
+    cx, cy = S * 0.5, S * 0.47
+    rx, ry = 285, 315
+    for i in range(steps):
+        t = (2.0 * math.pi * i) / steps
+        x = cx + rx * (math.sin(t) + 0.16 * math.sin(2 * t))
+        y = cy - ry * (math.cos(t) - 0.16 * math.cos(2 * t))
+        pts.append((x, y))
+    d.polygon(pts, fill=255)
 
-    # 3 горизонтальных лада
-    for fy in (cy - 68, cy + 32, cy + 132):
-        d.line([(x1 + 14, fy), (x2 - 14, fy)], fill=W, width=14)
+    mask_hi = mask_hi.filter(ImageFilter.GaussianBlur(radius=3))
+    mask_hi = mask_hi.point(lambda p: 255 if p > 128 else 0)
+    d = ImageDraw.Draw(mask_hi)
 
-    # 4 вертикальные струны
-    cols = [x1 + 64, x1 + 138, x1 + 212, x1 + 286]
-    for sx in cols:
-        d.line([(sx, y1 + 40), (sx, y2 - 16)], fill=W, width=12)
+    # 2. Вырезаем внутри крупную восьмую ноту (головка + штиль + флажок)
+    head = Image.new("L", (S, S), 0)
+    hd = ImageDraw.Draw(head)
+    hd.ellipse([285, 425, 415, 525], fill=255)
+    head = head.rotate(24, center=(350, 475), resample=Image.Resampling.BICUBIC)
+    mask_hi.paste(0, (0, 0), head)
 
-    # 3 точки аппликатуры аккорда (Am / C форма)
-    dots = [
-        (cols[2], cy - 114),
-        (cols[1], cy - 18),
-        (cols[0], cy + 82),
+    d.rounded_rectangle([392, 235, 426, 475], radius=14, fill=0)
+
+    flag_poly = [
+        (414, 236),
+        (515, 292),
+        (526, 358),
+        (492, 372),
+        (482, 326),
+        (414, 288),
     ]
-    for dx, dy in dots:
-        d.ellipse([dx - 38, dy - 38, dx + 38, dy + 38], fill=T)
-        d.ellipse([dx - 28, dy - 28, dx + 28, dy + 28], fill=W)
+    d.polygon(flag_poly, fill=0)
+    d.ellipse([488, 342, 526, 378], fill=0)
 
-    mask_hi = canvas.split()[3]
-    metal_dark = _stylize_metallic_sprite(mask_hi, light_theme=False).resize((OUT, OUT), Image.LANCZOS)
-    metal_light = _stylize_metallic_sprite(mask_hi, light_theme=True).resize((OUT, OUT), Image.LANCZOS)
-    glow_mask = canvas.resize((OUT, OUT), Image.LANCZOS)
+    metal_dark = _stylize_metallic_sprite(mask_hi, light_theme=False).resize((OUT, OUT), Image.Resampling.LANCZOS)
+    metal_light = _stylize_metallic_sprite(mask_hi, light_theme=True).resize((OUT, OUT), Image.Resampling.LANCZOS)
+
+    glow_mask = Image.new("RGBA", (S, S), (255, 255, 255, 0))
+    glow_mask.putalpha(mask_hi)
+    glow_mask = glow_mask.resize((OUT, OUT), Image.Resampling.LANCZOS)
+
     return metal_dark, metal_light, glow_mask
+
 
 
 def generate_term_book_icon_png():
-    """Генерирует 4x SSAA металлическую иконку открытой книги словаря (для результатов терминов)."""
+    """Генерирует 4x SSAA металлическую иконку статьи (лист с загнутым уголком и строками)."""
     OUT = 192
     SS = 4
-    S = OUT * SS
-    cx, cy = S // 2, S // 2
-    W = (255, 255, 255, 255)
-    T = (0, 0, 0, 0)
+    S = OUT * SS  # 768x768
 
-    canvas = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    d = ImageDraw.Draw(canvas)
+    mask_hi = Image.new("L", (S, S), 0)
+    d = ImageDraw.Draw(mask_hi)
 
-    # Левая и правая страницы раскрытой книги
-    left_page = [
-        (cx - 245, cy - 165),
-        (cx - 18, cy - 135),
-        (cx - 18, cy + 175),
-        (cx - 245, cy + 145),
+    # Координаты листа
+    x1, y1 = 152, 84
+    x2, y2 = 616, 684
+    r = 44
+    fold = 148
+
+    # 1. Основное тело страницы
+    d.rounded_rectangle([x1, y1, x2, y2], radius=r, fill=255)
+
+    # 2. Срезаем правый верхний угол под загиб
+    cut_poly = [
+        (x2 - fold, y1 - 8),
+        (x2 + 8, y1 - 8),
+        (x2 + 8, y1 + fold),
     ]
-    right_page = [
-        (cx + 18, cy - 135),
-        (cx + 245, cy - 165),
-        (cx + 245, cy + 145),
-        (cx + 18, cy + 175),
+    d.polygon(cut_poly, fill=0)
+
+    # 3. Загнутый уголок с зазором от основного листа
+    gap = 20
+    fold_poly = [
+        (x2 - fold + gap, y1 + gap * 0.4),
+        (x2 - fold + gap, y1 + fold - gap),
+        (x2 - gap * 0.4, y1 + fold - gap),
     ]
-    d.polygon(left_page, fill=W)
-    d.polygon(right_page, fill=W)
+    d.polygon(fold_poly, fill=255)
 
-    # Переплёт снизу
-    d.rounded_rectangle([cx - 265, cy + 145, cx + 265, cy + 188], radius=16, fill=W)
+    # 4. 4 вырезанные строки текста внутри листа
+    line_x1 = x1 + 78
+    line_h = 34
+    line_r = 17
+    lines = [
+        (y1 + 215, x2 - 140),
+        (y1 + 305, x2 - 78),
+        (y1 + 395, x2 - 78),
+        (y1 + 485, x2 - 175),
+    ]
+    for ly, lx2 in lines:
+        d.rounded_rectangle([line_x1, ly, lx2, ly + line_h], radius=line_r, fill=0)
 
-    # Строчки текста на страницах (вырезы)
-    for row_y in (cy - 78, cy - 22, cy + 34, cy + 90):
-        d.rounded_rectangle([cx - 205, row_y - 9, cx - 55, row_y + 9], radius=6, fill=T)
-        d.rounded_rectangle([cx + 55, row_y - 9, cx + 205, row_y + 9], radius=6, fill=T)
+    metal_dark = _stylize_metallic_sprite(mask_hi, light_theme=False).resize((OUT, OUT), Image.Resampling.LANCZOS)
+    metal_light = _stylize_metallic_sprite(mask_hi, light_theme=True).resize((OUT, OUT), Image.Resampling.LANCZOS)
 
-    mask_hi = canvas.split()[3]
-    metal_dark = _stylize_metallic_sprite(mask_hi, light_theme=False).resize((OUT, OUT), Image.LANCZOS)
-    metal_light = _stylize_metallic_sprite(mask_hi, light_theme=True).resize((OUT, OUT), Image.LANCZOS)
-    glow_mask = canvas.resize((OUT, OUT), Image.LANCZOS)
+    glow_mask = Image.new("RGBA", (S, S), (255, 255, 255, 0))
+    glow_mask.putalpha(mask_hi)
+    glow_mask = glow_mask.resize((OUT, OUT), Image.Resampling.LANCZOS)
+
     return metal_dark, metal_light, glow_mask
+
 
 
 def save_search_assets():

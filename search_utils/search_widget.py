@@ -18,6 +18,7 @@ from kivymd.uix.button import MDIconButton
 from kivymd.uix.card import MDCard
 from kivymd.uix.label import MDLabel
 
+from data.search import search_assets
 from favorites_utils.pagination_widget import (
     StudioPaginationBar as SearchStudioPaginationBar,
     StudioFavoritesCounterBar as SearchStudioCounterBar,
@@ -33,12 +34,7 @@ from songs_alfa_utils.menu_widget import (
 from state.settings_state import settings_state as settings_manager
 from localization.localization import get_text
 
-try:
-    from data.search import search_assets
-except ImportError:
-    from search_utils.search_generator import save_search_assets
-    save_search_assets()
-    from data.search import search_assets
+
 
 
 class _SearchCategoryIcon(Widget):
