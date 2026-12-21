@@ -53,33 +53,33 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.buildozer
-          key: ${{ runner.os }}-buildozer-global-v4-${{ env.date }}
+          key: ${{ runner.os }}-buildozer-global-v5-${{ env.date }}
           restore-keys: |
-            ${{ runner.os }}-buildozer-global-v4-
+            ${{ runner.os }}-buildozer-global-v5-
 
       - name: Cache Buildozer directory in app
         uses: actions/cache@v4
         with:
           path: .buildozer
-          key: ${{ runner.os }}-buildozer-app-v4-${{ env.date }}
+          key: ${{ runner.os }}-buildozer-app-v5-${{ env.date }}
           restore-keys: |
-            ${{ runner.os }}-buildozer-app-v4-
+            ${{ runner.os }}-buildozer-app-v5-
 
       - name: Cache Android SDK
         uses: actions/cache@v4
         with:
           path: ~/.buildozer/android/platform/android-sdk
-          key: ${{ runner.os }}-android-sdk-v4-${{ env.date }}
+          key: ${{ runner.os }}-android-sdk-v5-${{ env.date }}
           restore-keys: |
-            ${{ runner.os }}-android-sdk-v4-
+            ${{ runner.os }}-android-sdk-v5-
 
       - name: Cache Android NDK
         uses: actions/cache@v4
         with:
           path: ~/.buildozer/android/platform/android-ndk
-          key: ${{ runner.os }}-android-ndk-v4-${{ env.date }}
+          key: ${{ runner.os }}-android-ndk-v5-${{ env.date }}
           restore-keys: |
-            ${{ runner.os }}-android-ndk-v4-
+            ${{ runner.os }}-android-ndk-v5-
 
       - name: Install dependencies
         run: |
@@ -156,7 +156,7 @@ jobs:
           P4A_RELEASE_KEYALIAS_PASSWD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -o pipefail
-          yes | buildozer android release 2>&1 | tee buildozer_build.log
+          yes | buildozer android release 2>&1 | tee buildozer_build.log || (echo "=== ПОСЛЕДНИЕ 80 СТРОК ЛОГА ===" && tail -n 80 buildozer_build.log && exit 1)
 
       - name: Rename and Verify Signed APK
         run: |
@@ -168,7 +168,7 @@ jobs:
           ver = os.environ['version'].strip()
           apks = glob.glob('bin/*.apk')
           if not apks:
-              raise FileNotFoundError("APK не найден в папке bin/ — смотри ошибку выше в шаге Build Release APK")
+              raise FileNotFoundError("APK не найден в папке bin/")
 
           src_apk = apks[0]
           dst_apk = f"bin/GuitarFans-{ver}.apk"
@@ -197,8 +197,8 @@ jobs:
           remote_dir = os.environ['REMOTE_DIR']
           run_number = os.environ['RUN_NUMBER']
           headers = {'Authorization': f'OAuth {token}'}
-          api_upload = 'https://yandex.net'
-          api_mkdir  = 'https://yandex.net'
+          api_upload = 'https://cloud-api.yandex.net/v1/disk/resources/upload'
+          api_mkdir  = 'https://cloud-api.yandex.net/v1/disk/resources'
           run_dir = f'{remote_dir}/run-{run_number}'
           r = requests.put(api_mkdir, headers=headers, params={'path': run_dir})
           if r.status_code not in (200, 201, 409):
@@ -230,10 +230,9 @@ jobs:
           remote_path = f'/github-artifacts/run-{run_number}/{log_file}'
           if not os.path.exists(log_file): sys.exit(0)
           headers = {'Authorization': f'OAuth {token}'}
-          r = requests.get('https://yandex.net', headers=headers, params={'path': remote_path, 'overwrite': 'true'})
+          r = requests.get('https://cloud-api.yandex.net/v1/disk/resources/upload', headers=headers, params={'path': remote_path, 'overwrite': 'true'})
           if r.status_code != 200: sys.exit(1)
           with open(log_file, 'rb') as f:
               up = requests.put(r.json()['href'], data=f)
           if up.status_code not in (200, 201, 202): sys.exit(1)
           EOF
-      
