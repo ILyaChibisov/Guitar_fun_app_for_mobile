@@ -220,7 +220,10 @@ jobs:
               shutil.move(src_aab, dst_aab)
           print(f"✅ Итоговый AAB готов: {dst_aab}")
 
-          subprocess.run(['jarsigner', '-verify', '-certs', dst_aab], check=True)
+          res = subprocess.run(['jarsigner', '-verify', dst_aab], capture_output=True, text=True)
+          print(res.stdout)
+          if 'jar verified' not in res.stdout:
+              raise RuntimeError(f"Ошибка проверки подписи AAB: {res.stderr}")
           print("✅ Подпись AAB проверена и валидна!")
           EOF
 
@@ -232,41 +235,31 @@ jobs:
           REMOTE_DIR: /github-artifacts
           RUN_NUMBER: ${{ github.run_number }}
         run: |
-          python3 - <<'EOF'
+          python - <<'EOF'
           import os, glob, requests, sys
-
           token = os.environ['YANDEX_DISK_TOKEN']
           local_dir = os.environ['ARTIFACT_PATH']
           remote_dir = os.environ['REMOTE_DIR']
           run_number = os.environ['RUN_NUMBER']
           headers = {'Authorization': f'OAuth {token}'}
-          api_upload = 'https://cloud-api.yandex.net/v1/disk/resources/upload'
-          api_mkdir  = 'https://cloud-api.yandex.net/v1/disk/resources'
+          api_upload = 'https://yandex.net'
+          api_mkdir  = 'https://yandex.net'
           run_dir = f'{remote_dir}/run-{run_number}'
-
           requests.put(api_mkdir, headers=headers, params={'path': remote_dir})
           r = requests.put(api_mkdir, headers=headers, params={'path': run_dir})
           if r.status_code not in (200, 201, 409):
-              print("Ошибка создания папки:", r.status_code, r.text)
               sys.exit(1)
-
           files = glob.glob(os.path.join(local_dir, '*.apk')) + glob.glob(os.path.join(local_dir, '*.aab'))
           if not files:
-              print("Нет файлов для загрузки")
               sys.exit(1)
-
           for file_path in files:
               name = os.path.basename(file_path)
               remote_path = f'{run_dir}/{name}'
               r = requests.get(api_upload, headers=headers, params={'path': remote_path, 'overwrite': 'true'})
-              if r.status_code != 200:
-                  print("Ошибка получения ссылки:", r.status_code, r.text)
-                  sys.exit(1)
+              if r.status_code != 200: sys.exit(1)
               with open(file_path, 'rb') as f:
                   up = requests.put(r.json()['href'], data=f)
-              if up.status_code not in (200, 201, 202):
-                  print("Ошибка загрузки:", up.status_code, up.text)
-                  sys.exit(1)
+              if up.status_code not in (200, 201, 202): sys.exit(1)
               print(f"✅ Загружено на Яндекс.Диск: {remote_path}")
           EOF
 
@@ -276,30 +269,24 @@ jobs:
           YANDEX_DISK_TOKEN: ${{ secrets.YANDEX_DISK_TOKEN }}
           RUN_NUMBER: ${{ github.run_number }}
         run: |
-          python3 - <<'EOF'
+          python - <<'EOF'
           import os, requests, sys
-
           token = os.environ['YANDEX_DISK_TOKEN']
           run_number = os.environ['RUN_NUMBER']
           log_file = 'buildozer_build.log'
-
           if not os.path.exists(log_file):
               sys.exit(0)
-
           headers = {'Authorization': f'OAuth {token}'}
-          api_mkdir = 'https://cloud-api.yandex.net/v1/disk/resources'
-          api_upload = 'https://cloud-api.yandex.net/v1/disk/resources/upload'
+          api_mkdir = 'https://yandex.net'
+          api_upload = 'https://yandex.net'
           run_dir = f'/github-artifacts/run-{run_number}'
-
           requests.put(api_mkdir, headers=headers, params={'path': '/github-artifacts'})
           requests.put(api_mkdir, headers=headers, params={'path': run_dir})
-
           remote_path = f'{run_dir}/{log_file}'
           r = requests.get(api_upload, headers=headers, params={'path': remote_path, 'overwrite': 'true'})
           if r.status_code != 200:
               print("Ошибка получения ссылки:", r.status_code, r.text)
               sys.exit(1)
-
           with open(log_file, 'rb') as f:
               up = requests.put(r.json()['href'], data=f)
           if up.status_code not in (200, 201, 202):
