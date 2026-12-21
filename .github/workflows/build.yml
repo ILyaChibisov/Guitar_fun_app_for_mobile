@@ -148,6 +148,15 @@ jobs:
             echo "⚠️ Файл AndroidManifest.xml не найден. Это нормально для первой сборки."
           fi
 
+      - name: Pre-install stable Android Build-Tools
+        run: |
+          mkdir -p ~/.buildozer/android/platform
+          if [ ! -d ~/.buildozer/android/platform/android-sdk ]; then
+            cp -r /usr/local/lib/android/sdk ~/.buildozer/android/platform/android-sdk
+          fi
+          yes | ~/.buildozer/android/platform/android-sdk/cmdline-tools/latest/bin/sdkmanager --sdk_root=$HOME/.buildozer/android/platform/android-sdk "build-tools;34.0.0" "platforms;android-33" || true
+
+
       - name: Build Release APK with Buildozer
         env:
           P4A_RELEASE_KEYSTORE: ${{ github.workspace }}/guitarfans.keystore
