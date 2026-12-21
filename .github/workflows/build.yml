@@ -154,8 +154,12 @@ jobs:
           if [ ! -d ~/.buildozer/android/platform/android-sdk ]; then
             cp -r /usr/local/lib/android/sdk ~/.buildozer/android/platform/android-sdk
           fi
-          yes | ~/.buildozer/android/platform/android-sdk/cmdline-tools/latest/bin/sdkmanager --sdk_root=$HOME/.buildozer/android/platform/android-sdk "build-tools;34.0.0" "platforms;android-33" || true
-
+          if [ ! -e ~/.buildozer/android/platform/android-sdk/tools ] && [ -d ~/.buildozer/android/platform/android-sdk/cmdline-tools/latest ]; then
+            ln -s ~/.buildozer/android/platform/android-sdk/cmdline-tools/latest ~/.buildozer/android/platform/android-sdk/tools
+          fi
+          yes | ~/.buildozer/android/platform/android-sdk/tools/bin/sdkmanager --sdk_root=$HOME/.buildozer/android/platform/android-sdk "build-tools;34.0.0" "platforms;android-33" || true
+      
+      
 
       - name: Build Release APK with Buildozer
         env:
