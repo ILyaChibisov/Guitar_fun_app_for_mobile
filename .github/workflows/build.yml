@@ -155,6 +155,7 @@ jobs:
           P4A_RELEASE_KEYALIAS: ${{ secrets.KEY_ALIAS }}
           P4A_RELEASE_KEYALIAS_PASSWD: ${{ secrets.KEY_PASSWORD }}
         run: |
+          set -o pipefail
           yes | buildozer android release 2>&1 | tee buildozer_build.log
 
       - name: Rename and Verify Signed APK
@@ -162,10 +163,12 @@ jobs:
           python3 - <<'EOF'
           import glob, os, shutil, subprocess
 
+          print("Содержимое bin/:", os.listdir('bin') if os.path.exists('bin') else "папка bin не создана")
+
           ver = os.environ['version'].strip()
           apks = glob.glob('bin/*.apk')
           if not apks:
-              raise FileNotFoundError("APK не найден в папке bin/")
+              raise FileNotFoundError("APK не найден в папке bin/ — смотри ошибку выше в шаге Build Release APK")
 
           src_apk = apks[0]
           dst_apk = f"bin/GuitarFans-{ver}.apk"
@@ -233,3 +236,4 @@ jobs:
               up = requests.put(r.json()['href'], data=f)
           if up.status_code not in (200, 201, 202): sys.exit(1)
           EOF
+      
