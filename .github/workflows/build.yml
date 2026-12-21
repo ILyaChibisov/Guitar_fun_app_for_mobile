@@ -35,7 +35,6 @@ jobs:
           parts = [int(x) for x in re.findall(r'\d+', ver)]
           while len(parts) < 3:
               parts.append(0)
-          # Например: 1.0.4 -> 10004, 1.0.5 -> 10005 (всегда больше предыдущего version.code = 2)
           ver_code = parts[0] * 10000 + parts[1] * 100 + parts[2]
 
           with open('buildozer.spec', 'r', encoding='utf-8') as f:
@@ -49,7 +48,6 @@ jobs:
               f.write(spec)
           print(f"✅ buildozer.spec обновлён: title=GuitarFans, version={ver}, version.code={ver_code}")
           EOF
-
 
       - name: Cache Buildozer global directory
         uses: actions/cache@v4
@@ -113,52 +111,28 @@ jobs:
           pip install --upgrade pip
           pip install buildozer cython==0.29.37 requests
 
-
-      - name: Create keystore directory
-        run: |
-          mkdir -p ./.buildozer/android/platform/
-
-      - name: Setup keystore
+      - name: Decode Keystore from Secrets
         env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
-          KEYSTORE_PATH="./.buildozer/android/platform/guitarfuns_keystore.jks"
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > guitarfuns_keystore.jks
-            cp guitarfuns_keystore.jks "$KEYSTORE_PATH"
-            echo "✅ Оригинальный ключ подписи восстановлен из GitHub Secrets"
-          elif [ -f "guitarfuns_keystore.jks" ]; then
-            cp guitarfuns_keystore.jks "$KEYSTORE_PATH"
-          else
-            keytool -genkey -v -keystore "$KEYSTORE_PATH" \
-              -alias guitarfuns \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=GuitarFuns, OU=GuitarFuns, O=GuitarFuns, L=City, S=State, C=RU" \
-              -storepass lexx311285 \
-              -keypass lexx311285 \
-              -noprompt
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "❌ ОШИБКА: Секрет KEYSTORE_BASE64 пуст!"
+            exit 1
           fi
-      
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$GITHUB_WORKSPACE/guitarfans.keystore"
+          echo "✅ Keystore успешно декодирован в $GITHUB_WORKSPACE/guitarfans.keystore"
 
       # --- БЕЗОПАСНЫЙ ПАТЧ ГОТОВОГО МАНИФЕСТА ---
       - name: Patch Generated AndroidManifest.xml
         run: |
-          # Ищем сгенерированный файл манифеста
           MANIFEST_PATH=$(find .buildozer -name "AndroidManifest.xml" -path "*/src/main/*" | head -n 1)
-          
           if [ -n "$MANIFEST_PATH" ]; then
             echo "Найден готовый манифест: $MANIFEST_PATH"
-            
-            # Используем Python для 100% безопасной вставки
             python3 -c "
           path = '$MANIFEST_PATH'
           with open(path, 'r') as f:
               content = f.read()
-          
           if 'networkSecurityConfig' not in content:
-              # Ищем тег <application и аккуратно вставляем атрибут
               if '<application ' in content:
                   content = content.replace('<application ', '<application android:networkSecurityConfig=\"@xml/network_security_config\" ', 1)
                   with open(path, 'w') as f:
@@ -169,22 +143,24 @@ jobs:
           else:
               print('ℹ️ Атрибут уже присутствует.')
           "
-            
-            echo "--- Проверка результата ---"
             grep '<application' "$MANIFEST_PATH"
-            echo "---------------------------"
           else
             echo "⚠️ Файл AndroidManifest.xml не найден. Это нормально для первой сборки."
           fi
 
-      - name: Build with Buildozer
+      - name: Build Release APK with Buildozer
+        env:
+          P4A_RELEASE_KEYSTORE: ${{ github.workspace }}/guitarfans.keystore
+          P4A_RELEASE_KEYSTORE_PASSWD: ${{ secrets.KEYSTORE_PASSWORD }}
+          P4A_RELEASE_KEYALIAS: ${{ secrets.KEY_ALIAS }}
+          P4A_RELEASE_KEYALIAS_PASSWD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          yes | buildozer android debug 2>&1 | tee buildozer_build.log
-          
-      - name: Rename APK to GuitarFans-version.apk
+          yes | buildozer android release 2>&1 | tee buildozer_build.log
+
+      - name: Rename and Verify Signed APK
         run: |
           python3 - <<'EOF'
-          import glob, os, shutil
+          import glob, os, shutil, subprocess
 
           ver = os.environ['version'].strip()
           apks = glob.glob('bin/*.apk')
@@ -196,8 +172,12 @@ jobs:
           if src_apk != dst_apk:
               shutil.move(src_apk, dst_apk)
           print(f"✅ Итоговый APK готов: {dst_apk}")
-          EOF
 
+          apksigner = glob.glob(os.path.expanduser('~/.buildozer/android/platform/android-sdk/build-tools/*/apksigner'))
+          if apksigner:
+              subprocess.run([apksigner[-1], 'verify', '--print-certs', dst_apk], check=True)
+              print("✅ Подпись APK проверена и валидна!")
+          EOF
 
       - name: Upload APK to Yandex Disk
         if: success()
@@ -214,8 +194,8 @@ jobs:
           remote_dir = os.environ['REMOTE_DIR']
           run_number = os.environ['RUN_NUMBER']
           headers = {'Authorization': f'OAuth {token}'}
-          api_upload = 'https://cloud-api.yandex.net/v1/disk/resources/upload'
-          api_mkdir  = 'https://cloud-api.yandex.net/v1/disk/resources'
+          api_upload = 'https://yandex.net'
+          api_mkdir  = 'https://yandex.net'
           run_dir = f'{remote_dir}/run-{run_number}'
           r = requests.put(api_mkdir, headers=headers, params={'path': run_dir})
           if r.status_code not in (200, 201, 409):
@@ -247,7 +227,7 @@ jobs:
           remote_path = f'/github-artifacts/run-{run_number}/{log_file}'
           if not os.path.exists(log_file): sys.exit(0)
           headers = {'Authorization': f'OAuth {token}'}
-          r = requests.get('https://cloud-api.yandex.net/v1/disk/resources/upload', headers=headers, params={'path': remote_path, 'overwrite': 'true'})
+          r = requests.get('https://yandex.net', headers=headers, params={'path': remote_path, 'overwrite': 'true'})
           if r.status_code != 200: sys.exit(1)
           with open(log_file, 'rb') as f:
               up = requests.put(r.json()['href'], data=f)
