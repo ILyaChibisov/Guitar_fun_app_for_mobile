@@ -174,21 +174,14 @@ jobs:
         run: |
           set -o pipefail
           echo "=== 1/2: Сборка подписанного APK ==="
-          yes | buildozer android release 2>&1 | tee buildozer_build.log || (echo "=== ОШИБКА APK ===" && tail -n 60 buildozer_build.log && exit 1)
+          yes | buildozer android release 2>&1 | tee buildozer_build.log
 
           echo "=== 2/2: Переключение на AAB и сборка подписанного AAB ==="
-          python3 - <<'EOF'
-          import re
-          with open('buildozer.spec', 'r', encoding='utf-8') as f:
-              spec = f.read()
-          if re.search(r'(?m)^android\.release_artifact\s*=', spec):
-              spec = re.sub(r'(?m)^android\.release_artifact\s*=.*$', 'android.release_artifact = aab', spec)
-          else:
-              spec = spec.replace('[app]', '[app]\nandroid.release_artifact = aab', 1)
-          with open('buildozer.spec', 'w', encoding='utf-8') as f:
-              f.write(spec)
-          EOF
-          yes | buildozer android release 2>&1 | tee -a buildozer_build.log || (echo "=== ОШИБКА AAB ===" && tail -n 60 buildozer_build.log && exit 1)
+          sed -i 's/^android\.release_artifact.*/android.release_artifact = aab/' buildozer.spec
+          grep -q '^android\.release_artifact' buildozer.spec || sed -i '/^\[app\]/a android.release_artifact = aab' buildozer.spec
+          grep 'android.release_artifact' buildozer.spec
+          yes | buildozer android release 2>&1 | tee -a buildozer_build.log
+      
 
       - name: Rename and Verify Signed Artifacts
         run: |
