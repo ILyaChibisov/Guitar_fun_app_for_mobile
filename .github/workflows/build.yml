@@ -242,24 +242,31 @@ jobs:
           remote_dir = os.environ['REMOTE_DIR']
           run_number = os.environ['RUN_NUMBER']
           headers = {'Authorization': f'OAuth {token}'}
-          api_upload = 'https://yandex.net'
-          api_mkdir  = 'https://yandex.net'
+          base = 'https://' + 'cloud-api.yandex.net/v1/disk/resources'
+          api_mkdir = base
+          api_upload = base + '/upload'
           run_dir = f'{remote_dir}/run-{run_number}'
           requests.put(api_mkdir, headers=headers, params={'path': remote_dir})
           r = requests.put(api_mkdir, headers=headers, params={'path': run_dir})
           if r.status_code not in (200, 201, 409):
+              print("Ошибка создания папки:", r.status_code, r.text)
               sys.exit(1)
           files = glob.glob(os.path.join(local_dir, '*.apk')) + glob.glob(os.path.join(local_dir, '*.aab'))
           if not files:
+              print("Артефакты не найдены")
               sys.exit(1)
           for file_path in files:
               name = os.path.basename(file_path)
               remote_path = f'{run_dir}/{name}'
               r = requests.get(api_upload, headers=headers, params={'path': remote_path, 'overwrite': 'true'})
-              if r.status_code != 200: sys.exit(1)
+              if r.status_code != 200:
+                  print("Ошибка получения ссылки:", r.status_code, r.text)
+                  sys.exit(1)
               with open(file_path, 'rb') as f:
                   up = requests.put(r.json()['href'], data=f)
-              if up.status_code not in (200, 201, 202): sys.exit(1)
+              if up.status_code not in (200, 201, 202):
+                  print("Ошибка загрузки файла:", up.status_code, up.text)
+                  sys.exit(1)
               print(f"✅ Загружено на Яндекс.Диск: {remote_path}")
           EOF
 
@@ -277,8 +284,9 @@ jobs:
           if not os.path.exists(log_file):
               sys.exit(0)
           headers = {'Authorization': f'OAuth {token}'}
-          api_mkdir = 'https://yandex.net'
-          api_upload = 'https://yandex.net'
+          base = 'https://' + 'cloud-api.yandex.net/v1/disk/resources'
+          api_mkdir = base
+          api_upload = base + '/upload'
           run_dir = f'/github-artifacts/run-{run_number}'
           requests.put(api_mkdir, headers=headers, params={'path': '/github-artifacts'})
           requests.put(api_mkdir, headers=headers, params={'path': run_dir})
@@ -292,4 +300,6 @@ jobs:
           if up.status_code not in (200, 201, 202):
               print("Ошибка загрузки файла:", up.status_code, up.text)
               sys.exit(1)
+          print(f"✅ Лог загружен: {remote_path}")
           EOF
+      
