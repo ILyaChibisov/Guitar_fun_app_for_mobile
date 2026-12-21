@@ -173,7 +173,7 @@ jobs:
           P4A_RELEASE_KEYALIAS_PASSWD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -o pipefail
-          yes | buildozer android release 2>&1 | tee buildozer_build.log
+          buildozer android release 2>&1 | tee buildozer_build.log
 
       - name: 2. Build Release AAB
         env:
@@ -185,40 +185,43 @@ jobs:
           set -o pipefail
           python3 -c "s=open('buildozer.spec').read(); s=s.replace('android.release_artifact = apk','android.release_artifact = aab'); open('buildozer.spec','w').write(s if 'android.release_artifact = aab' in s else s.replace('[app]','[app]\nandroid.release_artifact = aab',1))"
           grep "android.release_artifact" buildozer.spec
-          yes | buildozer android release 2>&1 | tee -a buildozer_build.log
+          buildozer android release 2>&1 | tee -a buildozer_build.log
 
       - name: 3. Rename and Verify Signed Artifacts
         run: |
-          python3 -c "
+          python3 - <<'EOF'
           import glob, os, shutil, subprocess, zipfile
-          print('Содержимое bin/:', os.listdir('bin'))
-          ver = os.environ['version'].strip()
 
-          apks = glob.glob('bin/*.apk')
+          print("Содержимое bin/:", os.listdir("bin"))
+          ver = os.environ["version"].strip()
+
+          apks = glob.glob("bin/*.apk")
           if not apks:
-              raise FileNotFoundError('APK не найден в папке bin/')
-          dst_apk = f'bin/GuitarFans-{ver}.apk'
+              raise FileNotFoundError("APK не найден в папке bin/")
+          dst_apk = f"bin/GuitarFans-{ver}.apk"
           if apks[0] != dst_apk:
               shutil.move(apks[0], dst_apk)
-          print('✅ Итоговый APK:', dst_apk)
+          print("✅ Итоговый APK:", dst_apk)
 
-          apksigner = glob.glob(os.path.expanduser('~/.buildozer/android/platform/android-sdk/build-tools/*/apksigner'))
+          apksigner = glob.glob(os.path.expanduser("~/.buildozer/android/platform/android-sdk/build-tools/*/apksigner"))
           if apksigner:
-              subprocess.run([apksigner[-1], 'verify', '--print-certs', dst_apk], check=True)
-              print('✅ Подпись APK валидна!')
+              subprocess.run([apksigner[-1], "verify", "--print-certs", dst_apk], check=True)
+              print("✅ Подпись APK валидна!")
 
-          aabs = glob.glob('bin/*.aab')
+          aabs = glob.glob("bin/*.aab")
           if aabs:
-              dst_aab = f'bin/GuitarFans-{ver}.aab'
+              dst_aab = f"bin/GuitarFans-{ver}.aab"
               if aabs[0] != dst_aab:
                   shutil.move(aabs[0], dst_aab)
-              print('✅ Итоговый AAB:', dst_aab)
-              with zipfile.ZipFile(dst_aab, 'r') as zf:
-                  meta = [n for n in zf.namelist() if n.startswith('META-INF/') and (n.endswith('.RSA') or n.endswith('.DSA') or n.endswith('.EC'))]
-                  print('✅ Подпись AAB:', meta)
+              print("✅ Итоговый AAB:", dst_aab)
+              with zipfile.ZipFile(dst_aab, "r") as zf:
+                  meta = [n for n in zf.namelist() if n.startswith("META-INF/") and (n.endswith(".RSA") or n.endswith(".DSA") or n.endswith(".EC"))]
+                  if not meta:
+                      raise RuntimeError("В AAB отсутствует подпись в META-INF/!")
+                  print("✅ Подпись AAB подтверждена:", meta[0])
           else:
-              print('⚠️ AAB не найден в bin/')
-          "
+              raise FileNotFoundError("AAB не найден в папке bin/")
+          EOF
 
       - name: 4. Upload Artifacts to Yandex Disk
         if: success()
@@ -228,34 +231,42 @@ jobs:
           REMOTE_DIR: /github-artifacts
           RUN_NUMBER: ${{ github.run_number }}
         run: |
-          python3 -c "
+          python3 - <<'EOF'
           import os, glob, requests, sys
-          token = os.environ['YANDEX_DISK_TOKEN']
-          local_dir = os.environ['ARTIFACT_PATH']
-          remote_dir = os.environ['REMOTE_DIR']
-          run_number = os.environ['RUN_NUMBER']
-          headers = {'Authorization': f'OAuth {token}'}
-          base = 'https://' + 'cloud-api.yandex.net/v1/disk/resources'
-          run_dir = f'{remote_dir}/run-{run_number}'
-          requests.put(base, headers=headers, params={'path': remote_dir})
-          r = requests.put(base, headers=headers, params={'path': run_dir})
+
+          token = os.environ["YANDEX_DISK_TOKEN"]
+          local_dir = os.environ["ARTIFACT_PATH"]
+          remote_dir = os.environ["REMOTE_DIR"]
+          run_number = os.environ["RUN_NUMBER"]
+          headers = {"Authorization": f"OAuth {token}"}
+          base = "https://" + "cloud-api.yandex.net/v1/disk/resources"
+          run_dir = f"{remote_dir}/run-{run_number}"
+
+          requests.put(base, headers=headers, params={"path": remote_dir})
+          r = requests.put(base, headers=headers, params={"path": run_dir})
           if r.status_code not in (200, 201, 409):
+              print("Ошибка создания папки:", r.status_code, r.text)
               sys.exit(1)
-          files = glob.glob(os.path.join(local_dir, '*.apk')) + glob.glob(os.path.join(local_dir, '*.aab'))
+
+          files = glob.glob(os.path.join(local_dir, "*.apk")) + glob.glob(os.path.join(local_dir, "*.aab"))
           if not files:
+              print("Файлы для загрузки не найдены")
               sys.exit(1)
+
           for file_path in files:
               name = os.path.basename(file_path)
-              remote_path = f'{run_dir}/{name}'
-              r = requests.get(base + '/upload', headers=headers, params={'path': remote_path, 'overwrite': 'true'})
+              remote_path = f"{run_dir}/{name}"
+              r = requests.get(base + "/upload", headers=headers, params={"path": remote_path, "overwrite": "true"})
               if r.status_code != 200:
+                  print("Ошибка получения ссылки:", r.status_code, r.text)
                   sys.exit(1)
-              with open(file_path, 'rb') as f:
-                  up = requests.put(r.json()['href'], data=f)
+              with open(file_path, "rb") as f:
+                  up = requests.put(r.json()["href"], data=f)
               if up.status_code not in (200, 201, 202):
+                  print("Ошибка загрузки файла:", up.status_code, up.text)
                   sys.exit(1)
-              print('✅ Загружено на Яндекс.Диск:', remote_path)
-          "
+              print("✅ Загружено на Яндекс.Диск:", remote_path)
+          EOF
 
       - name: 5. Upload build log to Yandex Disk
         if: always()
@@ -263,27 +274,33 @@ jobs:
           YANDEX_DISK_TOKEN: ${{ secrets.YANDEX_DISK_TOKEN }}
           RUN_NUMBER: ${{ github.run_number }}
         run: |
-          python3 -c "
+          python3 - <<'EOF'
           import os, requests, sys
-          token = os.environ['YANDEX_DISK_TOKEN']
-          run_number = os.environ['RUN_NUMBER']
-          log_file = 'buildozer_build.log'
+
+          token = os.environ["YANDEX_DISK_TOKEN"]
+          run_number = os.environ["RUN_NUMBER"]
+          log_file = "buildozer_build.log"
           if not os.path.exists(log_file):
               sys.exit(0)
-          headers = {'Authorization': f'OAuth {token}'}
-          base = 'https://' + 'cloud-api.yandex.net/v1/disk/resources'
-          run_dir = f'/github-artifacts/run-{run_number}'
-          requests.put(base, headers=headers, params={'path': '/github-artifacts'})
-          requests.put(base, headers=headers, params={'path': run_dir})
-          remote_path = f'{run_dir}/{log_file}'
-          r = requests.get(base + '/upload', headers=headers, params={'path': remote_path, 'overwrite': 'true'})
+
+          headers = {"Authorization": f"OAuth {token}"}
+          base = "https://" + "cloud-api.yandex.net/v1/disk/resources"
+          run_dir = f"/github-artifacts/run-{run_number}"
+
+          requests.put(base, headers=headers, params={"path": "/github-artifacts"})
+          requests.put(base, headers=headers, params={"path": run_dir})
+          remote_path = f"{run_dir}/{log_file}"
+
+          r = requests.get(base + "/upload", headers=headers, params={"path": remote_path, "overwrite": "true"})
           if r.status_code != 200:
+              print("Ошибка получения ссылки:", r.status_code, r.text)
               sys.exit(1)
-          with open(log_file, 'rb') as f:
-              up = requests.put(r.json()['href'], data=f)
+          with open(log_file, "rb") as f:
+              up = requests.put(r.json()["href"], data=f)
           if up.status_code not in (200, 201, 202):
+              print("Ошибка загрузки файла:", up.status_code, up.text)
               sys.exit(1)
-          print('✅ Лог загружен:', remote_path)
-          "
+          print("✅ Лог загружен:", remote_path)
+          EOF
       
       
