@@ -31,6 +31,7 @@ android.minapi = 24
 android.enable_androidx = True
 android.accept_sdk_license = True
 android.launch_mode = singleTask
+android.release_artifact = apk
 
 # --- СТАБИЛЬНЫЕ ВЕРСИИ GRADLE И AGP ---
 android.gradle_plugin_version = 8.2.2

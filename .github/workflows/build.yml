@@ -128,13 +128,18 @@ jobs:
           MANIFEST_PATH=$(find .buildozer -name "AndroidManifest.xml" -path "*/src/main/*" | head -n 1)
           if [ -n "$MANIFEST_PATH" ]; then
             echo "Найден готовый манифест: $MANIFEST_PATH"
-            python3 -c "
-          path = '$MANIFEST_PATH'
+            python3 - "$MANIFEST_PATH" <<'EOF'
+          import sys
+          path = sys.argv[1]
           with open(path, 'r') as f:
               content = f.read()
           if 'networkSecurityConfig' not in content:
               if '<application ' in content:
-                  content = content.replace('<application ', '<application android:networkSecurityConfig=\"@xml/network_security_config\" ', 1)
+                  content = content.replace(
+                      '<application ',
+                      '<application android:networkSecurityConfig="@xml/network_security_config" ',
+                      1
+                  )
                   with open(path, 'w') as f:
                       f.write(content)
                   print('✅ Атрибут networkSecurityConfig успешно добавлен.')
@@ -142,7 +147,7 @@ jobs:
                   print('❌ ОШИБКА: Тег <application> не найден в манифесте!')
           else:
               print('ℹ️ Атрибут уже присутствует.')
-          "
+          EOF
             grep '<application' "$MANIFEST_PATH"
           else
             echo "⚠️ Файл AndroidManifest.xml не найден. Это нормально для первой сборки."
@@ -159,11 +164,8 @@ jobs:
           echo "Найден cmdline-tools: $CMDLINE_DIR"
           ln -s "$CMDLINE_DIR" ~/.buildozer/android/platform/android-sdk/tools
           yes | ~/.buildozer/android/platform/android-sdk/tools/bin/sdkmanager --sdk_root=$HOME/.buildozer/android/platform/android-sdk "build-tools;34.0.0" "platforms;android-33" || true
-      
-      
-      
 
-      - name: Build Release APK with Buildozer
+      - name: Build Release APK and AAB with Buildozer
         env:
           P4A_RELEASE_KEYSTORE: ${{ github.workspace }}/guitarfans.keystore
           P4A_RELEASE_KEYSTORE_PASSWD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -171,19 +173,35 @@ jobs:
           P4A_RELEASE_KEYALIAS_PASSWD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -o pipefail
+          echo "=== 1/2: Сборка подписанного APK ==="
           yes | buildozer android release 2>&1 | tee buildozer_build.log || (echo "=== ПОСЛЕДНИЕ 80 СТРОК ЛОГА ===" && tail -n 80 buildozer_build.log && exit 1)
 
-      - name: Rename and Verify Signed APK
+          echo "=== 2/2: Переключение на AAB и сборка подписанного AAB ==="
+          python3 - <<'EOF'
+          import re
+          with open('buildozer.spec', 'r', encoding='utf-8') as f:
+              spec = f.read()
+          spec = re.sub(r'(?m)^android\.release_artifact\s*=.*$', 'android.release_artifact = aab', spec)
+          with open('buildozer.spec', 'w', encoding='utf-8') as f:
+              f.write(spec)
+          EOF
+          yes | buildozer android release 2>&1 | tee -a buildozer_build.log || (echo "=== ПОСЛЕДНИЕ 80 СТРОК ЛОГА ===" && tail -n 80 buildozer_build.log && exit 1)
+
+      - name: Rename and Verify Signed Artifacts
         run: |
           python3 - <<'EOF'
           import glob, os, shutil, subprocess
 
-          print("Содержимое bin/:", os.listdir('bin') if os.path.exists('bin') else "папка bin не создана")
-
+          print("Содержимое bin/:", os.listdir('bin'))
           ver = os.environ['version'].strip()
+
           apks = glob.glob('bin/*.apk')
+          aabs = glob.glob('bin/*.aab')
+
           if not apks:
               raise FileNotFoundError("APK не найден в папке bin/")
+          if not aabs:
+              raise FileNotFoundError("AAB не найден в папке bin/")
 
           src_apk = apks[0]
           dst_apk = f"bin/GuitarFans-{ver}.apk"
@@ -195,9 +213,18 @@ jobs:
           if apksigner:
               subprocess.run([apksigner[-1], 'verify', '--print-certs', dst_apk], check=True)
               print("✅ Подпись APK проверена и валидна!")
+
+          src_aab = aabs[0]
+          dst_aab = f"bin/GuitarFans-{ver}.aab"
+          if src_aab != dst_aab:
+              shutil.move(src_aab, dst_aab)
+          print(f"✅ Итоговый AAB готов: {dst_aab}")
+
+          subprocess.run(['jarsigner', '-verify', '-certs', dst_aab], check=True)
+          print("✅ Подпись AAB проверена и валидна!")
           EOF
 
-      - name: Upload APK to Yandex Disk
+      - name: Upload Artifacts to Yandex Disk
         if: success()
         env:
           YANDEX_DISK_TOKEN: ${{ secrets.YANDEX_DISK_TOKEN }}
@@ -205,8 +232,9 @@ jobs:
           REMOTE_DIR: /github-artifacts
           RUN_NUMBER: ${{ github.run_number }}
         run: |
-          python - <<'EOF'
+          python3 - <<'EOF'
           import os, glob, requests, sys
+
           token = os.environ['YANDEX_DISK_TOKEN']
           local_dir = os.environ['ARTIFACT_PATH']
           remote_dir = os.environ['REMOTE_DIR']
@@ -215,20 +243,31 @@ jobs:
           api_upload = 'https://cloud-api.yandex.net/v1/disk/resources/upload'
           api_mkdir  = 'https://cloud-api.yandex.net/v1/disk/resources'
           run_dir = f'{remote_dir}/run-{run_number}'
+
+          requests.put(api_mkdir, headers=headers, params={'path': remote_dir})
           r = requests.put(api_mkdir, headers=headers, params={'path': run_dir})
           if r.status_code not in (200, 201, 409):
+              print("Ошибка создания папки:", r.status_code, r.text)
               sys.exit(1)
-          apks = glob.glob(os.path.join(local_dir, '*.apk'))
-          if not apks:
+
+          files = glob.glob(os.path.join(local_dir, '*.apk')) + glob.glob(os.path.join(local_dir, '*.aab'))
+          if not files:
+              print("Нет файлов для загрузки")
               sys.exit(1)
-          for apk in apks:
-              name = os.path.basename(apk)
+
+          for file_path in files:
+              name = os.path.basename(file_path)
               remote_path = f'{run_dir}/{name}'
               r = requests.get(api_upload, headers=headers, params={'path': remote_path, 'overwrite': 'true'})
-              if r.status_code != 200: sys.exit(1)
-              with open(apk, 'rb') as f:
+              if r.status_code != 200:
+                  print("Ошибка получения ссылки:", r.status_code, r.text)
+                  sys.exit(1)
+              with open(file_path, 'rb') as f:
                   up = requests.put(r.json()['href'], data=f)
-              if up.status_code not in (200, 201, 202): sys.exit(1)
+              if up.status_code not in (200, 201, 202):
+                  print("Ошибка загрузки:", up.status_code, up.text)
+                  sys.exit(1)
+              print(f"✅ Загружено на Яндекс.Диск: {remote_path}")
           EOF
 
       - name: Upload build log to Yandex Disk
@@ -237,28 +276,33 @@ jobs:
           YANDEX_DISK_TOKEN: ${{ secrets.YANDEX_DISK_TOKEN }}
           RUN_NUMBER: ${{ github.run_number }}
         run: |
-          python - <<'EOF'
+          python3 - <<'EOF'
           import os, requests, sys
+
           token = os.environ['YANDEX_DISK_TOKEN']
           run_number = os.environ['RUN_NUMBER']
           log_file = 'buildozer_build.log'
+
           if not os.path.exists(log_file):
               sys.exit(0)
+
           headers = {'Authorization': f'OAuth {token}'}
           api_mkdir = 'https://cloud-api.yandex.net/v1/disk/resources'
           api_upload = 'https://cloud-api.yandex.net/v1/disk/resources/upload'
           run_dir = f'/github-artifacts/run-{run_number}'
+
           requests.put(api_mkdir, headers=headers, params={'path': '/github-artifacts'})
           requests.put(api_mkdir, headers=headers, params={'path': run_dir})
+
           remote_path = f'{run_dir}/{log_file}'
           r = requests.get(api_upload, headers=headers, params={'path': remote_path, 'overwrite': 'true'})
           if r.status_code != 200:
               print("Ошибка получения ссылки:", r.status_code, r.text)
               sys.exit(1)
+
           with open(log_file, 'rb') as f:
               up = requests.put(r.json()['href'], data=f)
           if up.status_code not in (200, 201, 202):
               print("Ошибка загрузки файла:", up.status_code, up.text)
               sys.exit(1)
           EOF
-      
